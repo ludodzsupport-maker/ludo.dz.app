@@ -1,0 +1,17 @@
+node_modules/
+app/
+build/
+tmp/
+libs/
+# Large generated profiles, traces, browser captures and raw sampling output
+*.cpuprofile
+*.heapsnapshot
+*.trace
+*.trace.json
+*.png
+*.webp
+results/phase3-normal-rate4-beacon-ab.json
+phase3/results/*-ab.json
+# Retain the DZ checkpoint used by the harness; other bulky raw run output stays local
+results/*.json
+!results/dz.json

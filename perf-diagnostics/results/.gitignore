@@ -1,0 +1,4 @@
+*.cpuprofile
+*.heapsnapshot
+*.trace.json
+*.trace

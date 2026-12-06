@@ -1,0 +1,2530 @@
+{
+  "theme": "dz",
+  "maxMinutes": 4,
+  "started": "2026-12-06T21:09:15.048Z",
+  "notes": [
+    "isolated copied source; Vite production build with local dependencies; headless software rendering, not Android",
+    "frame recording and CPU profiling are separate windows"
+  ],
+  "checkpoints": [
+    {
+      "postGc": {
+        "Timestamp": 999.886357,
+        "AudioHandlers": 2,
+        "AudioWorkletProcessors": 0,
+        "Documents": 2,
+        "Frames": 2,
+        "JSEventListeners": 185,
+        "LayoutObjects": 1186,
+        "MediaKeySessions": 0,
+        "MediaKeys": 0,
+        "Nodes": 1432,
+        "Resources": 3,
+        "ContextLifecycleStateObservers": 6,
+        "V8PerContextDatas": 2,
+        "WorkerGlobalScopes": 0,
+        "UACSSResources": 0,
+        "RTCPeerConnections": 0,
+        "ResourceFetchers": 2,
+        "AdSubframes": 0,
+        "DetachedScriptStates": 0,
+        "ArrayBufferContents": 4,
+        "LayoutCount": 0,
+        "RecalcStyleCount": 799,
+        "LayoutDuration": 0,
+        "RecalcStyleDuration": 0.123733,
+        "DevToolsCommandDuration": 0.002153,
+        "ScriptDuration": 0.125911,
+        "V8CompileDuration": 0,
+        "TaskDuration": 1.457284,
+        "TaskOtherDuration": 1.205487,
+        "ThreadTime": 1.274985,
+        "ProcessTime": 130.73,
+        "JSHeapUsedSize": 5973980,
+        "JSHeapTotalSize": 7077888,
+        "FirstMeaningfulPaint": 0,
+        "DomContentLoaded": 928.320539,
+        "NavigationStart": 928.258776
+      },
+      "label": "early-idle-60s",
+      "at": "2026-12-06T21:10:26.781Z",
+      "state": {
+        "game": {
+          "pieces": [
+            {
+              "player": 0,
+              "index": 0,
+              "relPos": -1
+            },
+            {
+              "player": 0,
+              "index": 1,
+              "relPos": -1
+            },
+            {
+              "player": 0,
+              "index": 2,
+              "relPos": -1
+            },
+            {
+              "player": 0,
+              "index": 3,
+              "relPos": -1
+            },
+            {
+              "player": 1,
+              "index": 0,
+              "relPos": -1
+            },
+            {
+              "player": 1,
+              "index": 1,
+              "relPos": -1
+            },
+            {
+              "player": 1,
+              "index": 2,
+              "relPos": -1
+            },
+            {
+              "player": 1,
+              "index": 3,
+              "relPos": -1
+            },
+            {
+              "player": 2,
+              "index": 0,
+              "relPos": -1
+            },
+            {
+              "player": 2,
+              "index": 1,
+              "relPos": -1
+            },
+            {
+              "player": 2,
+              "index": 2,
+              "relPos": -1
+            },
+            {
+              "player": 2,
+              "index": 3,
+              "relPos": -1
+            },
+            {
+              "player": 3,
+              "index": 0,
+              "relPos": -1
+            },
+            {
+              "player": 3,
+              "index": 1,
+              "relPos": -1
+            },
+            {
+              "player": 3,
+              "index": 2,
+              "relPos": -1
+            },
+            {
+              "player": 3,
+              "index": 3,
+              "relPos": -1
+            }
+          ],
+          "activePlayer": 0,
+          "numPlayers": 4,
+          "playerSlots": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "dice": 0,
+          "diceRolled": false,
+          "winner": null,
+          "finishOrder": [],
+          "phase": "rolling",
+          "movable": [],
+          "consecutiveSixes": 0,
+          "lastCapture": false,
+          "message": ""
+        },
+        "body": "JAUNE\nTAP\nBLEU\nMARRON\nBLANC\nLUDO DZ"
+      },
+      "metrics": {
+        "Timestamp": 999.848104,
+        "AudioHandlers": 2,
+        "AudioWorkletProcessors": 0,
+        "Documents": 2,
+        "Frames": 2,
+        "JSEventListeners": 185,
+        "LayoutObjects": 1186,
+        "MediaKeySessions": 0,
+        "MediaKeys": 0,
+        "Nodes": 1432,
+        "Resources": 3,
+        "ContextLifecycleStateObservers": 7,
+        "V8PerContextDatas": 2,
+        "WorkerGlobalScopes": 0,
+        "UACSSResources": 0,
+        "RTCPeerConnections": 0,
+        "ResourceFetchers": 2,
+        "AdSubframes": 0,
+        "DetachedScriptStates": 0,
+        "ArrayBufferContents": 4,
+        "LayoutCount": 0,
+        "RecalcStyleCount": 799,
+        "LayoutDuration": 0,
+        "RecalcStyleDuration": 0.123733,
+        "DevToolsCommandDuration": 0.002035,
+        "ScriptDuration": 0.125911,
+        "V8CompileDuration": 0,
+        "TaskDuration": 1.4199,
+        "TaskOtherDuration": 1.168221,
+        "ThreadTime": 1.259174,
+        "ProcessTime": 130.66,
+        "JSHeapUsedSize": 6156064,
+        "JSHeapTotalSize": 7340032,
+        "FirstMeaningfulPaint": 0,
+        "DomContentLoaded": 928.320539,
+        "NavigationStart": 928.258776
+      },
+      "delta": {
+        "TaskDuration": 1.363189,
+        "ScriptDuration": 0.125911,
+        "LayoutCount": 0,
+        "RecalcStyleCount": 799
+      },
+      "frames": {
+        "seconds": 60,
+        "frames": 798,
+        "fps": 13.298049619389147,
+        "median": 83.39999999999418,
+        "p95": 150,
+        "p99": 183.39999999999418,
+        "long": [],
+        "animations": 3,
+        "dom": 1394
+      }
+    },
+    {
+      "postGc": {
+        "Timestamp": 1015.071756,
+        "AudioHandlers": 2,
+        "AudioWorkletProcessors": 0,
+        "Documents": 2,
+        "Frames": 2,
+        "JSEventListeners": 185,
+        "LayoutObjects": 1186,
+        "MediaKeySessions": 0,
+        "MediaKeys": 0,
+        "Nodes": 1432,
+        "Resources": 3,
+        "ContextLifecycleStateObservers": 6,
+        "V8PerContextDatas": 2,
+        "WorkerGlobalScopes": 0,
+        "UACSSResources": 0,
+        "RTCPeerConnections": 0,
+        "ResourceFetchers": 2,
+        "AdSubframes": 0,
+        "DetachedScriptStates": 0,
+        "ArrayBufferContents": 4,
+        "LayoutCount": 0,
+        "RecalcStyleCount": 972,
+        "LayoutDuration": 0,
+        "RecalcStyleDuration": 0.150771,
+        "DevToolsCommandDuration": 0.028219,
+        "ScriptDuration": 0.153031,
+        "V8CompileDuration": 0,
+        "TaskDuration": 1.843391,
+        "TaskOtherDuration": 1.51137,
+        "ThreadTime": 1.639245,
+        "ProcessTime": 159.43,
+        "JSHeapUsedSize": 5983244,
+        "JSHeapTotalSize": 7340032,
+        "FirstMeaningfulPaint": 0,
+        "DomContentLoaded": 928.320539,
+        "NavigationStart": 928.258776
+      },
+      "label": "filter-control-before",
+      "at": "2026-12-06T21:10:41.967Z",
+      "state": {
+        "game": {
+          "pieces": [
+            {
+              "player": 0,
+              "index": 0,
+              "relPos": -1
+            },
+            {
+              "player": 0,
+              "index": 1,
+              "relPos": -1
+            },
+            {
+              "player": 0,
+              "index": 2,
+              "relPos": -1
+            },
+            {
+              "player": 0,
+              "index": 3,
+              "relPos": -1
+            },
+            {
+              "player": 1,
+              "index": 0,
+              "relPos": -1
+            },
+            {
+              "player": 1,
+              "index": 1,
+              "relPos": -1
+            },
+            {
+              "player": 1,
+              "index": 2,
+              "relPos": -1
+            },
+            {
+              "player": 1,
+              "index": 3,
+              "relPos": -1
+            },
+            {
+              "player": 2,
+              "index": 0,
+              "relPos": -1
+            },
+            {
+              "player": 2,
+              "index": 1,
+              "relPos": -1
+            },
+            {
+              "player": 2,
+              "index": 2,
+              "relPos": -1
+            },
+            {
+              "player": 2,
+              "index": 3,
+              "relPos": -1
+            },
+            {
+              "player": 3,
+              "index": 0,
+              "relPos": -1
+            },
+            {
+              "player": 3,
+              "index": 1,
+              "relPos": -1
+            },
+            {
+              "player": 3,
+              "index": 2,
+              "relPos": -1
+            },
+            {
+              "player": 3,
+              "index": 3,
+              "relPos": -1
+            }
+          ],
+          "activePlayer": 0,
+          "numPlayers": 4,
+          "playerSlots": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "dice": 0,
+          "diceRolled": false,
+          "winner": null,
+          "finishOrder": [],
+          "phase": "rolling",
+          "movable": [],
+          "consecutiveSixes": 0,
+          "lastCapture": false,
+          "message": ""
+        },
+        "body": "JAUNE\nTAP\nBLEU\nMARRON\nBLANC\nLUDO DZ"
+      },
+      "metrics": {
+        "Timestamp": 1015.029271,
+        "AudioHandlers": 2,
+        "AudioWorkletProcessors": 0,
+        "Documents": 2,
+        "Frames": 2,
+        "JSEventListeners": 185,
+        "LayoutObjects": 1186,
+        "MediaKeySessions": 0,
+        "MediaKeys": 0,
+        "Nodes": 1432,
+        "Resources": 3,
+        "ContextLifecycleStateObservers": 7,
+        "V8PerContextDatas": 2,
+        "WorkerGlobalScopes": 0,
+        "UACSSResources": 0,
+        "RTCPeerConnections": 0,
+        "ResourceFetchers": 2,
+        "AdSubframes": 0,
+        "DetachedScriptStates": 0,
+        "ArrayBufferContents": 4,
+        "LayoutCount": 0,
+        "RecalcStyleCount": 971,
+        "LayoutDuration": 0,
+        "RecalcStyleDuration": 0.150498,
+        "DevToolsCommandDuration": 0.028076,
+        "ScriptDuration": 0.152702,
+        "V8CompileDuration": 0,
+        "TaskDuration": 1.802078,
+        "TaskOtherDuration": 1.470802,
+        "ThreadTime": 1.621204,
+        "ProcessTime": 159.35,
+        "JSHeapUsedSize": 6125980,
+        "JSHeapTotalSize": 7340032,
+        "FirstMeaningfulPaint": 0,
+        "DomContentLoaded": 928.320539,
+        "NavigationStart": 928.258776
+      },
+      "delta": {
+        "TaskDuration": 0.20435900000000018,
+        "ScriptDuration": 0.018730999999999998,
+        "LayoutCount": 0,
+        "RecalcStyleCount": 115
+      },
+      "frames": {
+        "seconds": 10,
+        "frames": 113,
+        "fps": 11.225574441453242,
+        "median": 116.69999999999709,
+        "p95": 150,
+        "p99": 150,
+        "long": [],
+        "animations": 3,
+        "dom": 1394
+      }
+    },
+    {
+      "postGc": {
+        "Timestamp": 1026.198266,
+        "AudioHandlers": 2,
+        "AudioWorkletProcessors": 0,
+        "Documents": 2,
+        "Frames": 2,
+        "JSEventListeners": 186,
+        "LayoutObjects": 1186,
+        "MediaKeySessions": 0,
+        "MediaKeys": 0,
+        "Nodes": 1434,
+        "Resources": 3,
+        "ContextLifecycleStateObservers": 6,
+        "V8PerContextDatas": 2,
+        "WorkerGlobalScopes": 0,
+        "UACSSResources": 0,
+        "RTCPeerConnections": 0,
+        "ResourceFetchers": 2,
+        "AdSubframes": 0,
+        "DetachedScriptStates": 0,
+        "ArrayBufferContents": 4,
+        "LayoutCount": 1,
+        "RecalcStyleCount": 1096,
+        "LayoutDuration": 0.000054,
+        "RecalcStyleDuration": 0.176888,
+        "DevToolsCommandDuration": 0.030328,
+        "ScriptDuration": 0.173606,
+        "V8CompileDuration": 0,
+        "TaskDuration": 2.144233,
+        "TaskOtherDuration": 1.763357,
+        "ThreadTime": 1.875081,
+        "ProcessTime": 180.31,
+        "JSHeapUsedSize": 6014012,
+        "JSHeapTotalSize": 7077888,
+        "FirstMeaningfulPaint": 0,
+        "DomContentLoaded": 928.320539,
+        "NavigationStart": 928.258776
+      },
+      "label": "filters-disabled-diagnostic",
+      "at": "2026-12-06T21:10:53.093Z",
+      "state": {
+        "game": {
+          "pieces": [
+            {
+              "player": 0,
+              "index": 0,
+              "relPos": -1
+            },
+            {
+              "player": 0,
+              "index": 1,
+              "relPos": -1
+            },
+            {
+              "player": 0,
+              "index": 2,
+              "relPos": -1
+            },
+            {
+              "player": 0,
+              "index": 3,
+              "relPos": -1
+            },
+            {
+              "player": 1,
+              "index": 0,
+              "relPos": -1
+            },
+            {
+              "player": 1,
+              "index": 1,
+              "relPos": -1
+            },
+            {
+              "player": 1,
+              "index": 2,
+              "relPos": -1
+            },
+            {
+              "player": 1,
+              "index": 3,
+              "relPos": -1
+            },
+            {
+              "player": 2,
+              "index": 0,
+              "relPos": -1
+            },
+            {
+              "player": 2,
+              "index": 1,
+              "relPos": -1
+            },
+            {
+              "player": 2,
+              "index": 2,
+              "relPos": -1
+            },
+            {
+              "player": 2,
+              "index": 3,
+              "relPos": -1
+            },
+            {
+              "player": 3,
+              "index": 0,
+              "relPos": -1
+            },
+            {
+              "player": 3,
+              "index": 1,
+              "relPos": -1
+            },
+            {
+              "player": 3,
+              "index": 2,
+              "relPos": -1
+            },
+            {
+              "player": 3,
+              "index": 3,
+              "relPos": -1
+            }
+          ],
+          "activePlayer": 0,
+          "numPlayers": 4,
+          "playerSlots": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "dice": 0,
+          "diceRolled": false,
+          "winner": null,
+          "finishOrder": [],
+          "phase": "rolling",
+          "movable": [],
+          "consecutiveSixes": 0,
+          "lastCapture": false,
+          "message": ""
+        },
+        "body": "JAUNE\nTAP\nBLEU\nMARRON\nBLANC\nLUDO DZ"
+      },
+      "metrics": {
+        "Timestamp": 1026.154105,
+        "AudioHandlers": 2,
+        "AudioWorkletProcessors": 0,
+        "Documents": 2,
+        "Frames": 2,
+        "JSEventListeners": 186,
+        "LayoutObjects": 1186,
+        "MediaKeySessions": 0,
+        "MediaKeys": 0,
+        "Nodes": 1434,
+        "Resources": 3,
+        "ContextLifecycleStateObservers": 7,
+        "V8PerContextDatas": 2,
+        "WorkerGlobalScopes": 0,
+        "UACSSResources": 0,
+        "RTCPeerConnections": 0,
+        "ResourceFetchers": 2,
+        "AdSubframes": 0,
+        "DetachedScriptStates": 0,
+        "ArrayBufferContents": 4,
+        "LayoutCount": 1,
+        "RecalcStyleCount": 1096,
+        "LayoutDuration": 0.000054,
+        "RecalcStyleDuration": 0.176888,
+        "DevToolsCommandDuration": 0.030183,
+        "ScriptDuration": 0.173606,
+        "V8CompileDuration": 0,
+        "TaskDuration": 2.101298,
+        "TaskOtherDuration": 1.720567,
+        "ThreadTime": 1.858187,
+        "ProcessTime": 180.23,
+        "JSHeapUsedSize": 6152876,
+        "JSHeapTotalSize": 7340032,
+        "FirstMeaningfulPaint": 0,
+        "DomContentLoaded": 928.320539,
+        "NavigationStart": 928.258776
+      },
+      "delta": {
+        "TaskDuration": 0.19916899999999993,
+        "ScriptDuration": 0.019140000000000018,
+        "LayoutCount": 0,
+        "RecalcStyleCount": 114
+      },
+      "frames": {
+        "seconds": 10,
+        "frames": 113,
+        "fps": 11.262944911241988,
+        "median": 116.69999999999709,
+        "p95": 150.10000000000582,
+        "p99": 166.70000000001164,
+        "long": [],
+        "animations": 3,
+        "dom": 1395
+      }
+    },
+    {
+      "postGc": {
+        "Timestamp": 1037.356451,
+        "AudioHandlers": 2,
+        "AudioWorkletProcessors": 0,
+        "Documents": 2,
+        "Frames": 2,
+        "JSEventListeners": 186,
+        "LayoutObjects": 1186,
+        "MediaKeySessions": 0,
+        "MediaKeys": 0,
+        "Nodes": 1434,
+        "Resources": 3,
+        "ContextLifecycleStateObservers": 6,
+        "V8PerContextDatas": 2,
+        "WorkerGlobalScopes": 0,
+        "UACSSResources": 0,
+        "RTCPeerConnections": 0,
+        "ResourceFetchers": 2,
+        "AdSubframes": 0,
+        "DetachedScriptStates": 0,
+        "ArrayBufferContents": 4,
+        "LayoutCount": 2,
+        "RecalcStyleCount": 1213,
+        "LayoutDuration": 0.00011,
+        "RecalcStyleDuration": 0.202022,
+        "DevToolsCommandDuration": 0.033085,
+        "ScriptDuration": 0.193742,
+        "V8CompileDuration": 0,
+        "TaskDuration": 2.442341,
+        "TaskOtherDuration": 2.013382,
+        "ThreadTime": 2.11381,
+        "ProcessTime": 201.5,
+        "JSHeapUsedSize": 6014004,
+        "JSHeapTotalSize": 7077888,
+        "FirstMeaningfulPaint": 0,
+        "DomContentLoaded": 928.320539,
+        "NavigationStart": 928.258776
+      },
+      "label": "filter-control-after",
+      "at": "2026-12-06T21:11:04.251Z",
+      "state": {
+        "game": {
+          "pieces": [
+            {
+              "player": 0,
+              "index": 0,
+              "relPos": -1
+            },
+            {
+              "player": 0,
+              "index": 1,
+              "relPos": -1
+            },
+            {
+              "player": 0,
+              "index": 2,
+              "relPos": -1
+            },
+            {
+              "player": 0,
+              "index": 3,
+              "relPos": -1
+            },
+            {
+              "player": 1,
+              "index": 0,
+              "relPos": -1
+            },
+            {
+              "player": 1,
+              "index": 1,
+              "relPos": -1
+            },
+            {
+              "player": 1,
+              "index": 2,
+              "relPos": -1
+            },
+            {
+              "player": 1,
+              "index": 3,
+              "relPos": -1
+            },
+            {
+              "player": 2,
+              "index": 0,
+              "relPos": -1
+            },
+            {
+              "player": 2,
+              "index": 1,
+              "relPos": -1
+            },
+            {
+              "player": 2,
+              "index": 2,
+              "relPos": -1
+            },
+            {
+              "player": 2,
+              "index": 3,
+              "relPos": -1
+            },
+            {
+              "player": 3,
+              "index": 0,
+              "relPos": -1
+            },
+            {
+              "player": 3,
+              "index": 1,
+              "relPos": -1
+            },
+            {
+              "player": 3,
+              "index": 2,
+              "relPos": -1
+            },
+            {
+              "player": 3,
+              "index": 3,
+              "relPos": -1
+            }
+          ],
+          "activePlayer": 0,
+          "numPlayers": 4,
+          "playerSlots": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "dice": 0,
+          "diceRolled": false,
+          "winner": null,
+          "finishOrder": [],
+          "phase": "rolling",
+          "movable": [],
+          "consecutiveSixes": 0,
+          "lastCapture": false,
+          "message": ""
+        },
+        "body": "JAUNE\nTAP\nBLEU\nMARRON\nBLANC\nLUDO DZ"
+      },
+      "metrics": {
+        "Timestamp": 1037.313458,
+        "AudioHandlers": 2,
+        "AudioWorkletProcessors": 0,
+        "Documents": 2,
+        "Frames": 2,
+        "JSEventListeners": 186,
+        "LayoutObjects": 1186,
+        "MediaKeySessions": 0,
+        "MediaKeys": 0,
+        "Nodes": 1434,
+        "Resources": 3,
+        "ContextLifecycleStateObservers": 7,
+        "V8PerContextDatas": 2,
+        "WorkerGlobalScopes": 0,
+        "UACSSResources": 0,
+        "RTCPeerConnections": 0,
+        "ResourceFetchers": 2,
+        "AdSubframes": 0,
+        "DetachedScriptStates": 0,
+        "ArrayBufferContents": 4,
+        "LayoutCount": 2,
+        "RecalcStyleCount": 1213,
+        "LayoutDuration": 0.00011,
+        "RecalcStyleDuration": 0.202022,
+        "DevToolsCommandDuration": 0.03227,
+        "ScriptDuration": 0.193742,
+        "V8CompileDuration": 0,
+        "TaskDuration": 2.399373,
+        "TaskOtherDuration": 1.971229,
+        "ThreadTime": 2.095912,
+        "ProcessTime": 201.42,
+        "JSHeapUsedSize": 6125876,
+        "JSHeapTotalSize": 7340032,
+        "FirstMeaningfulPaint": 0,
+        "DomContentLoaded": 928.320539,
+        "NavigationStart": 928.258776
+      },
+      "delta": {
+        "TaskDuration": 0.20503500000000008,
+        "ScriptDuration": 0.019144999999999995,
+        "LayoutCount": 0,
+        "RecalcStyleCount": 109
+      },
+      "frames": {
+        "seconds": 10,
+        "frames": 108,
+        "fps": 10.716837342224363,
+        "median": 116.69999999999709,
+        "p95": 166.6999999999971,
+        "p99": 183.40000000000873,
+        "long": [],
+        "animations": 3,
+        "dom": 1394
+      }
+    },
+    {
+      "postGc": {
+        "Timestamp": 1076.841017,
+        "AudioHandlers": 2,
+        "AudioWorkletProcessors": 0,
+        "Documents": 2,
+        "Frames": 2,
+        "JSEventListeners": 186,
+        "LayoutObjects": 1210,
+        "MediaKeySessions": 0,
+        "MediaKeys": 0,
+        "Nodes": 1458,
+        "Resources": 3,
+        "ContextLifecycleStateObservers": 6,
+        "V8PerContextDatas": 2,
+        "WorkerGlobalScopes": 0,
+        "UACSSResources": 0,
+        "RTCPeerConnections": 0,
+        "ResourceFetchers": 2,
+        "AdSubframes": 0,
+        "DetachedScriptStates": 0,
+        "ArrayBufferContents": 5,
+        "LayoutCount": 202,
+        "RecalcStyleCount": 1501,
+        "LayoutDuration": 0.031767,
+        "RecalcStyleDuration": 0.291771,
+        "DevToolsCommandDuration": 0.08869,
+        "ScriptDuration": 0.749531,
+        "V8CompileDuration": 0,
+        "TaskDuration": 4.012699,
+        "TaskOtherDuration": 2.85094,
+        "ThreadTime": 3.270239,
+        "ProcessTime": 275.22,
+        "JSHeapUsedSize": 7699108,
+        "JSHeapTotalSize": 8912896,
+        "FirstMeaningfulPaint": 0,
+        "DomContentLoaded": 928.320539,
+        "NavigationStart": 928.258776
+      },
+      "label": "move-10",
+      "at": "2026-12-06T21:11:43.736Z",
+      "state": {
+        "game": {
+          "pieces": [
+            {
+              "player": 0,
+              "index": 0,
+              "relPos": 9
+            },
+            {
+              "player": 0,
+              "index": 1,
+              "relPos": -1
+            },
+            {
+              "player": 0,
+              "index": 2,
+              "relPos": -1
+            },
+            {
+              "player": 0,
+              "index": 3,
+              "relPos": -1
+            },
+            {
+              "player": 1,
+              "index": 0,
+              "relPos": -1
+            },
+            {
+              "player": 1,
+              "index": 1,
+              "relPos": -1
+            },
+            {
+              "player": 1,
+              "index": 2,
+              "relPos": -1
+            },
+            {
+              "player": 1,
+              "index": 3,
+              "relPos": -1
+            },
+            {
+              "player": 2,
+              "index": 0,
+              "relPos": -1
+            },
+            {
+              "player": 2,
+              "index": 1,
+              "relPos": -1
+            },
+            {
+              "player": 2,
+              "index": 2,
+              "relPos": 6
+            },
+            {
+              "player": 2,
+              "index": 3,
+              "relPos": -1
+            },
+            {
+              "player": 3,
+              "index": 0,
+              "relPos": 3
+            },
+            {
+              "player": 3,
+              "index": 1,
+              "relPos": -1
+            },
+            {
+              "player": 3,
+              "index": 2,
+              "relPos": -1
+            },
+            {
+              "player": 3,
+              "index": 3,
+              "relPos": -1
+            }
+          ],
+          "activePlayer": 0,
+          "numPlayers": 4,
+          "playerSlots": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "dice": 0,
+          "diceRolled": false,
+          "winner": null,
+          "finishOrder": [],
+          "phase": "rolling",
+          "movable": [],
+          "consecutiveSixes": 0,
+          "lastCapture": false,
+          "message": ""
+        },
+        "body": "JAUNE\nTAP\nBLEU\nMARRON\nBLANC\nSélectionner une pièce"
+      },
+      "metrics": {
+        "Timestamp": 1076.78939,
+        "AudioHandlers": 2,
+        "AudioWorkletProcessors": 0,
+        "Documents": 2,
+        "Frames": 2,
+        "JSEventListeners": 195,
+        "LayoutObjects": 1216,
+        "MediaKeySessions": 0,
+        "MediaKeys": 0,
+        "Nodes": 1466,
+        "Resources": 3,
+        "ContextLifecycleStateObservers": 7,
+        "V8PerContextDatas": 2,
+        "WorkerGlobalScopes": 0,
+        "UACSSResources": 0,
+        "RTCPeerConnections": 0,
+        "ResourceFetchers": 2,
+        "AdSubframes": 0,
+        "DetachedScriptStates": 0,
+        "ArrayBufferContents": 5,
+        "LayoutCount": 202,
+        "RecalcStyleCount": 1501,
+        "LayoutDuration": 0.031767,
+        "RecalcStyleDuration": 0.291771,
+        "DevToolsCommandDuration": 0.08855,
+        "ScriptDuration": 0.749515,
+        "V8CompileDuration": 0,
+        "TaskDuration": 3.961836,
+        "TaskOtherDuration": 2.800233,
+        "ThreadTime": 3.252334,
+        "ProcessTime": 275.11,
+        "JSHeapUsedSize": 8283128,
+        "JSHeapTotalSize": 9175040,
+        "FirstMeaningfulPaint": 0,
+        "DomContentLoaded": 928.320539,
+        "NavigationStart": 928.258776
+      },
+      "delta": {
+        "TaskDuration": 0.055165999999999826,
+        "ScriptDuration": 0.0067909999999999915,
+        "LayoutCount": 7,
+        "RecalcStyleCount": 25
+      },
+      "frames": {
+        "seconds": 3,
+        "frames": 24,
+        "fps": 7.7891730494613665,
+        "median": 133.30000000001746,
+        "p95": 266.69999999998254,
+        "p99": 283.20000000001164,
+        "long": [],
+        "animations": 3,
+        "dom": 1418
+      }
+    },
+    {
+      "postGc": {
+        "Timestamp": 1107.769,
+        "AudioHandlers": 2,
+        "AudioWorkletProcessors": 0,
+        "Documents": 2,
+        "Frames": 2,
+        "JSEventListeners": 185,
+        "LayoutObjects": 1243,
+        "MediaKeySessions": 0,
+        "MediaKeys": 0,
+        "Nodes": 1491,
+        "Resources": 3,
+        "ContextLifecycleStateObservers": 6,
+        "V8PerContextDatas": 2,
+        "WorkerGlobalScopes": 0,
+        "UACSSResources": 0,
+        "RTCPeerConnections": 0,
+        "ResourceFetchers": 2,
+        "AdSubframes": 0,
+        "DetachedScriptStates": 0,
+        "ArrayBufferContents": 5,
+        "LayoutCount": 409,
+        "RecalcStyleCount": 1756,
+        "LayoutDuration": 0.059868,
+        "RecalcStyleDuration": 0.367101,
+        "DevToolsCommandDuration": 0.128974,
+        "ScriptDuration": 1.152694,
+        "V8CompileDuration": 0,
+        "TaskDuration": 5.406822,
+        "TaskOtherDuration": 3.698185,
+        "ThreadTime": 4.242808,
+        "ProcessTime": 333.32,
+        "JSHeapUsedSize": 8013012,
+        "JSHeapTotalSize": 9175040,
+        "FirstMeaningfulPaint": 0,
+        "DomContentLoaded": 928.320539,
+        "NavigationStart": 928.258776
+      },
+      "label": "move-20",
+      "at": "2026-12-06T21:12:14.664Z",
+      "state": {
+        "game": {
+          "pieces": [
+            {
+              "player": 0,
+              "index": 0,
+              "relPos": 29
+            },
+            {
+              "player": 0,
+              "index": 1,
+              "relPos": -1
+            },
+            {
+              "player": 0,
+              "index": 2,
+              "relPos": -1
+            },
+            {
+              "player": 0,
+              "index": 3,
+              "relPos": -1
+            },
+            {
+              "player": 1,
+              "index": 0,
+              "relPos": 2
+            },
+            {
+              "player": 1,
+              "index": 1,
+              "relPos": -1
+            },
+            {
+              "player": 1,
+              "index": 2,
+              "relPos": -1
+            },
+            {
+              "player": 1,
+              "index": 3,
+              "relPos": -1
+            },
+            {
+              "player": 2,
+              "index": 0,
+              "relPos": -1
+            },
+            {
+              "player": 2,
+              "index": 1,
+              "relPos": -1
+            },
+            {
+              "player": 2,
+              "index": 2,
+              "relPos": 9
+            },
+            {
+              "player": 2,
+              "index": 3,
+              "relPos": -1
+            },
+            {
+              "player": 3,
+              "index": 0,
+              "relPos": 3
+            },
+            {
+              "player": 3,
+              "index": 1,
+              "relPos": 0
+            },
+            {
+              "player": 3,
+              "index": 2,
+              "relPos": 0
+            },
+            {
+              "player": 3,
+              "index": 3,
+              "relPos": 0
+            }
+          ],
+          "activePlayer": 1,
+          "numPlayers": 4,
+          "playerSlots": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "dice": 0,
+          "diceRolled": false,
+          "winner": null,
+          "finishOrder": [],
+          "phase": "rolling",
+          "movable": [],
+          "consecutiveSixes": 0,
+          "lastCapture": false,
+          "message": ""
+        },
+        "body": "JAUNE\nBLEU\nMARRON\nBLANC\nSélectionner une pièce"
+      },
+      "metrics": {
+        "Timestamp": 1107.708375,
+        "AudioHandlers": 36,
+        "AudioWorkletProcessors": 0,
+        "Documents": 2,
+        "Frames": 2,
+        "JSEventListeners": 218,
+        "LayoutObjects": 1261,
+        "MediaKeySessions": 0,
+        "MediaKeys": 0,
+        "Nodes": 1513,
+        "Resources": 3,
+        "ContextLifecycleStateObservers": 8,
+        "V8PerContextDatas": 2,
+        "WorkerGlobalScopes": 0,
+        "UACSSResources": 0,
+        "RTCPeerConnections": 0,
+        "ResourceFetchers": 2,
+        "AdSubframes": 0,
+        "DetachedScriptStates": 0,
+        "ArrayBufferContents": 5,
+        "LayoutCount": 408,
+        "RecalcStyleCount": 1755,
+        "LayoutDuration": 0.059819,
+        "RecalcStyleDuration": 0.366856,
+        "DevToolsCommandDuration": 0.128676,
+        "ScriptDuration": 1.15239,
+        "V8CompileDuration": 0,
+        "TaskDuration": 5.347623,
+        "TaskOtherDuration": 3.639882,
+        "ThreadTime": 4.222366,
+        "ProcessTime": 333.2,
+        "JSHeapUsedSize": 9361616,
+        "JSHeapTotalSize": 11272192,
+        "FirstMeaningfulPaint": 0,
+        "DomContentLoaded": 928.320539,
+        "NavigationStart": 928.258776
+      },
+      "delta": {
+        "TaskDuration": 0.11800999999999995,
+        "ScriptDuration": 0.031745000000000134,
+        "LayoutCount": 22,
+        "RecalcStyleCount": 25
+      },
+      "frames": {
+        "seconds": 3,
+        "frames": 24,
+        "fps": 7.771014117342547,
+        "median": 116.60000000000582,
+        "p95": 266.69999999998254,
+        "p99": 299.8999999999942,
+        "long": [],
+        "animations": 2,
+        "dom": 1452
+      }
+    },
+    {
+      "postGc": {
+        "Timestamp": 1139.829321,
+        "AudioHandlers": 4,
+        "AudioWorkletProcessors": 0,
+        "Documents": 2,
+        "Frames": 2,
+        "JSEventListeners": 197,
+        "LayoutObjects": 1287,
+        "MediaKeySessions": 0,
+        "MediaKeys": 0,
+        "Nodes": 1541,
+        "Resources": 3,
+        "ContextLifecycleStateObservers": 6,
+        "V8PerContextDatas": 2,
+        "WorkerGlobalScopes": 0,
+        "UACSSResources": 0,
+        "RTCPeerConnections": 0,
+        "ResourceFetchers": 2,
+        "AdSubframes": 0,
+        "DetachedScriptStates": 0,
+        "ArrayBufferContents": 5,
+        "LayoutCount": 564,
+        "RecalcStyleCount": 1934,
+        "LayoutDuration": 0.091291,
+        "RecalcStyleDuration": 0.439637,
+        "DevToolsCommandDuration": 0.172668,
+        "ScriptDuration": 1.535881,
+        "V8CompileDuration": 0,
+        "TaskDuration": 6.627401,
+        "TaskOtherDuration": 4.387924,
+        "ThreadTime": 5.115043,
+        "ProcessTime": 393.49,
+        "JSHeapUsedSize": 8339472,
+        "JSHeapTotalSize": 9175040,
+        "FirstMeaningfulPaint": 0,
+        "DomContentLoaded": 928.320539,
+        "NavigationStart": 928.258776
+      },
+      "label": "move-30",
+      "at": "2026-12-06T21:12:46.724Z",
+      "state": {
+        "game": {
+          "pieces": [
+            {
+              "player": 0,
+              "index": 0,
+              "relPos": 40
+            },
+            {
+              "player": 0,
+              "index": 1,
+              "relPos": -1
+            },
+            {
+              "player": 0,
+              "index": 2,
+              "relPos": -1
+            },
+            {
+              "player": 0,
+              "index": 3,
+              "relPos": -1
+            },
+            {
+              "player": 1,
+              "index": 0,
+              "relPos": 8
+            },
+            {
+              "player": 1,
+              "index": 1,
+              "relPos": -1
+            },
+            {
+              "player": 1,
+              "index": 2,
+              "relPos": -1
+            },
+            {
+              "player": 1,
+              "index": 3,
+              "relPos": -1
+            },
+            {
+              "player": 2,
+              "index": 0,
+              "relPos": -1
+            },
+            {
+              "player": 2,
+              "index": 1,
+              "relPos": -1
+            },
+            {
+              "player": 2,
+              "index": 2,
+              "relPos": 13
+            },
+            {
+              "player": 2,
+              "index": 3,
+              "relPos": 0
+            },
+            {
+              "player": 3,
+              "index": 0,
+              "relPos": 9
+            },
+            {
+              "player": 3,
+              "index": 1,
+              "relPos": 0
+            },
+            {
+              "player": 3,
+              "index": 2,
+              "relPos": 0
+            },
+            {
+              "player": 3,
+              "index": 3,
+              "relPos": 0
+            }
+          ],
+          "activePlayer": 1,
+          "numPlayers": 4,
+          "playerSlots": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "dice": 0,
+          "diceRolled": false,
+          "winner": null,
+          "finishOrder": [],
+          "phase": "rolling",
+          "movable": [],
+          "consecutiveSixes": 0,
+          "lastCapture": false,
+          "message": ""
+        },
+        "body": "JAUNE\nBLEU\nMARRON\nBLANC\nSélectionner une pièce"
+      },
+      "metrics": {
+        "Timestamp": 1139.773243,
+        "AudioHandlers": 20,
+        "AudioWorkletProcessors": 0,
+        "Documents": 2,
+        "Frames": 2,
+        "JSEventListeners": 236,
+        "LayoutObjects": 1305,
+        "MediaKeySessions": 0,
+        "MediaKeys": 0,
+        "Nodes": 1557,
+        "Resources": 3,
+        "ContextLifecycleStateObservers": 8,
+        "V8PerContextDatas": 2,
+        "WorkerGlobalScopes": 0,
+        "UACSSResources": 0,
+        "RTCPeerConnections": 0,
+        "ResourceFetchers": 2,
+        "AdSubframes": 0,
+        "DetachedScriptStates": 0,
+        "ArrayBufferContents": 5,
+        "LayoutCount": 564,
+        "RecalcStyleCount": 1934,
+        "LayoutDuration": 0.091291,
+        "RecalcStyleDuration": 0.439637,
+        "DevToolsCommandDuration": 0.171775,
+        "ScriptDuration": 1.534159,
+        "V8CompileDuration": 0,
+        "TaskDuration": 6.571396,
+        "TaskOtherDuration": 4.334534,
+        "ThreadTime": 5.086329,
+        "ProcessTime": 393.37,
+        "JSHeapUsedSize": 9370664,
+        "JSHeapTotalSize": 13107200,
+        "FirstMeaningfulPaint": 0,
+        "DomContentLoaded": 928.320539,
+        "NavigationStart": 928.258776
+      },
+      "delta": {
+        "TaskDuration": 0.09618000000000038,
+        "ScriptDuration": 0.03194600000000003,
+        "LayoutCount": 10,
+        "RecalcStyleCount": 10
+      },
+      "frames": {
+        "seconds": 3,
+        "frames": 9,
+        "fps": 2.8159319170237906,
+        "median": 366.5999999999767,
+        "p95": 450,
+        "p99": 450,
+        "long": [],
+        "animations": 24,
+        "dom": 1500
+      }
+    },
+    {
+      "postGc": {
+        "Timestamp": 1172.676248,
+        "AudioHandlers": 2,
+        "AudioWorkletProcessors": 0,
+        "Documents": 2,
+        "Frames": 2,
+        "JSEventListeners": 186,
+        "LayoutObjects": 1260,
+        "MediaKeySessions": 0,
+        "MediaKeys": 0,
+        "Nodes": 1508,
+        "Resources": 3,
+        "ContextLifecycleStateObservers": 6,
+        "V8PerContextDatas": 2,
+        "WorkerGlobalScopes": 0,
+        "UACSSResources": 0,
+        "RTCPeerConnections": 0,
+        "ResourceFetchers": 2,
+        "AdSubframes": 0,
+        "DetachedScriptStates": 0,
+        "ArrayBufferContents": 5,
+        "LayoutCount": 761,
+        "RecalcStyleCount": 2160,
+        "LayoutDuration": 0.118294,
+        "RecalcStyleDuration": 0.513109,
+        "DevToolsCommandDuration": 0.206917,
+        "ScriptDuration": 1.895959,
+        "V8CompileDuration": 0,
+        "TaskDuration": 7.928709,
+        "TaskOtherDuration": 5.19443,
+        "ThreadTime": 6.045725,
+        "ProcessTime": 455,
+        "JSHeapUsedSize": 8220272,
+        "JSHeapTotalSize": 9437184,
+        "FirstMeaningfulPaint": 0,
+        "DomContentLoaded": 928.320539,
+        "NavigationStart": 928.258776
+      },
+      "label": "move-40",
+      "at": "2026-12-06T21:13:19.571Z",
+      "state": {
+        "game": {
+          "pieces": [
+            {
+              "player": 0,
+              "index": 0,
+              "relPos": 47
+            },
+            {
+              "player": 0,
+              "index": 1,
+              "relPos": -1
+            },
+            {
+              "player": 0,
+              "index": 2,
+              "relPos": -1
+            },
+            {
+              "player": 0,
+              "index": 3,
+              "relPos": -1
+            },
+            {
+              "player": 1,
+              "index": 0,
+              "relPos": 10
+            },
+            {
+              "player": 1,
+              "index": 1,
+              "relPos": -1
+            },
+            {
+              "player": 1,
+              "index": 2,
+              "relPos": -1
+            },
+            {
+              "player": 1,
+              "index": 3,
+              "relPos": -1
+            },
+            {
+              "player": 2,
+              "index": 0,
+              "relPos": -1
+            },
+            {
+              "player": 2,
+              "index": 1,
+              "relPos": 0
+            },
+            {
+              "player": 2,
+              "index": 2,
+              "relPos": 21
+            },
+            {
+              "player": 2,
+              "index": 3,
+              "relPos": 0
+            },
+            {
+              "player": 3,
+              "index": 0,
+              "relPos": 25
+            },
+            {
+              "player": 3,
+              "index": 1,
+              "relPos": 0
+            },
+            {
+              "player": 3,
+              "index": 2,
+              "relPos": 0
+            },
+            {
+              "player": 3,
+              "index": 3,
+              "relPos": 0
+            }
+          ],
+          "activePlayer": 0,
+          "numPlayers": 4,
+          "playerSlots": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "dice": 0,
+          "diceRolled": false,
+          "winner": null,
+          "finishOrder": [],
+          "phase": "rolling",
+          "movable": [],
+          "consecutiveSixes": 0,
+          "lastCapture": false,
+          "message": ""
+        },
+        "body": "JAUNE\nTAP\nBLEU\nMARRON\nBLANC\nSélectionner une pièce"
+      },
+      "metrics": {
+        "Timestamp": 1172.633945,
+        "AudioHandlers": 2,
+        "AudioWorkletProcessors": 0,
+        "Documents": 2,
+        "Frames": 2,
+        "JSEventListeners": 197,
+        "LayoutObjects": 1278,
+        "MediaKeySessions": 0,
+        "MediaKeys": 0,
+        "Nodes": 1528,
+        "Resources": 3,
+        "ContextLifecycleStateObservers": 7,
+        "V8PerContextDatas": 2,
+        "WorkerGlobalScopes": 0,
+        "UACSSResources": 0,
+        "RTCPeerConnections": 0,
+        "ResourceFetchers": 2,
+        "AdSubframes": 0,
+        "DetachedScriptStates": 0,
+        "ArrayBufferContents": 5,
+        "LayoutCount": 761,
+        "RecalcStyleCount": 2160,
+        "LayoutDuration": 0.118294,
+        "RecalcStyleDuration": 0.513109,
+        "DevToolsCommandDuration": 0.206221,
+        "ScriptDuration": 1.895959,
+        "V8CompileDuration": 0,
+        "TaskDuration": 7.886428,
+        "TaskOtherDuration": 5.152845,
+        "ThreadTime": 6.028401,
+        "ProcessTime": 454.91,
+        "JSHeapUsedSize": 8823824,
+        "JSHeapTotalSize": 9961472,
+        "FirstMeaningfulPaint": 0,
+        "DomContentLoaded": 928.320539,
+        "NavigationStart": 928.258776
+      },
+      "delta": {
+        "TaskDuration": 0.061205000000000176,
+        "ScriptDuration": 0.007770999999999972,
+        "LayoutCount": 7,
+        "RecalcStyleCount": 18
+      },
+      "frames": {
+        "seconds": 3,
+        "frames": 17,
+        "fps": 5.600210831466424,
+        "median": 149.89999999999418,
+        "p95": 300,
+        "p99": 300,
+        "long": [],
+        "animations": 3,
+        "dom": 1468
+      }
+    },
+    {
+      "postGc": {
+        "Timestamp": 1207.710847,
+        "AudioHandlers": 2,
+        "AudioWorkletProcessors": 0,
+        "Documents": 2,
+        "Frames": 2,
+        "JSEventListeners": 187,
+        "LayoutObjects": 1265,
+        "MediaKeySessions": 0,
+        "MediaKeys": 0,
+        "Nodes": 1515,
+        "Resources": 3,
+        "ContextLifecycleStateObservers": 6,
+        "V8PerContextDatas": 2,
+        "WorkerGlobalScopes": 0,
+        "UACSSResources": 0,
+        "RTCPeerConnections": 0,
+        "ResourceFetchers": 2,
+        "AdSubframes": 0,
+        "DetachedScriptStates": 0,
+        "ArrayBufferContents": 5,
+        "LayoutCount": 977,
+        "RecalcStyleCount": 2389,
+        "LayoutDuration": 0.157065,
+        "RecalcStyleDuration": 0.604509,
+        "DevToolsCommandDuration": 0.251704,
+        "ScriptDuration": 2.310238,
+        "V8CompileDuration": 0,
+        "TaskDuration": 9.451014,
+        "TaskOtherDuration": 6.127498,
+        "ThreadTime": 7.160175,
+        "ProcessTime": 520.68,
+        "JSHeapUsedSize": 8420800,
+        "JSHeapTotalSize": 9437184,
+        "FirstMeaningfulPaint": 0,
+        "DomContentLoaded": 928.320539,
+        "NavigationStart": 928.258776
+      },
+      "label": "move-50",
+      "at": "2026-12-06T21:13:54.605Z",
+      "state": {
+        "game": {
+          "pieces": [
+            {
+              "player": 0,
+              "index": 0,
+              "relPos": 8
+            },
+            {
+              "player": 0,
+              "index": 1,
+              "relPos": -1
+            },
+            {
+              "player": 0,
+              "index": 2,
+              "relPos": -1
+            },
+            {
+              "player": 0,
+              "index": 3,
+              "relPos": -1
+            },
+            {
+              "player": 1,
+              "index": 0,
+              "relPos": 18
+            },
+            {
+              "player": 1,
+              "index": 1,
+              "relPos": -1
+            },
+            {
+              "player": 1,
+              "index": 2,
+              "relPos": -1
+            },
+            {
+              "player": 1,
+              "index": 3,
+              "relPos": 0
+            },
+            {
+              "player": 2,
+              "index": 0,
+              "relPos": -1
+            },
+            {
+              "player": 2,
+              "index": 1,
+              "relPos": 0
+            },
+            {
+              "player": 2,
+              "index": 2,
+              "relPos": 28
+            },
+            {
+              "player": 2,
+              "index": 3,
+              "relPos": 0
+            },
+            {
+              "player": 3,
+              "index": 0,
+              "relPos": 29
+            },
+            {
+              "player": 3,
+              "index": 1,
+              "relPos": 0
+            },
+            {
+              "player": 3,
+              "index": 2,
+              "relPos": 0
+            },
+            {
+              "player": 3,
+              "index": 3,
+              "relPos": 0
+            }
+          ],
+          "activePlayer": 2,
+          "numPlayers": 4,
+          "playerSlots": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "dice": 0,
+          "diceRolled": false,
+          "winner": null,
+          "finishOrder": [],
+          "phase": "rolling",
+          "movable": [],
+          "consecutiveSixes": 0,
+          "lastCapture": false,
+          "message": ""
+        },
+        "body": "JAUNE\nBLEU\nMARRON\nBLANC\nSélectionner une pièce"
+      },
+      "metrics": {
+        "Timestamp": 1207.642361,
+        "AudioHandlers": 20,
+        "AudioWorkletProcessors": 0,
+        "Documents": 2,
+        "Frames": 2,
+        "JSEventListeners": 232,
+        "LayoutObjects": 1298,
+        "MediaKeySessions": 0,
+        "MediaKeys": 0,
+        "Nodes": 1550,
+        "Resources": 3,
+        "ContextLifecycleStateObservers": 8,
+        "V8PerContextDatas": 2,
+        "WorkerGlobalScopes": 0,
+        "UACSSResources": 0,
+        "RTCPeerConnections": 0,
+        "ResourceFetchers": 2,
+        "AdSubframes": 0,
+        "DetachedScriptStates": 0,
+        "ArrayBufferContents": 5,
+        "LayoutCount": 977,
+        "RecalcStyleCount": 2389,
+        "LayoutDuration": 0.157065,
+        "RecalcStyleDuration": 0.604509,
+        "DevToolsCommandDuration": 0.25152,
+        "ScriptDuration": 2.308808,
+        "V8CompileDuration": 0,
+        "TaskDuration": 9.382575,
+        "TaskOtherDuration": 6.060673,
+        "ThreadTime": 7.135989,
+        "ProcessTime": 520.55,
+        "JSHeapUsedSize": 9757708,
+        "JSHeapTotalSize": 13369344,
+        "FirstMeaningfulPaint": 0,
+        "DomContentLoaded": 928.320539,
+        "NavigationStart": 928.258776
+      },
+      "delta": {
+        "TaskDuration": 0.10721599999999931,
+        "ScriptDuration": 0.03770400000000018,
+        "LayoutCount": 13,
+        "RecalcStyleCount": 15
+      },
+      "frames": {
+        "seconds": 3,
+        "frames": 14,
+        "fps": 4.434308881287282,
+        "median": 250,
+        "p95": 350,
+        "p99": 350,
+        "long": [],
+        "animations": 14,
+        "dom": 1474
+      }
+    },
+    {
+      "postGc": {
+        "Timestamp": 1238.004847,
+        "AudioHandlers": 18,
+        "AudioWorkletProcessors": 0,
+        "Documents": 2,
+        "Frames": 2,
+        "JSEventListeners": 188,
+        "LayoutObjects": 1284,
+        "MediaKeySessions": 0,
+        "MediaKeys": 0,
+        "Nodes": 1536,
+        "Resources": 1,
+        "ContextLifecycleStateObservers": 8,
+        "V8PerContextDatas": 2,
+        "WorkerGlobalScopes": 0,
+        "UACSSResources": 0,
+        "RTCPeerConnections": 0,
+        "ResourceFetchers": 2,
+        "AdSubframes": 0,
+        "DetachedScriptStates": 0,
+        "ArrayBufferContents": 5,
+        "LayoutCount": 1151,
+        "RecalcStyleCount": 2579,
+        "LayoutDuration": 0.185619,
+        "RecalcStyleDuration": 0.67071,
+        "DevToolsCommandDuration": 0.28711,
+        "ScriptDuration": 2.655749,
+        "V8CompileDuration": 0,
+        "TaskDuration": 10.64266,
+        "TaskOtherDuration": 6.843472,
+        "ThreadTime": 8.038181,
+        "ProcessTime": 577.43,
+        "JSHeapUsedSize": 8657380,
+        "JSHeapTotalSize": 9961472,
+        "FirstMeaningfulPaint": 0,
+        "DomContentLoaded": 928.320539,
+        "NavigationStart": 928.258776
+      },
+      "label": "move-60",
+      "at": "2026-12-06T21:14:24.899Z",
+      "state": {
+        "game": {
+          "pieces": [
+            {
+              "player": 0,
+              "index": 0,
+              "relPos": -1
+            },
+            {
+              "player": 0,
+              "index": 1,
+              "relPos": -1
+            },
+            {
+              "player": 0,
+              "index": 2,
+              "relPos": -1
+            },
+            {
+              "player": 0,
+              "index": 3,
+              "relPos": -1
+            },
+            {
+              "player": 1,
+              "index": 0,
+              "relPos": 22
+            },
+            {
+              "player": 1,
+              "index": 1,
+              "relPos": -1
+            },
+            {
+              "player": 1,
+              "index": 2,
+              "relPos": -1
+            },
+            {
+              "player": 1,
+              "index": 3,
+              "relPos": 2
+            },
+            {
+              "player": 2,
+              "index": 0,
+              "relPos": 0
+            },
+            {
+              "player": 2,
+              "index": 1,
+              "relPos": 0
+            },
+            {
+              "player": 2,
+              "index": 2,
+              "relPos": 31
+            },
+            {
+              "player": 2,
+              "index": 3,
+              "relPos": 0
+            },
+            {
+              "player": 3,
+              "index": 0,
+              "relPos": 36
+            },
+            {
+              "player": 3,
+              "index": 1,
+              "relPos": 0
+            },
+            {
+              "player": 3,
+              "index": 2,
+              "relPos": 0
+            },
+            {
+              "player": 3,
+              "index": 3,
+              "relPos": 0
+            }
+          ],
+          "activePlayer": 2,
+          "numPlayers": 4,
+          "playerSlots": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "dice": 0,
+          "diceRolled": false,
+          "winner": null,
+          "finishOrder": [],
+          "phase": "rolling",
+          "movable": [],
+          "consecutiveSixes": 1,
+          "lastCapture": false,
+          "message": ""
+        },
+        "body": "JAUNE\nBLEU\nMARRON\nBLANC\nSélectionner une pièce"
+      },
+      "metrics": {
+        "Timestamp": 1237.95579,
+        "AudioHandlers": 52,
+        "AudioWorkletProcessors": 0,
+        "Documents": 2,
+        "Frames": 2,
+        "JSEventListeners": 231,
+        "LayoutObjects": 1314,
+        "MediaKeySessions": 0,
+        "MediaKeys": 0,
+        "Nodes": 1571,
+        "Resources": 3,
+        "ContextLifecycleStateObservers": 10,
+        "V8PerContextDatas": 2,
+        "WorkerGlobalScopes": 0,
+        "UACSSResources": 0,
+        "RTCPeerConnections": 0,
+        "ResourceFetchers": 2,
+        "AdSubframes": 0,
+        "DetachedScriptStates": 0,
+        "ArrayBufferContents": 5,
+        "LayoutCount": 1151,
+        "RecalcStyleCount": 2579,
+        "LayoutDuration": 0.185619,
+        "RecalcStyleDuration": 0.67071,
+        "DevToolsCommandDuration": 0.286962,
+        "ScriptDuration": 2.655743,
+        "V8CompileDuration": 0,
+        "TaskDuration": 10.594517,
+        "TaskOtherDuration": 6.795483,
+        "ThreadTime": 8.018121,
+        "ProcessTime": 577.33,
+        "JSHeapUsedSize": 9917428,
+        "JSHeapTotalSize": 13369344,
+        "FirstMeaningfulPaint": 0,
+        "DomContentLoaded": 928.320539,
+        "NavigationStart": 928.258776
+      },
+      "delta": {
+        "TaskDuration": 0.11571099999999923,
+        "ScriptDuration": 0.02965300000000015,
+        "LayoutCount": 17,
+        "RecalcStyleCount": 21
+      },
+      "frames": {
+        "seconds": 3,
+        "frames": 20,
+        "fps": 6.654024021026819,
+        "median": 133.40000000002328,
+        "p95": 383.29999999998836,
+        "p99": 383.29999999998836,
+        "long": [],
+        "animations": 3,
+        "dom": 1493
+      }
+    },
+    {
+      "postGc": {
+        "Timestamp": 1268.89983,
+        "AudioHandlers": 18,
+        "AudioWorkletProcessors": 0,
+        "Documents": 2,
+        "Frames": 2,
+        "JSEventListeners": 193,
+        "LayoutObjects": 1319,
+        "MediaKeySessions": 0,
+        "MediaKeys": 0,
+        "Nodes": 1571,
+        "Resources": 1,
+        "ContextLifecycleStateObservers": 8,
+        "V8PerContextDatas": 2,
+        "WorkerGlobalScopes": 0,
+        "UACSSResources": 0,
+        "RTCPeerConnections": 0,
+        "ResourceFetchers": 2,
+        "AdSubframes": 0,
+        "DetachedScriptStates": 0,
+        "ArrayBufferContents": 5,
+        "LayoutCount": 1402,
+        "RecalcStyleCount": 2832,
+        "LayoutDuration": 0.216226,
+        "RecalcStyleDuration": 0.764101,
+        "DevToolsCommandDuration": 0.319495,
+        "ScriptDuration": 3.066349,
+        "V8CompileDuration": 0,
+        "TaskDuration": 12.149495,
+        "TaskOtherDuration": 7.783324,
+        "ThreadTime": 9.107549,
+        "ProcessTime": 635.24,
+        "JSHeapUsedSize": 8846852,
+        "JSHeapTotalSize": 9961472,
+        "FirstMeaningfulPaint": 0,
+        "DomContentLoaded": 928.320539,
+        "NavigationStart": 928.258776
+      },
+      "label": "move-70",
+      "at": "2026-12-06T21:14:55.794Z",
+      "state": {
+        "game": {
+          "pieces": [
+            {
+              "player": 0,
+              "index": 0,
+              "relPos": 2
+            },
+            {
+              "player": 0,
+              "index": 1,
+              "relPos": -1
+            },
+            {
+              "player": 0,
+              "index": 2,
+              "relPos": -1
+            },
+            {
+              "player": 0,
+              "index": 3,
+              "relPos": -1
+            },
+            {
+              "player": 1,
+              "index": 0,
+              "relPos": 27
+            },
+            {
+              "player": 1,
+              "index": 1,
+              "relPos": -1
+            },
+            {
+              "player": 1,
+              "index": 2,
+              "relPos": -1
+            },
+            {
+              "player": 1,
+              "index": 3,
+              "relPos": -1
+            },
+            {
+              "player": 2,
+              "index": 0,
+              "relPos": 0
+            },
+            {
+              "player": 2,
+              "index": 1,
+              "relPos": 2
+            },
+            {
+              "player": 2,
+              "index": 2,
+              "relPos": 48
+            },
+            {
+              "player": 2,
+              "index": 3,
+              "relPos": 0
+            },
+            {
+              "player": 3,
+              "index": 0,
+              "relPos": 0
+            },
+            {
+              "player": 3,
+              "index": 1,
+              "relPos": 0
+            },
+            {
+              "player": 3,
+              "index": 2,
+              "relPos": 0
+            },
+            {
+              "player": 3,
+              "index": 3,
+              "relPos": 0
+            }
+          ],
+          "activePlayer": 3,
+          "numPlayers": 4,
+          "playerSlots": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "dice": 0,
+          "diceRolled": false,
+          "winner": null,
+          "finishOrder": [],
+          "phase": "rolling",
+          "movable": [],
+          "consecutiveSixes": 1,
+          "lastCapture": false,
+          "message": ""
+        },
+        "body": "JAUNE\nBLEU\nMARRON\nBLANC\nSélectionner une pièce"
+      },
+      "metrics": {
+        "Timestamp": 1268.846048,
+        "AudioHandlers": 68,
+        "AudioWorkletProcessors": 0,
+        "Documents": 2,
+        "Frames": 2,
+        "JSEventListeners": 224,
+        "LayoutObjects": 1341,
+        "MediaKeySessions": 0,
+        "MediaKeys": 0,
+        "Nodes": 1593,
+        "Resources": 1,
+        "ContextLifecycleStateObservers": 9,
+        "V8PerContextDatas": 2,
+        "WorkerGlobalScopes": 0,
+        "UACSSResources": 0,
+        "RTCPeerConnections": 0,
+        "ResourceFetchers": 2,
+        "AdSubframes": 0,
+        "DetachedScriptStates": 0,
+        "ArrayBufferContents": 5,
+        "LayoutCount": 1402,
+        "RecalcStyleCount": 2832,
+        "LayoutDuration": 0.216226,
+        "RecalcStyleDuration": 0.764101,
+        "DevToolsCommandDuration": 0.319074,
+        "ScriptDuration": 3.066331,
+        "V8CompileDuration": 0,
+        "TaskDuration": 12.096477,
+        "TaskOtherDuration": 7.730745,
+        "ThreadTime": 9.088183,
+        "ProcessTime": 635.13,
+        "JSHeapUsedSize": 10532808,
+        "JSHeapTotalSize": 12582912,
+        "FirstMeaningfulPaint": 0,
+        "DomContentLoaded": 928.320539,
+        "NavigationStart": 928.258776
+      },
+      "delta": {
+        "TaskDuration": 0.10623600000000089,
+        "ScriptDuration": 0.025818999999999814,
+        "LayoutCount": 26,
+        "RecalcStyleCount": 26
+      },
+      "frames": {
+        "seconds": 3,
+        "frames": 25,
+        "fps": 8.1092477861756,
+        "median": 116.59999999997672,
+        "p95": 283.4000000000233,
+        "p99": 400,
+        "long": [],
+        "animations": 8,
+        "dom": 1528
+      }
+    },
+    {
+      "postGc": {
+        "Timestamp": 1344.159292,
+        "AudioHandlers": 2,
+        "AudioWorkletProcessors": 0,
+        "Documents": 2,
+        "Frames": 2,
+        "JSEventListeners": 190,
+        "LayoutObjects": 1294,
+        "MediaKeySessions": 0,
+        "MediaKeys": 0,
+        "Nodes": 1542,
+        "Resources": 1,
+        "ContextLifecycleStateObservers": 6,
+        "V8PerContextDatas": 2,
+        "WorkerGlobalScopes": 0,
+        "UACSSResources": 0,
+        "RTCPeerConnections": 0,
+        "ResourceFetchers": 2,
+        "AdSubframes": 0,
+        "DetachedScriptStates": 0,
+        "ArrayBufferContents": 5,
+        "LayoutCount": 2162,
+        "RecalcStyleCount": 3592,
+        "LayoutDuration": 0.26171,
+        "RecalcStyleDuration": 0.951986,
+        "DevToolsCommandDuration": 0.338445,
+        "ScriptDuration": 3.363248,
+        "V8CompileDuration": 0,
+        "TaskDuration": 14.210803,
+        "TaskOtherDuration": 9.295414,
+        "ThreadTime": 10.836412,
+        "ProcessTime": 776.58,
+        "JSHeapUsedSize": 8709856,
+        "JSHeapTotalSize": 9699328,
+        "FirstMeaningfulPaint": 0,
+        "DomContentLoaded": 928.320539,
+        "NavigationStart": 928.258776
+      },
+      "label": "late-idle-60s",
+      "at": "2026-12-06T21:16:11.054Z",
+      "state": {
+        "game": {
+          "pieces": [
+            {
+              "player": 0,
+              "index": 0,
+              "relPos": 4
+            },
+            {
+              "player": 0,
+              "index": 1,
+              "relPos": -1
+            },
+            {
+              "player": 0,
+              "index": 2,
+              "relPos": -1
+            },
+            {
+              "player": 0,
+              "index": 3,
+              "relPos": -1
+            },
+            {
+              "player": 1,
+              "index": 0,
+              "relPos": 28
+            },
+            {
+              "player": 1,
+              "index": 1,
+              "relPos": -1
+            },
+            {
+              "player": 1,
+              "index": 2,
+              "relPos": -1
+            },
+            {
+              "player": 1,
+              "index": 3,
+              "relPos": -1
+            },
+            {
+              "player": 2,
+              "index": 0,
+              "relPos": 0
+            },
+            {
+              "player": 2,
+              "index": 1,
+              "relPos": 2
+            },
+            {
+              "player": 2,
+              "index": 2,
+              "relPos": 50
+            },
+            {
+              "player": 2,
+              "index": 3,
+              "relPos": 0
+            },
+            {
+              "player": 3,
+              "index": 0,
+              "relPos": 12
+            },
+            {
+              "player": 3,
+              "index": 1,
+              "relPos": 0
+            },
+            {
+              "player": 3,
+              "index": 2,
+              "relPos": 0
+            },
+            {
+              "player": 3,
+              "index": 3,
+              "relPos": 0
+            }
+          ],
+          "activePlayer": 0,
+          "numPlayers": 4,
+          "playerSlots": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "dice": 0,
+          "diceRolled": false,
+          "winner": null,
+          "finishOrder": [],
+          "phase": "rolling",
+          "movable": [],
+          "consecutiveSixes": 0,
+          "lastCapture": false,
+          "message": ""
+        },
+        "body": "JAUNE\nTAP\nBLEU\nMARRON\nBLANC\nSélectionner une pièce"
+      },
+      "metrics": {
+        "Timestamp": 1344.101315,
+        "AudioHandlers": 2,
+        "AudioWorkletProcessors": 0,
+        "Documents": 2,
+        "Frames": 2,
+        "JSEventListeners": 190,
+        "LayoutObjects": 1294,
+        "MediaKeySessions": 0,
+        "MediaKeys": 0,
+        "Nodes": 1542,
+        "Resources": 1,
+        "ContextLifecycleStateObservers": 7,
+        "V8PerContextDatas": 2,
+        "WorkerGlobalScopes": 0,
+        "UACSSResources": 0,
+        "RTCPeerConnections": 0,
+        "ResourceFetchers": 2,
+        "AdSubframes": 0,
+        "DetachedScriptStates": 0,
+        "ArrayBufferContents": 5,
+        "LayoutCount": 2162,
+        "RecalcStyleCount": 3592,
+        "LayoutDuration": 0.26171,
+        "RecalcStyleDuration": 0.951986,
+        "DevToolsCommandDuration": 0.338078,
+        "ScriptDuration": 3.363248,
+        "V8CompileDuration": 0,
+        "TaskDuration": 14.154128,
+        "TaskOtherDuration": 9.239106,
+        "ThreadTime": 10.812992,
+        "ProcessTime": 776.48,
+        "JSHeapUsedSize": 9322852,
+        "JSHeapTotalSize": 10747904,
+        "FirstMeaningfulPaint": 0,
+        "DomContentLoaded": 928.320539,
+        "NavigationStart": 928.258776
+      },
+      "delta": {
+        "TaskDuration": 1.2859750000000005,
+        "ScriptDuration": 0.12232999999999983,
+        "LayoutCount": 638,
+        "RecalcStyleCount": 638
+      },
+      "frames": {
+        "seconds": 60,
+        "frames": 637,
+        "fps": 10.613783255548901,
+        "median": 116.69999999995343,
+        "p95": 150.09999999997672,
+        "p99": 183.39999999996508,
+        "long": [],
+        "animations": 7,
+        "dom": 1502
+      }
+    }
+  ],
+  "errors": [],
+  "moveTransitions": 75,
+  "endState": {
+    "game": {
+      "pieces": [
+        {
+          "player": 0,
+          "index": 0,
+          "relPos": 4
+        },
+        {
+          "player": 0,
+          "index": 1,
+          "relPos": -1
+        },
+        {
+          "player": 0,
+          "index": 2,
+          "relPos": -1
+        },
+        {
+          "player": 0,
+          "index": 3,
+          "relPos": -1
+        },
+        {
+          "player": 1,
+          "index": 0,
+          "relPos": 28
+        },
+        {
+          "player": 1,
+          "index": 1,
+          "relPos": -1
+        },
+        {
+          "player": 1,
+          "index": 2,
+          "relPos": -1
+        },
+        {
+          "player": 1,
+          "index": 3,
+          "relPos": -1
+        },
+        {
+          "player": 2,
+          "index": 0,
+          "relPos": 0
+        },
+        {
+          "player": 2,
+          "index": 1,
+          "relPos": 2
+        },
+        {
+          "player": 2,
+          "index": 2,
+          "relPos": 50
+        },
+        {
+          "player": 2,
+          "index": 3,
+          "relPos": 0
+        },
+        {
+          "player": 3,
+          "index": 0,
+          "relPos": 12
+        },
+        {
+          "player": 3,
+          "index": 1,
+          "relPos": 0
+        },
+        {
+          "player": 3,
+          "index": 2,
+          "relPos": 0
+        },
+        {
+          "player": 3,
+          "index": 3,
+          "relPos": 0
+        }
+      ],
+      "activePlayer": 0,
+      "numPlayers": 4,
+      "playerSlots": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "dice": 0,
+      "diceRolled": false,
+      "winner": null,
+      "finishOrder": [],
+      "phase": "rolling",
+      "movable": [],
+      "consecutiveSixes": 0,
+      "lastCapture": false,
+      "message": ""
+    },
+    "body": "JAUNE\nTAP\nBLEU\nMARRON\nBLANC\nSélectionner une pièce"
+  },
+  "finishedAt": "2026-12-06T21:16:16.107Z"
+}

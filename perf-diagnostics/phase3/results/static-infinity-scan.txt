@@ -1,0 +1,55 @@
+artifacts/ludo-dz/src/lib/voice-line-manager.ts:418:  /** Draw ordinal at which each clip last played; `-Infinity` = never played. */
+artifacts/ludo-dz/src/lib/sound-manager.ts:61:let sfxDuckFadeTimer: ReturnType<typeof setInterval> | null = null;
+artifacts/ludo-dz/src/lib/sound-manager.ts:111:  sfxDuckFadeTimer = setInterval(() => {
+artifacts/ludo-dz/src/index.css:179:    animation-iteration-count: 1 !important;
+artifacts/ludo-dz/src/components/MascotCharacter.tsx:170:        y:      { duration: 3.7, times: [0, 0.38, 0.72, 1], repeat: Infinity, ease: "easeInOut" as const },
+artifacts/ludo-dz/src/components/MascotCharacter.tsx:171:        rotate: { duration: 6.3, times: [0, 0.42, 0.78, 1], repeat: Infinity, ease: "easeInOut" as const },
+artifacts/ludo-dz/src/components/MascotCharacter.tsx:172:        scaleY: { duration: 4.6, times: [0, 0.38, 0.72, 1], repeat: Infinity, ease: "easeInOut" as const },
+artifacts/ludo-dz/src/components/MascotCharacter.tsx:224:      ? { duration: 0.62, times: [0, 0.3, 0.55, 0.8, 1], ease: "easeInOut" as const, repeat: Infinity, repeatDelay: 0.55 }
+artifacts/ludo-dz/src/components/MascotCharacter.tsx:229:          y:      { duration: 0.38, times: [0, 0.5, 1], repeat: Infinity, repeatDelay: 0.42, ease: "easeInOut" as const },
+artifacts/ludo-dz/src/components/MascotCharacter.tsx:230:          rotate: { duration: 1.9, times: [0, 0.5, 1], repeat: Infinity, ease: "easeInOut" as const },
+artifacts/ludo-dz/src/components/MascotCharacter.tsx:231:          scaleY: { duration: 0.38, times: [0, 0.5, 1], repeat: Infinity, repeatDelay: 0.42, ease: "easeInOut" as const },
+artifacts/ludo-dz/src/components/MascotCharacter.tsx:234:          y:      { duration: 2.8, times: [0, 0.42, 1], repeat: Infinity, ease: "easeInOut" as const },
+artifacts/ludo-dz/src/components/MascotCharacter.tsx:235:          rotate: { duration: 5.6, times: [0, 0.28, 0.62, 1], repeat: Infinity, ease: "easeInOut" as const },
+artifacts/ludo-dz/src/components/MascotCharacter.tsx:253:        ? { duration: 0.4, repeat: Infinity, ease: "easeInOut" as const }
+artifacts/ludo-dz/src/components/MascotCharacter.tsx:255:          ? { duration: 0.5, repeat: Infinity, ease: "easeInOut" as const }
+artifacts/ludo-dz/src/components/MascotCharacter.tsx:256:          : { duration: 2.4, repeat: Infinity, ease: "easeInOut" as const };
+artifacts/ludo-dz/src/components/MascotCharacter.tsx:362:                    transition={{ duration: 0.7, delay: s.delay, repeat: Infinity, repeatDelay: 0.9, ease: "easeOut" as const }}
+artifacts/ludo-dz/src/components/VictoryScreen.tsx:79:            repeat: Infinity, repeatDelay: 0.3,
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:204:          transition={{ duration: 13+i*3, repeat: Infinity, ease: 'easeInOut', delay }}>
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:472:      transition: { duration: 0.62, repeat: Infinity, ease: 'linear' },
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:785:              boxShadow: { duration: isActive ? 1.6 : 0.3, repeat: isActive ? Infinity : 0, ease: 'easeInOut' },
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:790:              boxShadow: { duration: 1.8, repeat: isActive ? Infinity : 0, ease: 'easeInOut' },
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:876:          transition={paused ? SETTLE_TRANSITION : { duration: 1.4, repeat: Infinity }}
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:888:          transition={{ duration: 1.4, repeat: Infinity }}
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:941:          transition={{ duration: 1.9, repeat: Infinity }}
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:953:          transition={{ duration: 1.9, repeat: Infinity }}
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:975:            transition={paused ? SETTLE_TRANSITION : { duration: 1.4, repeat: Infinity }}
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:1013:            transition={paused ? SETTLE_TRANSITION : { duration: 1.5, repeat: Infinity }}
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:1168:                : { duration: breath, repeat: Infinity, ease: 'easeInOut' }}
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:1188:                : { duration: breath, repeat: Infinity, ease: 'easeInOut' }}
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:1274:          : { opacity: [0.32, 0.62, 0.32], transition: { duration: period, repeat: Infinity, ease: 'easeInOut' } }}
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:1295:              repeat: Infinity,
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:1403:                transition: { duration: THREAT_BEACON_S, times: [0, 0.22, 0.44, 0.66, 1], repeat: Infinity, ease: 'easeInOut' },
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:1464:                transition: { duration: THREAT_EYE_S, times: [0, 0.48, 1], repeat: Infinity, ease: 'easeInOut' },
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:1692:            repeat: (active && !shouldReduceMotion) ? Infinity : 0,
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:1750:          transition={{ duration: 1.1, repeat: Infinity }}
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:2276:        transition: { duration: READY_FLOAT_S, repeat: Infinity, ease: 'easeInOut' },
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:2606:                transition={{ duration: 1.0, repeat: Infinity, ease: 'easeInOut' }}
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:4143:                transition={isPaused ? SETTLE_TRANSITION : { duration: 2.8, repeat: Infinity, ease: 'linear', repeatDelay: 1.0 }}
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:4222:                    transition={isPaused ? SETTLE_TRANSITION : { duration: 1.15, repeat: Infinity, ease: 'easeInOut' }}
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:4419:                        transition={isPaused ? SETTLE_TRANSITION : { duration: 1.9, repeat: Infinity, ease: 'easeInOut' }}
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:4428:                        transition={isPaused ? SETTLE_TRANSITION : { duration: 1.7, repeat: Infinity, ease: 'easeInOut' }}
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:4435:                        transition={isPaused ? SETTLE_TRANSITION : { duration: 1.7, repeat: Infinity, ease: 'easeInOut' }}
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:4521:                        transition={{ duration: 1.9, repeat: Infinity, ease: 'easeInOut', delay: seed }}
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:4548:                          transition={{ duration: 1.9, repeat: Infinity, ease: 'easeInOut', delay: seed }}
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:4554:                          transition={{ duration: 1.9, repeat: Infinity, ease: 'easeInOut', delay: seed }}
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:4588:                        transition={isPaused ? SETTLE_TRANSITION : { duration: 2.2, repeat: Infinity, ease: 'easeInOut', delay: seed }}
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:4595:                        transition={isPaused ? SETTLE_TRANSITION : { duration: 1.8, repeat: Infinity, ease: 'easeInOut', delay: seed }}
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:4610:                      transition={isPaused ? SETTLE_TRANSITION : { duration: 1.9, repeat: Infinity, ease: 'easeInOut', delay: seed }}
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:4666:          transition={isPaused ? SETTLE_TRANSITION : { duration: 0.88, repeat: Infinity, ease: 'easeInOut', delay: i*0.14 }}
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:4888:          transition={isPaused ? SETTLE_TRANSITION : { duration: 2.4, repeat: Infinity, ease: 'easeInOut' }}
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:5189:          transition={{ duration: 14, repeat: Infinity, ease: 'linear' }}
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:5199:          transition={{ duration: 2.6, repeat: Infinity, ease: 'easeInOut' }}
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:5214:            transition={{ duration: 1.45, repeat: Infinity, ease: 'easeInOut', delay: dot * 0.18 }}
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:5227:              transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}

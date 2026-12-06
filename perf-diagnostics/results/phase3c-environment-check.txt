@@ -1,0 +1,7 @@
+Phase 3C preliminary environment check, not a completed Stage 2.
+- adb: not found in PATH
+- Android emulator: not found in PATH
+- /dev/dri: absent
+- /dev/kvm: absent
+- Prior diagnostic Chrome SystemInfo reported ANGLE SwiftShader software renderer, inProcessGpu=false (see phase3-normal-rate4-beacon-ab.json).
+These observations do not prove that no alternative software Android image could ever be installed; no emulator or WebView was run. Actual device GPU/thermal behavior cannot be directly measured in this sandbox.

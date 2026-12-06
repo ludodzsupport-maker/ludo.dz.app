@@ -1,0 +1,447 @@
+164-function readStoredPreference(): boolean {
+165-  if (typeof window === "undefined") return true;
+166-  try {
+167:    const raw = window.localStorage.getItem(STORAGE_KEY);
+168-    return raw === null ? true : raw === "1";
+169-  } catch {
+170-    return true;
+--
+172-}
+173-
+174-let soundEnabled = readStoredPreference();
+175:const audioCache = new Map<UiSoundName, HTMLAudioElement>();
+176-
+177-/** Current on/off state of the "Sound Effects" setting (persisted across reloads). */
+178-export function isSoundEnabled(): boolean {
+--
+187-  soundEnabled = enabled;
+188-  if (typeof window === "undefined") return;
+189-  try {
+190:    window.localStorage.setItem(STORAGE_KEY, enabled ? "1" : "0");
+191-  } catch {
+192-    // ignore storage failures (e.g. private browsing)
+193-  }
+--
+300-    // ── Layer 1: recorded sample, high-passed ───────────────────────────────
+301-    const buffer = classicDiceRollBuffer;
+302-    if (buffer) {
+303:      const source = context.createBufferSource();
+304-      source.buffer = buffer;
+305-
+306-      // Identical rate/offset logic to playClassicDiceRoll so the take always
+--
+341-    ];
+342-    for (const { tRel, freq } of glintDefs) {
+343-      const t = now + rollSec * tRel;
+344:      const glint = context.createBufferSource();
+345-      glint.buffer = getNeonNoiseBuffer(context);
+346-      const glintFilter = context.createBiquadFilter();
+347-      glintFilter.type = "bandpass";
+--
+362-    // the roll (capped at 200 ms) so it always starts after the last glint.
+363-    const resolveDur = Math.min(0.200, rollSec * 0.38);
+364-    const resolveAt  = now + rollSec - resolveDur;
+365:    const tone = context.createOscillator();
+366-    tone.type = "sine";
+367-    tone.frequency.setValueAtTime(1050, resolveAt);
+368-    tone.frequency.exponentialRampToValueAtTime(310, resolveAt + resolveDur);
+--
+392-
+393-    // Quick, glassy attack: provides definition without the brittle hiss of
+394-    // an all-noise click.
+395:    const attack = context.createOscillator();
+396-    attack.type = "triangle";
+397-    attack.frequency.setValueAtTime(1580, now);
+398-    attack.frequency.exponentialRampToValueAtTime(760, now + 0.042);
+--
+406-
+407-    // A lower sine tail gives the press a subtle electric body rather than a
+408-    // thin, tinny UI tick.
+409:    const resonance = context.createOscillator();
+410-    resonance.type = "sine";
+411-    resonance.frequency.setValueAtTime(520, now);
+412-    resonance.frequency.exponentialRampToValueAtTime(380, now + 0.115);
+--
+436-
+437-  const scale = pawnStepTimeScale(hopMs);
+438-  playSynthCue((context, now) => {
+439:    const oscillator = context.createOscillator();
+440-    oscillator.type = "sine";
+441-    oscillator.frequency.setValueAtTime(720, now);
+442-    oscillator.frequency.exponentialRampToValueAtTime(1080, now + 0.052 * scale);
+--
+464-  startTime: number,
+465-  { amp, freq, decay }: { amp: number; freq: number; decay: number },
+466-): void {
+467:  const tone = context.createOscillator();
+468-  tone.type = "triangle";
+469-  tone.frequency.setValueAtTime(freq, startTime);
+470-  const gain = context.createGain();
+--
+498-  playSynthCue((context, now) => {
+499-    // ── Power-up sweep — rising sawtooth through a rising bandpass filter ──
+500-    const sweepDur = 0.28;
+501:    const sweep = context.createOscillator();
+502-    sweep.type = "sawtooth";
+503-    sweep.frequency.setValueAtTime(160, now);
+504-    sweep.frequency.exponentialRampToValueAtTime(1100, now + sweepDur);
+--
+530-    ];
+531-    for (const { t, freq } of glintDefs) {
+532-      const at = now + t;
+533:      const glint = context.createBufferSource();
+534-      glint.buffer = getNeonNoiseBuffer(context);
+535-      const glintFilter = context.createBiquadFilter();
+536-      glintFilter.type = "bandpass";
+--
+547-
+548-    // ── Final "system ready" ping — bright ascending dyad ──────────────────
+549-    const pingAt = now + 0.94;
+550:    const ping1 = context.createOscillator();
+551-    ping1.type = "sine";
+552-    ping1.frequency.setValueAtTime(D6, pingAt);
+553-    const ping1Gain = context.createGain();
+--
+558-    ping1.start(pingAt);
+559-    ping1.stop(pingAt + 0.62);
+560-
+561:    const ping2 = context.createOscillator();
+562-    ping2.type = "sine";
+563-    ping2.frequency.setValueAtTime(1760.00, pingAt);
+564-    const ping2Gain = context.createGain();
+--
+602-  { amp, freq, decay, noiseMix = 0.5 }: { amp: number; freq: number; decay: number; noiseMix?: number },
+603-): void {
+604-  // Filtered-noise contact transient — the "chk" of impact.
+605:  const noise = context.createBufferSource();
+606-  noise.buffer = getWoodNoiseBuffer(context);
+607-  const noiseFilter = context.createBiquadFilter();
+608-  noiseFilter.type = "bandpass";
+--
+617-  noise.stop(startTime + decay * 0.5 + 0.02);
+618-
+619-  // Decaying triangle "thock" gives the knock a solid wooden body.
+620:  const tone = context.createOscillator();
+621-  tone.type = "triangle";
+622-  tone.frequency.setValueAtTime(freq, startTime);
+623-  tone.frequency.exponentialRampToValueAtTime(freq * 0.72, startTime + decay);
+--
+714-      return;
+715-    }
+716-
+717:    const source = context.createBufferSource();
+718-    source.buffer = buffer;
+719-    const gain = context.createGain();
+720-    source.connect(gain).connect(getSfxDestination(context));
+--
+821-  // buffer (0.15 smoothing) preserves enough high-frequency content for the
+822-  // bandpass to carve into. noiseDecay is hard-capped at 12 ms so this layer
+823-  // is always the sharpest, driest part of the cue.
+824:  const noise = context.createBufferSource();
+825-  noise.buffer = getClassicPawnNoiseBuffer(context);
+826-  const noiseFilter = context.createBiquadFilter();
+827-  noiseFilter.type = "bandpass";
+--
+842-  // slide; landing near 1.05× then immediately fading keeps it dry — no
+843-  // downward glide, no sustain, no reverb of any kind. The exponential decay
+844-  // to 0.0001 ensures absolute silence before `decay` seconds have elapsed.
+845:  const pop = context.createOscillator();
+846-  pop.type = "sine";
+847-  pop.frequency.setValueAtTime(freq * 0.70, startTime);
+848-  pop.frequency.exponentialRampToValueAtTime(freq * 1.12, startTime + 0.007);
+--
+858-  // ── Layer 3: Ceramic ring shimmer ────────────────────────────────────────
+859-  // Very quiet octave-up sine — the glass-like surface ring of polished
+860-  // ceramic. Hard-capped at 12 ms so it contributes texture, not length.
+861:  const shimmer = context.createOscillator();
+862-  shimmer.type = "sine";
+863-  shimmer.frequency.setValueAtTime(freq * 2.1, startTime);
+864-  const shimmerGain = context.createGain();
+--
+940-    scheduleWoodKnock(context, master, now, { amp: 0.52, freq: 250, decay: 0.20, noiseMix: 0.40 });
+941-    scheduleWoodKnock(context, master, now + 0.085, { amp: 0.22, freq: 460, decay: 0.11, noiseMix: 0.56 });
+942-
+943:    const body = context.createOscillator();
+944-    body.type = "sine";
+945-    body.frequency.setValueAtTime(196, now);
+946-    body.frequency.exponentialRampToValueAtTime(148, now + 0.16);
+--
+973-): void {
+974-  // Mallet attack chiff — a hairline, near-instant noise tick, much shorter
+975-  // and quieter than the wood family's own contact transient.
+976:  const chiff = context.createBufferSource();
+977-  chiff.buffer = getWoodNoiseBuffer(context);
+978-  const chiffFilter = context.createBiquadFilter();
+979-  chiffFilter.type = "bandpass";
+--
+988-  chiff.stop(startTime + 0.02);
+989-
+990-  // Fundamental — the mallet bar's main pitch.
+991:  const body = context.createOscillator();
+992-  body.type = "sine";
+993-  body.frequency.setValueAtTime(freq, startTime);
+994-  const bodyGain = context.createGain();
+--
+1002-  // Bright, fast-decaying upper partial — marimba bars ring a quiet high
+1003-  // overtone that fades far quicker than the fundamental, giving the
+1004-  // "wooden mallet" identity rather than a flute-like pure tone.
+1005:  const overtone = context.createOscillator();
+1006-  overtone.type = "sine";
+1007-  overtone.frequency.setValueAtTime(freq * 3.93, startTime);
+1008-  const overtoneGain = context.createGain();
+--
+1098-): void {
+1099-  // Soft contact transient — quieter and rounder than Classic's bare "chk"
+1100-  // so it reads as a padded, premium touch.
+1101:  const noise = context.createBufferSource();
+1102-  noise.buffer = getDzNoiseBuffer(context);
+1103-  const noiseFilter = context.createBiquadFilter();
+1104-  noiseFilter.type = "bandpass";
+--
+1113-  noise.stop(startTime + decay * 0.42 + 0.02);
+1114-
+1115-  // Fundamental body.
+1116:  const body = context.createOscillator();
+1117-  body.type = "triangle";
+1118-  body.frequency.setValueAtTime(freq, startTime);
+1119-  body.frequency.exponentialRampToValueAtTime(freq * 0.82, startTime + decay);
+--
+1127-
+1128-  // A fifth above the fundamental, quieter and shorter, gives the body a
+1129-  // resonant "struck object" quality instead of a flat single tone.
+1130:  const overtone = context.createOscillator();
+1131-  overtone.type = "triangle";
+1132-  overtone.frequency.setValueAtTime(freq * 1.5, startTime);
+1133-  overtone.frequency.exponentialRampToValueAtTime(freq * 1.5 * 0.82, startTime + decay * 0.8);
+--
+1141-
+1142-  // Gold/brass shimmer: two closely-detuned high sines, near-instant decay.
+1143-  for (const [index, f] of [shimmerFreq, shimmerFreq * 1.025].entries()) {
+1144:    const shimmer = context.createOscillator();
+1145-    shimmer.type = "sine";
+1146-    shimmer.frequency.setValueAtTime(f, startTime);
+1147-    const shimmerGain = context.createGain();
+--
+1229-): void {
+1230-  // Tactile contact — soft low-pass filtered noise (no resonant peak, no
+1231-  // high-frequency hiss) standing in for the wood-bounce touch of contact.
+1232:  const noise = context.createBufferSource();
+1233-  noise.buffer = getDzPlopNoiseBuffer(context);
+1234-  const noiseFilter = context.createBiquadFilter();
+1235-  noiseFilter.type = "lowpass";
+--
+1248-  // low end. That downward bend, not the tone itself, is what makes it read
+1249-  // as a bouncy cartoon "plop" instead of a flat beep; a sine keeps it warm
+1250-  // and round instead of tinny.
+1251:  const body = context.createOscillator();
+1252-  body.type = "sine";
+1253-  body.frequency.setValueAtTime(freq, startTime);
+1254-  body.frequency.exponentialRampToValueAtTime(freq * 0.42, startTime + decay);
+--
+1264-  // a touch longer, for the "deep, premium" low-mid weight underneath the
+1265-  // plop without doubling its exact pitch (avoids a phasey/beating clash).
+1266-  const subDecay = decay * 1.25;
+1267:  const sub = context.createOscillator();
+1268-  sub.type = "sine";
+1269-  sub.frequency.setValueAtTime(freq * 0.46, startTime);
+1270-  sub.frequency.exponentialRampToValueAtTime(freq * 0.46 * 0.55, startTime + subDecay);
+--
+1279-  // Faint gold-glint accent — the DZ family's shared premium signature, kept
+1280-  // very quiet here so it polishes the plop without turning it "resonant."
+1281-  if (shimmerAmp > 0) {
+1282:    const shimmer = context.createOscillator();
+1283-    shimmer.type = "sine";
+1284-    shimmer.frequency.setValueAtTime(shimmerFreq, startTime);
+1285-    const shimmerGain = context.createGain();
+--
+1372-  }: { amp: number; freq: number; decay: number; shimmer?: { amp: number; freq: number; decay: number } },
+1373-): void {
+1374-  // Fundamental — a struck, bell-like body.
+1375:  const body = context.createOscillator();
+1376-  body.type = "triangle";
+1377-  body.frequency.setValueAtTime(freq, startTime);
+1378-  const bodyGain = context.createGain();
+--
+1386-  // A fifth above, quieter and shorter — the same resonant-body ratio as
+1387-  // scheduleDzKnock, giving the note a struck-metal shimmer instead of a
+1388-  // flat single pitch.
+1389:  const overtone = context.createOscillator();
+1390-  overtone.type = "triangle";
+1391-  overtone.frequency.setValueAtTime(freq * 1.5, startTime);
+1392-  const overtoneGain = context.createGain();
+--
+1400-
+1401-  // Bright inharmonic "ting" — a small metallic bell/finger-cymbal accent on
+1402-  // every note, so the whole run reads as one coherent struck-metal chime.
+1403:  const ting = context.createOscillator();
+1404-  ting.type = "sine";
+1405-  ting.frequency.setValueAtTime(freq * 3.0, startTime);
+1406-  const tingGain = context.createGain();
+--
+1416-  // the same closely-detuned high-sine-pair motif used by every other DZ cue.
+1417-  if (shimmer) {
+1418-    for (const [index, f] of [shimmer.freq, shimmer.freq * 1.025].entries()) {
+1419:      const glint = context.createOscillator();
+1420-      glint.type = "sine";
+1421-      glint.frequency.setValueAtTime(f, startTime);
+1422-      const glintGain = context.createGain();
+--
+1550-  const bodyEnd = 0.105 * scale * tail;
+1551-
+1552-  // ── Layer 1: takeoff "pop" ────────────────────────────────────────────
+1553:  const pop = context.createOscillator();
+1554-  pop.type = "sine";
+1555-  pop.frequency.setValueAtTime(freq * 2.5, startTime);
+1556-  pop.frequency.exponentialRampToValueAtTime(freq * 4.1, startTime + 0.010 * scale);
+--
+1565-  // Air tick — a hairline bandpassed transient that gives the pop a
+1566-  // consonant, so it still cuts through on small phone speakers where the
+1567-  // 340 Hz body itself is weak.
+1568:  const air = context.createBufferSource();
+1569-  air.buffer = getNormalNoiseBuffer(context);
+1570-  const airFilter = context.createBiquadFilter();
+1571-  airFilter.type = "bandpass";
+--
+1580-  air.stop(startTime + 0.011 * scale + 0.01);
+1581-
+1582-  // ── Layer 2: spring body — the hop arc ────────────────────────────────
+1583:  const body = context.createOscillator();
+1584-  body.type = "triangle";
+1585-  body.frequency.setValueAtTime(freq * 0.84, startTime);
+1586-  body.frequency.exponentialRampToValueAtTime(freq * 1.46, startTime + 0.026 * scale);
+1587-  body.frequency.exponentialRampToValueAtTime(freq * 0.96, startTime + bodyEnd);
+1588-
+1589-  // ── Layer 3a: rubber twang — audio-rate FM, decaying depth ────────────
+1590:  const twang = context.createOscillator();
+1591-  twang.type = "sine";
+1592-  twang.frequency.setValueAtTime(freq * NORMAL_HOP_FM_RATIO, startTime);
+1593-  twang.frequency.exponentialRampToValueAtTime(freq * NORMAL_HOP_FM_RATIO * 0.66, startTime + 0.07 * scale * tail);
+--
+1599-  twang.stop(startTime + 0.08 * scale * tail + 0.02);
+1600-
+1601-  // ── Layer 3b: spring wobble — decaying vibrato ────────────────────────
+1602:  const wobble = context.createOscillator();
+1603-  wobble.type = "sine";
+1604-  wobble.frequency.setValueAtTime(34, startTime);
+1605-  wobble.frequency.linearRampToValueAtTime(21, startTime + bodyEnd);
+--
+1676-    // ── Beat 1: bonk — the landing impact ───────────────────────────────
+1677-    // A fast downward sine glide is a "bonk": solid and weighty, but round
+1678-    // rather than aggressive, because there is no noise crash on top of it.
+1679:    const bonk = context.createOscillator();
+1680-    bonk.type = "sine";
+1681-    bonk.frequency.setValueAtTime(300, now);
+1682-    bonk.frequency.exponentialRampToValueAtTime(126, now + 0.055);
+--
+1690-
+1691-    // Contact air — a short, band-limited breath that marks the moment of
+1692-    // contact without adding a bright, violent "crack".
+1693:    const air = context.createBufferSource();
+1694-    air.buffer = getNormalNoiseBuffer(context);
+1695-    const airFilter = context.createBiquadFilter();
+1696-    airFilter.type = "bandpass";
+--
+1729-    formant.frequency.linearRampToValueAtTime(560, gulpStart + 0.14);
+1730-    formant.connect(gulpGain);
+1731-
+1732:    const gulp = context.createOscillator();
+1733-    gulp.type = "sine";
+1734-    gulp.frequency.setValueAtTime(190, gulpStart);
+1735-    gulp.frequency.exponentialRampToValueAtTime(640, gulpStart + 0.055);
+--
+1746-    // Throat partial — same glide a hair above the octave, resonant path
+1747-    // only, so the swallow has a body without turning into a two-note
+1748-    // whistle.
+1749:    const throat = context.createOscillator();
+1750-    throat.type = "sine";
+1751-    throat.frequency.setValueAtTime(190 * 2.02, gulpStart);
+1752-    throat.frequency.exponentialRampToValueAtTime(640 * 2.02, gulpStart + 0.055);
+--
+1762-    // the player a capture landed. Inharmonic upper partial keeps it a bell
+1763-    // rather than a flute note.
+1764-    const dingStart = now + 0.19;
+1765:    const ding = context.createOscillator();
+1766-    ding.type = "sine";
+1767-    ding.frequency.setValueAtTime(1568, dingStart); // G6
+1768-    const dingGain = context.createGain();
+--
+1773-    ding.start(dingStart);
+1774-    ding.stop(dingStart + 0.13);
+1775-
+1776:    const dingOvertone = context.createOscillator();
+1777-    dingOvertone.type = "sine";
+1778-    dingOvertone.frequency.setValueAtTime(1568 * 2.42, dingStart);
+1779-    const dingOvertoneGain = context.createGain();
+--
+1853-
+1854-// ─── Background Music (BGM) ────────────────────────────────────────────────
+1855-// A single seamless ambient loop, completely independent from the "Sound
+1856:// Effects" system above: its own localStorage key, its own enabled flag, and
+1857-// its own playback lifecycle. Bound to the "موسيقى الخلفية" (Background
+1858-// Music) toggle in Settings — nothing else starts or stops it, and it never
+1859-// checks `soundEnabled`.
+--
+1879-function readStoredBgmPreference(): boolean {
+1880-  if (typeof window === "undefined") return true;
+1881-  try {
+1882:    const raw = window.localStorage.getItem(BGM_STORAGE_KEY);
+1883-    return raw === null ? true : raw === "1";
+1884-  } catch {
+1885-    return true;
+--
+1894-function readStoredBgmVolume(): number {
+1895-  if (typeof window === "undefined") return DEFAULT_BGM_VOLUME;
+1896-  try {
+1897:    const raw = window.localStorage.getItem(BGM_VOLUME_STORAGE_KEY);
+1898-    return raw === null ? DEFAULT_BGM_VOLUME : clampBgmVolume(Number(raw));
+1899-  } catch {
+1900-    return DEFAULT_BGM_VOLUME;
+--
+1921-}
+1922-
+1923-/**
+1924: * Update the BGM volume slider value (0–1). Persists to localStorage and
+1925- * applies immediately to any running BGM session via the master gain node,
+1926- * so the change is audible without toggling BGM off and back on.
+1927- */
+--
+1938-  }
+1939-  if (typeof window === "undefined") return;
+1940-  try {
+1941:    window.localStorage.setItem(BGM_VOLUME_STORAGE_KEY, String(bgmVolume));
+1942-  } catch {
+1943-    // ignore storage failures (e.g. private browsing)
+1944-  }
+--
+1993-  const crossfade = Math.min(BGM_LOOP_CROSSFADE_SEC, duration * 0.4);
+1994-  const isFirstIteration = bgmActiveSources.length === 0;
+1995-
+1996:  const source = context.createBufferSource();
+1997-  source.buffer = buffer;
+1998-  const iterGain = context.createGain();
+1999-
+--
+2014-  source.connect(iterGain).connect(bgmMasterGain);
+2015-  source.start(startTime);
+2016-  source.stop(startTime + duration + 0.05);
+2017:  bgmActiveSources.push(source);
+2018:  source.onended = () => {
+2019-    bgmActiveSources = bgmActiveSources.filter((s) => s !== source);
+2020-  };
+2021-
+--
+2172-}
+2173-
+2174-/**
+2175: * Update the "Background Music" setting. Persists to localStorage under its
+2176- * own key, completely independent of the Sound Effects setting, and
+2177- * immediately starts (fade-in) or stops (fade-out) playback. Call this
+2178- * directly from the Settings toggle's click handler — invoking it inside a
+--
+2183-  bgmEnabled = enabled;
+2184-  if (typeof window !== "undefined") {
+2185-    try {
+2186:      window.localStorage.setItem(BGM_STORAGE_KEY, enabled ? "1" : "0");
+2187-    } catch {
+2188-      // ignore storage failures (e.g. private browsing)
+2189-    }

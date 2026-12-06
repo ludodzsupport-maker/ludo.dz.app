@@ -1,0 +1,2 @@
+import path from 'node:path';import {defineConfig} from 'vite';import react from '@vitejs/plugin-react';import tailwindcss from '@tailwindcss/vite';
+export default defineConfig({root:path.resolve('app'),base:'./',plugins:[react(),tailwindcss()],resolve:{alias:[{find:'@',replacement:path.resolve('app/src')},{find:/^react-dom\/client$/,replacement:path.resolve('node_modules/react-dom/profiling.js')}]},build:{outDir:path.resolve('build'),emptyOutDir:true,target:'es2015',minify:false,sourcemap:true}});

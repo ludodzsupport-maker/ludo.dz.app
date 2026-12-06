@@ -1,0 +1,308 @@
+artifacts/ludo-dz/src/lib/voice-line-manager.ts-289-// The visual "someone is speaking" state. Whenever a line starts playing for a
+artifacts/ludo-dz/src/lib/voice-line-manager.ts-290-// specific player, a single speaker is broadcast; when it ends (or a line with
+artifacts/ludo-dz/src/lib/voice-line-manager.ts:291:// no speaker plays), the speaker is cleared. UI subscribes via `subscribeSpeaking`.
+artifacts/ludo-dz/src/lib/voice-line-manager.ts-292-// `kind` lets the UI treat a reply ("this player is answering back") with a
+artifacts/ludo-dz/src/lib/voice-line-manager.ts-293-// stronger, duel-flavoured treatment than an ordinary primary line. `event`
+--
+artifacts/ludo-dz/src/lib/voice-line-manager.ts-345- * playing, cleared on natural end, error, watchdog, interrupt, or stop.
+artifacts/ludo-dz/src/lib/voice-line-manager.ts-346- */
+artifacts/ludo-dz/src/lib/voice-line-manager.ts:347:export function subscribeSpeaking(listener: SpeakingListener): () => void {
+artifacts/ludo-dz/src/lib/voice-line-manager.ts-348-  speakingListeners.add(listener);
+artifacts/ludo-dz/src/lib/voice-line-manager.ts-349-  if (currentSpeaking) listener(currentSpeaking);
+--
+artifacts/ludo-dz/src/lib/voice-line-manager.ts-524-let voiceLineVolume = readStoredVoiceVolume();
+artifacts/ludo-dz/src/lib/voice-line-manager.ts-525-let activeAudio: HTMLAudioElement | null = null;
+artifacts/ludo-dz/src/lib/voice-line-manager.ts:526:let activeWatchdog: ReturnType<typeof setTimeout> | null = null;
+artifacts/ludo-dz/src/lib/voice-line-manager.ts-527-
+artifacts/ludo-dz/src/lib/voice-line-manager.ts-528-interface ActiveLineInfo {
+--
+artifacts/ludo-dz/src/lib/voice-line-manager.ts-637-}
+artifacts/ludo-dz/src/lib/voice-line-manager.ts-638-let pendingReply: PendingReply | null = null;
+artifacts/ludo-dz/src/lib/voice-line-manager.ts:639:let replyGapTimer: ReturnType<typeof setTimeout> | null = null;
+artifacts/ludo-dz/src/lib/voice-line-manager.ts-640-
+artifacts/ludo-dz/src/lib/voice-line-manager.ts-641-/** True while a line is audible, or while the primary→reply gap is running. */
+--
+artifacts/ludo-dz/src/lib/voice-line-manager.ts-1078-  clearReplyGap();
+artifacts/ludo-dz/src/lib/voice-line-manager.ts-1079-  const gap = REPLY_GAP_MIN_MS + Math.random() * (REPLY_GAP_MAX_MS - REPLY_GAP_MIN_MS);
+artifacts/ludo-dz/src/lib/voice-line-manager.ts:1080:  replyGapTimer = setTimeout(() => {
+artifacts/ludo-dz/src/lib/voice-line-manager.ts-1081-    replyGapTimer = null;
+artifacts/ludo-dz/src/lib/voice-line-manager.ts-1082-    const reply = pendingReply;
+--
+artifacts/ludo-dz/src/lib/voice-line-manager.ts-1125-      ? VOICE_WATCHDOG_FALLBACK_MS
+artifacts/ludo-dz/src/lib/voice-line-manager.ts-1126-      : Math.max(0, durationMs - audio.currentTime * 1000);
+artifacts/ludo-dz/src/lib/voice-line-manager.ts:1127:    activeWatchdog = setTimeout(onExpire, remainingMs + VOICE_WATCHDOG_GRACE_MS);
+artifacts/ludo-dz/src/lib/voice-line-manager.ts-1128-  };
+artifacts/ludo-dz/src/lib/voice-line-manager.ts-1129-  schedule();
+artifacts/ludo-dz/src/lib/voice-line-manager.ts:1130:  audio.addEventListener('loadedmetadata', schedule, { once: true });
+artifacts/ludo-dz/src/lib/voice-line-manager.ts-1131-}
+artifacts/ludo-dz/src/lib/voice-line-manager.ts-1132-
+--
+artifacts/ludo-dz/src/lib/voice-line-manager.ts-1153-    }
+artifacts/ludo-dz/src/lib/voice-line-manager.ts-1154-  };
+artifacts/ludo-dz/src/lib/voice-line-manager.ts:1155:  audio.addEventListener('loadedmetadata', updateDuration, { once: true });
+artifacts/ludo-dz/src/lib/voice-line-manager.ts-1156-
+artifacts/ludo-dz/src/lib/voice-line-manager.ts-1157-  syncDucking();
+--
+artifacts/ludo-dz/src/lib/voice-line-manager.ts-1181-    finishLine(audio);
+artifacts/ludo-dz/src/lib/voice-line-manager.ts-1182-  };
+artifacts/ludo-dz/src/lib/voice-line-manager.ts:1183:  audio.addEventListener('ended', finish, { once: true });
+artifacts/ludo-dz/src/lib/voice-line-manager.ts:1184:  audio.addEventListener('error', finish, { once: true });
+artifacts/ludo-dz/src/lib/voice-line-manager.ts-1185-  armWatchdog(audio, finish);
+artifacts/ludo-dz/src/lib/voice-line-manager.ts-1186-  audio.play()?.catch(finish);
+--
+artifacts/ludo-dz/src/lib/sound-manager.ts-59-/** Where the current ramp is heading: 1 (normal) or SFX_DUCK_LEVEL (ducked). */
+artifacts/ludo-dz/src/lib/sound-manager.ts-60-let sfxDuckTarget = 1;
+artifacts/ludo-dz/src/lib/sound-manager.ts:61:let sfxDuckFadeTimer: ReturnType<typeof setInterval> | null = null;
+artifacts/ludo-dz/src/lib/sound-manager.ts-62-let sfxMasterGain: GainNode | null = null;
+artifacts/ludo-dz/src/lib/sound-manager.ts-63-
+--
+artifacts/ludo-dz/src/lib/sound-manager.ts-109-  const startedAt = Date.now();
+artifacts/ludo-dz/src/lib/sound-manager.ts-110-  if (sfxDuckFadeTimer) clearInterval(sfxDuckFadeTimer);
+artifacts/ludo-dz/src/lib/sound-manager.ts:111:  sfxDuckFadeTimer = setInterval(() => {
+artifacts/ludo-dz/src/lib/sound-manager.ts-112-    const progress = Math.min(1, (Date.now() - startedAt) / fadeMs);
+artifacts/ludo-dz/src/lib/sound-manager.ts-113-    sfxVolumeMultiplier = from + (target - from) * progress;
+--
+artifacts/ludo-dz/src/lib/sound-manager.ts-1908-let bgmMasterGain: GainNode | null = null;
+artifacts/ludo-dz/src/lib/sound-manager.ts-1909-let bgmActiveSources: AudioBufferSourceNode[] = [];
+artifacts/ludo-dz/src/lib/sound-manager.ts:1910:let bgmSchedulerTimer: ReturnType<typeof setTimeout> | null = null;
+artifacts/ludo-dz/src/lib/sound-manager.ts-1911-let bgmIsRunning = false;
+artifacts/ludo-dz/src/lib/sound-manager.ts-1912-
+--
+artifacts/ludo-dz/src/lib/sound-manager.ts-2022-  const nextStart = startTime + duration - crossfade;
+artifacts/ludo-dz/src/lib/sound-manager.ts-2023-  const delayMs = Math.max(0, (nextStart - context.currentTime - BGM_SCHEDULE_LOOKAHEAD_SEC) * 1000);
+artifacts/ludo-dz/src/lib/sound-manager.ts:2024:  bgmSchedulerTimer = setTimeout(() => {
+artifacts/ludo-dz/src/lib/sound-manager.ts-2025-    if (bgmIsRunning) scheduleBgmLoopIteration(context, nextStart);
+artifacts/ludo-dz/src/lib/sound-manager.ts-2026-  }, delayMs);
+--
+artifacts/ludo-dz/src/lib/sound-manager.ts-2096-  }
+artifacts/ludo-dz/src/lib/sound-manager.ts-2097-
+artifacts/ludo-dz/src/lib/sound-manager.ts:2098:  setTimeout(() => {
+artifacts/ludo-dz/src/lib/sound-manager.ts-2099-    for (const src of fadingSources) {
+artifacts/ludo-dz/src/lib/sound-manager.ts-2100-      try { src.stop(); } catch { /* already stopped */ }
+--
+artifacts/ludo-dz/src/lib/sound-manager.ts-2164-
+artifacts/ludo-dz/src/lib/sound-manager.ts-2165-  for (const type of BGM_UNLOCK_EVENTS) {
+artifacts/ludo-dz/src/lib/sound-manager.ts:2166:    document.addEventListener(type, onFirstGesture, { capture: true, passive: true });
+artifacts/ludo-dz/src/lib/sound-manager.ts-2167-  }
+artifacts/ludo-dz/src/lib/sound-manager.ts-2168-}
+--
+artifacts/ludo-dz/src/lib/sound-manager.ts-2281-  };
+artifacts/ludo-dz/src/lib/sound-manager.ts-2282-
+artifacts/ludo-dz/src/lib/sound-manager.ts:2283:  window.addEventListener("pagehide", stopBgmImmediately, { capture: true });
+artifacts/ludo-dz/src/lib/sound-manager.ts:2284:  document.addEventListener("visibilitychange", () => {
+artifacts/ludo-dz/src/lib/sound-manager.ts-2285-    if (document.visibilityState === "hidden") stopBgmImmediately();
+artifacts/ludo-dz/src/lib/sound-manager.ts-2286-  }, { capture: true });
+--
+artifacts/ludo-dz/src/index.css-177-  *, *::before, *::after {
+artifacts/ludo-dz/src/index.css-178-    animation-duration: 0.01ms !important;
+artifacts/ludo-dz/src/index.css:179:    animation-iteration-count: 1 !important;
+artifacts/ludo-dz/src/index.css-180-    transition-duration: 0.01ms !important;
+artifacts/ludo-dz/src/index.css-181-  }
+--
+artifacts/ludo-dz/src/hooks/use-toast.ts-50-}
+artifacts/ludo-dz/src/hooks/use-toast.ts-51-
+artifacts/ludo-dz/src/hooks/use-toast.ts:52:const toastTimeouts = new Map<string, ReturnType<typeof setTimeout>>();
+artifacts/ludo-dz/src/hooks/use-toast.ts-53-
+artifacts/ludo-dz/src/hooks/use-toast.ts-54-const addToRemoveQueue = (toastId: string) => {
+--
+artifacts/ludo-dz/src/hooks/use-toast.ts-57-  }
+artifacts/ludo-dz/src/hooks/use-toast.ts-58-
+artifacts/ludo-dz/src/hooks/use-toast.ts:59:  const timeout = setTimeout(() => {
+artifacts/ludo-dz/src/hooks/use-toast.ts-60-    toastTimeouts.delete(toastId);
+artifacts/ludo-dz/src/hooks/use-toast.ts-61-    dispatch({
+--
+artifacts/ludo-dz/src/hooks/use-mobile.tsx-13-      setIsMobile(window.innerWidth < MOBILE_BREAKPOINT);
+artifacts/ludo-dz/src/hooks/use-mobile.tsx-14-    };
+artifacts/ludo-dz/src/hooks/use-mobile.tsx:15:    mql.addEventListener('change', onChange);
+artifacts/ludo-dz/src/hooks/use-mobile.tsx-16-    setIsMobile(window.innerWidth < MOBILE_BREAKPOINT);
+artifacts/ludo-dz/src/hooks/use-mobile.tsx-17-    return () => mql.removeEventListener('change', onChange);
+--
+artifacts/ludo-dz/src/components/ui/sidebar.tsx-105-    };
+artifacts/ludo-dz/src/components/ui/sidebar.tsx-106-
+artifacts/ludo-dz/src/components/ui/sidebar.tsx:107:    window.addEventListener('keydown', handleKeyDown);
+artifacts/ludo-dz/src/components/ui/sidebar.tsx-108-    return () => window.removeEventListener('keydown', handleKeyDown);
+artifacts/ludo-dz/src/components/ui/sidebar.tsx-109-  }, [toggleSidebar]);
+--
+artifacts/ludo-dz/src/components/SettingsScreen.tsx-253-    if (style === boardStyle) return;
+artifacts/ludo-dz/src/components/SettingsScreen.tsx-254-    setPendingStyle(style);
+artifacts/ludo-dz/src/components/SettingsScreen.tsx:255:    setTimeout(() => setBoardStyle(style), 260);
+artifacts/ludo-dz/src/components/SettingsScreen.tsx:256:    setTimeout(() => setPendingStyle(null), 480);
+artifacts/ludo-dz/src/components/SettingsScreen.tsx-257-  };
+artifacts/ludo-dz/src/components/SettingsScreen.tsx-258-
+--
+artifacts/ludo-dz/src/components/MascotCharacter.tsx-65-    window.clearTimeout(greetTimer1.current);
+artifacts/ludo-dz/src/components/MascotCharacter.tsx-66-    window.clearTimeout(greetTimer2.current);
+artifacts/ludo-dz/src/components/MascotCharacter.tsx:67:    greetTimer1.current = window.setTimeout(() => setGreeting(true), 280);
+artifacts/ludo-dz/src/components/MascotCharacter.tsx:68:    greetTimer2.current = window.setTimeout(() => setGreeting(false), 1320);
+artifacts/ludo-dz/src/components/MascotCharacter.tsx-69-    return () => {
+artifacts/ludo-dz/src/components/MascotCharacter.tsx-70-      window.clearTimeout(greetTimer1.current);
+--
+artifacts/ludo-dz/src/components/SplashScreen.tsx-330-
+artifacts/ludo-dz/src/components/SplashScreen.tsx-331-  useEffect(() => {
+artifacts/ludo-dz/src/components/SplashScreen.tsx:332:    const timer = setTimeout(() => setShowTapPrompt(true), TAP_PROMPT_DELAY_MS);
+artifacts/ludo-dz/src/components/SplashScreen.tsx-333-    return () => clearTimeout(timer);
+artifacts/ludo-dz/src/components/SplashScreen.tsx-334-  }, []);
+--
+artifacts/ludo-dz/src/components/SplashScreen.tsx-383-          {!reduced && (
+artifacts/ludo-dz/src/components/SplashScreen.tsx-384-            <style>{`
+artifacts/ludo-dz/src/components/SplashScreen.tsx:385:              @keyframes ludoSplashGoldShimmer {
+artifacts/ludo-dz/src/components/SplashScreen.tsx-386-                0%   { background-position: 0% 50%; }
+artifacts/ludo-dz/src/components/SplashScreen.tsx-387-                100% { background-position: 200% 50%; }
+--
+artifacts/ludo-dz/src/components/AboutScreen.tsx-151-    if (shouldReduceMotion) return undefined;
+artifacts/ludo-dz/src/components/AboutScreen.tsx-152-
+artifacts/ludo-dz/src/components/AboutScreen.tsx:153:    const rotation = window.setInterval(() => {
+artifacts/ludo-dz/src/components/AboutScreen.tsx-154-      setActiveFeatureIndex((current) => (current + 1) % featureItems.length);
+artifacts/ludo-dz/src/components/AboutScreen.tsx-155-    }, 2600);
+--
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-46-  resumeBgmForMenu,
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-47-} from '../lib/sound-manager';
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:48:import { playVoiceLine, stopVoiceLines, subscribeSpeaking } from '../lib/voice-line-manager';
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-49-import type { SpeakingKind, SpeakingState } from '../lib/voice-line-manager';
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-50-import { vibrateDiceRoll, vibratePawnStep, vibrateCaptureOrWin } from '../lib/haptics-manager';
+--
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-1551-  onDoneRef.current = onDone;
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-1552-  useEffect(() => {
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:1553:    const t = setTimeout(() => onDoneRef.current(), ESCAPE_PUFF_HOLD_MS);
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-1554-    return () => clearTimeout(t);
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-1555-  }, []);
+--
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-2101-      (async () => {
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-2102-        // Brief delay so the shockwave renders first
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:2103:        await new Promise<void>(r => setTimeout(r, 95));
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-2104-        if (stale()) return;
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-2105-        const { x, y } = finalRef.current;
+--
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-2232-          // final tile — game state resolution (capture, turn change) happens here.
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-2233-          onLastHopRef.current?.();
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:2234:          await new Promise<void>(r => setTimeout(r, Math.ceil(SQUASH_MS * 1.6)));
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-2235-          if (!stale()) arcCtrl.set({ scaleX: 1, scaleY: 1 });
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-2236-        } else {
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-2237-          if (stale()) return;
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:2238:          await new Promise<void>(r => setTimeout(r, INTER_MS));
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-2239-          if (!stale()) arcCtrl.set({ scaleX: 1, scaleY: 1 });
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-2240-        }
+--
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-2760-}: { x: number; y: number; neon: string; onDone: () => void }) {
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-2761-  useEffect(() => {
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:2762:    const t = setTimeout(onDone, 750);
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-2763-    return () => clearTimeout(t);
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-2764-  }, [onDone]);
+--
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-2798-}: { x: number; y: number; neon: string; onDone: () => void }) {
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-2799-  useEffect(() => {
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:2800:    const t = setTimeout(onDone, 950);
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-2801-    return () => clearTimeout(t);
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-2802-  }, [onDone]);
+--
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-2876-}: { x: number; y: number; neon: string; onDone: () => void }) {
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-2877-  useEffect(() => {
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:2878:    const t = setTimeout(onDone, 4000); // TEMP-DEBUG-VERIFY was 340
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-2879-    return () => clearTimeout(t);
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-2880-  }, [onDone]);
+--
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-2945-}: { x: number; y: number; onDone: () => void }) {
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-2946-  useEffect(() => {
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:2947:    const t = setTimeout(onDone, 320);
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-2948-    return () => clearTimeout(t);
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-2949-  }, [onDone]);
+--
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-2985-}: { x: number; y: number; onDone: () => void }) {
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-2986-  useEffect(() => {
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:2987:    const t = setTimeout(onDone, 340);
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-2988-    return () => clearTimeout(t);
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-2989-  }, [onDone]);
+--
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-3073-// Which board pawn carries a capture voice line right now: the captor's pawn
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-3074-// while the الأكل line is audible, the victim's pawn while its رد الأكل reply
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:3075:// is audible. Derived from the same subscribeSpeaking broadcast that drives
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-3076-// the corner SpeakingAura (see GameBoardScreen) — never from the capture event
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-3077-// itself, so the visual is tied to actual playback start/end, including
+--
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-5453-          onArrival: () => {
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-5454-            setHomeImpact({ player, index, id: Date.now() });
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:5455:            setTimeout(() => setHomeImpact(null), 750);
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-5456-            unlockMoveInteraction();
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-5457-            setPieceAnims({});
+--
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-5508-  // at mount, unsubscribe at unmount so a lingering audio never leaks the state.
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-5509-  useEffect(() => {
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:5510:    const unsubscribe = subscribeSpeaking(setSpeaking);
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-5511-    return unsubscribe;
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-5512-  }, []);
+--
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-5625-      setJustLanded(landed);
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-5626-      if (landed) {
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:5627:        const clear = setTimeout(() => setJustLanded(false), 560);
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-5628-        rollTimers.current.push(clear);
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-5629-      }
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-5630-    };
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-5631-
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:5632:    const failsafe = setTimeout(() => {
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-5633-      console.warn('[dice] roll resolution fallback fired', {
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-5634-        rollSeq,
+--
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-5661-        : baseMs + (count - threshold) * stepMs;
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-5662-
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:5663:      const t = setTimeout(() => {
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-5664-        if (rollSequenceRef.current !== rollSeq || !rollingRef.current) return;
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-5665-        if (count < cycles) cycle();
+--
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-5966-    const recoveryMs = Math.max(3500, steps.length * (pawnTiming.hopMs + INTER_MS + SQUASH_MS) + Math.max(pawnTiming.hopMs * 3, 500) + 2500);
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-5967-    clearMoveRecoveryTimer();
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:5968:    moveRecoveryTimer.current = setTimeout(() => {
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-5969-      if (moveSequenceRef.current !== moveSeq) return;
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-5970-      setGame(nextState);
+--
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-6007-              if (moveSequenceRef.current !== moveSeq) return;
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-6008-              setHomeImpact({ player: cp.player, index: cp.index, id: Date.now() });
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:6009:              setTimeout(() => setHomeImpact(null), 750);
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-6010-              unlockMoveInteraction();
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-6011-              setPieceAnims({});
+--
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-6117-      .every(p => p.relPos === -1);
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-6118-    const passMs = allHome && game.dice !== 6 ? 400 : 1080;
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:6119:    const t = setTimeout(() => setGame(E.autoPassTurn), passMs);
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-6120-    return () => clearTimeout(t);
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-6121-  }, [showExitConfirm, game.phase, game.movable.length, game.winner, isAnimating]);
+--
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-6126-    if (game.phase !== 'rolling' || rolling || game.winner) return;
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-6127-    playVoiceLine('ai_thinking', { speaker: game.activePlayer });
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:6128:    const t = setTimeout(handleRoll, 620 + Math.random() * 320);
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-6129-    return () => clearTimeout(t);
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-6130-  }, [showExitConfirm, isComputer, game.activePlayer, game.phase, rolling, game.winner, handleRoll]);
+--
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-6136-    const pid = E.aiPickMove(game);
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-6137-    if (!pid) return;
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:6138:    const t = setTimeout(() => triggerMove(pid), 480);
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-6139-    return () => clearTimeout(t);
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-6140-  }, [showExitConfirm, isComputer, game.activePlayer, game.phase, game.movable.length, game.winner, isAnimating, triggerMove]);
+--
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-6152-    const pid = E.getAutoMovePawn(game);
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-6153-    if (!pid) return;
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:6154:    const t = setTimeout(() => triggerMove(pid), 480);
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-6155-    return () => clearTimeout(t);
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-6156-  }, [showExitConfirm, isHumanTurn, game.activePlayer, game.phase, game.movable.length, game.winner, isAnimating, triggerMove]);
+--
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-6160-    if (showExitConfirm || !isHumanTurn || game.winner || rolling || isAnimating) return;
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-6161-    if (game.phase !== 'rolling' && game.phase !== 'selecting') return;
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx:6162:    const t = setTimeout(() => playVoiceLine('turn_reminder', { speaker: humanPlayer }), TURN_REMINDER_IDLE_MS);
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-6163-    return () => clearTimeout(t);
+artifacts/ludo-dz/src/components/GameBoardScreen.tsx-6164-  }, [showExitConfirm, isHumanTurn, game.activePlayer, game.phase, game.diceRolled, game.movable.length, game.winner, rolling, isAnimating]);
+--
+artifacts/ludo-dz/src/App.tsx-86-
+artifacts/ludo-dz/src/App.tsx-87-    const readiness = Promise.all([logoReady, fontsReady]);
+artifacts/ludo-dz/src/App.tsx:88:    const maxWait = new Promise<void>((resolve) => setTimeout(resolve, MAX_SPLASH_MS));
+artifacts/ludo-dz/src/App.tsx-89-
+artifacts/ludo-dz/src/App.tsx-90-    Promise.race([readiness, maxWait]).then(() => {
+artifacts/ludo-dz/src/App.tsx-91-      if (cancelled) return;
+artifacts/ludo-dz/src/App.tsx-92-      const remaining = Math.max(0, MIN_SPLASH_MS - (Date.now() - start));
+artifacts/ludo-dz/src/App.tsx:93:      setTimeout(() => {
+artifacts/ludo-dz/src/App.tsx-94-        if (!cancelled) {
+artifacts/ludo-dz/src/App.tsx-95-          setShowSplash(false);
+--
+artifacts/ludo-dz/src/App.tsx-108-  useEffect(() => {
+artifacts/ludo-dz/src/App.tsx-109-    if (screen !== 'preparing-match') return;
+artifacts/ludo-dz/src/App.tsx:110:    const timer = setTimeout(() => navigate('game'), PREPARING_MATCH_MS);
+artifacts/ludo-dz/src/App.tsx-111-    return () => clearTimeout(timer);
+artifacts/ludo-dz/src/App.tsx-112-  }, [navigate, screen]);

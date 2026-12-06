@@ -1,0 +1,104 @@
+7:import { memo, useState, useEffect, useRef, useCallback, useMemo } from 'react';
+464:  useEffect(() => {
+479:  useEffect(() => {
+488:  useEffect(() => {
+1552:  useEffect(() => {
+1554:    return () => clearTimeout(t);
+2064:  useEffect(() => {
+2078:  useEffect(() => {
+2091:  useEffect(() => {
+2248:    return () => {
+2254:  useEffect(() => {
+2265:  useEffect(() => {
+2279:    return () => { stale = true; };
+2282:  useEffect(() => () => {
+2761:  useEffect(() => {
+2763:    return () => clearTimeout(t);
+2799:  useEffect(() => {
+2801:    return () => clearTimeout(t);
+2877:  useEffect(() => {
+2879:    return () => clearTimeout(t);
+2946:  useEffect(() => {
+2948:    return () => clearTimeout(t);
+2986:  useEffect(() => {
+2988:    return () => clearTimeout(t);
+3148:  const piecePositions = useMemo(
+3167:  const threatRoles = useMemo(() => {
+3184:  const safeCellOccupancy = useMemo(() => {
+3207:  const animatingHomeSlots = useMemo(() => {
+3228:  const movableHighlights = useMemo(() => {
+3241:  const boardStatic = useMemo(() => (
+5284:  const playerSlots = useMemo(
+5288:  const initialGame = useMemo(() => {
+5292:  const [game, setGame]             = useState<E.GameState>(() => initialGame);
+5293:  const [rolling, setRolling]       = useState(false);
+5294:  const [animDice, setAnimDice]     = useState(() => initialSnapshot?.game.dice || 1);
+5295:  const [justLanded, setJustLanded] = useState(false);
+5296:  const [lastDice, setLastDice]     = useState<number[]>(() => initialSnapshot?.lastDice ?? [0, 0, 0, 0]);
+5300:  const [diceSpeed, setDiceSpeed] = useState(() => resolveSpeedSlider(initialSnapshot?.speedDice, initialSnapshot?.animSpeed));
+5301:  const [pawnSpeed, setPawnSpeed] = useState(() => resolveSpeedSlider(initialSnapshot?.speedPawns, initialSnapshot?.animSpeed));
+5302:  const [showSettings, setShowSettings] = useState(false);
+5303:  const [showExitConfirm, setShowExitConfirm] = useState(false);
+5304:  const [restartKey, setRestartKey] = useState(0);
+5308:  const [speaking, setSpeaking] = useState<SpeakingState>(null);
+5320:  const captureSpeakPulse = useMemo<CaptureSpeakPulseTarget | null>(() => (
+5344:  const [moveCount, setMoveCount] = useState(() => initialSnapshot?.stats.moveCount ?? 0);
+5345:  const [captureCounts, setCaptureCounts] = useState<number[]>(() => initialSnapshot?.stats.captureCounts ?? [0, 0, 0, 0]);
+5346:  const [matchDurationMs, setMatchDurationMs] = useState(() => initialSnapshot?.stats.matchDurationMs ?? 0);
+5358:  const [isAnimating,   setIsAnimating]   = useState(false);
+5359:  const [pieceAnims,    setPieceAnims]    = useState<Record<string, PieceAnim>>({});
+5360:  const [shockwave,     setShockwave]     = useState<ShockwaveEvent | null>(null);
+5361:  const [homeImpact,    setHomeImpact]    = useState<HomeImpactEvent | null>(null);
+5362:  const [homeFinishVFX, setHomeFinishVFX] = useState<ShockwaveEvent | null>(null);
+5365:  const [hopBursts,     setHopBursts]     = useState<HopBurstEvent[]>([]);
+5367:  const spawnHopBurst = useCallback((x: number, y: number, neon: string) => {
+5371:  const removeHopBurst = useCallback((id: number) => {
+5376:  const [dustPuffs,     setDustPuffs]     = useState<DustPuffEvent[]>([]);
+5378:  const spawnDustPuff = useCallback((x: number, y: number) => {
+5382:  const removeDustPuff = useCallback((id: number) => {
+5387:  const [dzSparkles, setDzSparkles] = useState<DzSparkleEvent[]>([]);
+5389:  const spawnDzSparkle = useCallback((x: number, y: number) => {
+5393:  const removeDzSparkle = useCallback((id: number) => {
+5399:  const [escapeMarkers, setEscapeMarkers] = useState<EscapeMarkerEvent[]>([]);
+5401:  const spawnEscapeMarker = useCallback((player: number, index: number) => {
+5409:  const removeEscapeMarker = useCallback((id: number) => {
+5412:  const clearShockwave = useCallback(() => setShockwave(null), []);
+5413:  const clearHomeFinishVFX = useCallback(() => setHomeFinishVFX(null), []);
+5422:  const clearRollTimers = useCallback(() => {
+5427:  const clearMoveRecoveryTimer = useCallback(() => {
+5433:  const unlockMoveInteraction = useCallback(() => {
+5443:  const resumePausedMove = useCallback(() => {
+5494:  const boardShadow = useMemo(
+5502:  const diceTiming  = useMemo(() => diceTimingFor(diceSpeed), [diceSpeed]);
+5503:  const pawnTiming  = useMemo(() => pawnTimingFor(pawnSpeed), [pawnSpeed]);
+5504:  const springCfg   = useMemo(() => ({ stiffness: pawnTiming.stiffness, damping: pawnTiming.damping, mass: pawnTiming.mass }), [pawnTiming]);
+5509:  useEffect(() => {
+5514:  const saveGameState = useCallback(() => {
+5531:  const handleSaveAndExit = useCallback(() => {
+5537:  const handleDiscardAndExit = useCallback(() => {
+5545:  const panelLayout = useMemo<PanelLayout>(() => {
+5561:  const handleRoll = useCallback(() => {
+5682:  const onRollStable = useCallback(() => handleRollRef.current(), []);
+5687:  const handleNeonHopLand = useCallback((x: number, y: number, neon: string) => {
+5707:  const handleClassicDustStep = useCallback((x: number, y: number) => {
+5721:  const handleDzSparkleStep = useCallback((_x: number, _y: number) => {
+5733:  const triggerMove = useCallback((pid: string) => {
+6041:  const handlePieceClick = useCallback((pid: string) => {
+6077:  useEffect(() => {
+6087:    return () => { stopVoiceLines(); resumeBgmForMenu(); };
+6091:  useEffect(() => {
+6101:  useEffect(() => {
+6111:  useEffect(() => {
+6120:    return () => clearTimeout(t);
+6124:  useEffect(() => {
+6129:    return () => clearTimeout(t);
+6133:  useEffect(() => {
+6139:    return () => clearTimeout(t);
+6150:  useEffect(() => {
+6155:    return () => clearTimeout(t);
+6159:  useEffect(() => {
+6163:    return () => clearTimeout(t);
+6167:  useEffect(() => () => {
+6193:  useEffect(() => {
+6215:  const handleContinuePlay = useCallback(() => {
+6220:  const handleRestart = useCallback(() => {
