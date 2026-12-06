@@ -164,7 +164,7 @@ Text/config candidates: 198; other tracked assets/docs: 273. A checklist item is
 - [ ] `artifacts/mockup-sandbox/src/main.tsx` — 5 lines
 - [ ] `artifacts/mockup-sandbox/tsconfig.json` — 18 lines
 - [ ] `artifacts/mockup-sandbox/vite.config.ts` — 71 lines
-- [ ] `codemagic.yaml` — 49 lines
+- [x] `codemagic.yaml` — 49 lines
 - [x] `cordova/config.xml` — 21 lines
 - [ ] `cordova/package-lock.json` — 800 lines
 - [x] `cordova/package.json` — 10 lines
@@ -193,9 +193,9 @@ Text/config candidates: 198; other tracked assets/docs: 273. A checklist item is
 - [ ] `lib/omniroute/src/index.ts` — 327 lines
 - [ ] `lib/omniroute/src/validate.ts` — 28 lines
 - [ ] `lib/omniroute/tsconfig.json` — 13 lines
-- [ ] `package.json` — 26 lines
+- [x] `package.json` — 26 lines
 - [ ] `pnpm-lock.yaml` — 5598 lines
-- [ ] `pnpm-workspace.yaml` — 159 lines
+- [x] `pnpm-workspace.yaml` — 159 lines
 - [ ] `scripts/package.json` — 14 lines
 - [ ] `scripts/post-merge.sh` — 4 lines
 - [ ] `scripts/src/hello.ts` — 1 lines
@@ -682,7 +682,7 @@ Text/config candidates: 198; other tracked assets/docs: 273. A checklist item is
 - [ ] `artifacts/mockup-sandbox/src/main.tsx` — 5 lines
 - [ ] `artifacts/mockup-sandbox/tsconfig.json` — 18 lines
 - [ ] `artifacts/mockup-sandbox/vite.config.ts` — 71 lines
-- [ ] `codemagic.yaml` — 49 lines
+- [x] `codemagic.yaml` — 49 lines
 - [ ] `cordova/package-lock.json` — 800 lines
 - [ ] `cordova/res/splash/android/ludo_dz_splash.xml` — 57 lines
 - [ ] `lib/api-client-react/package.json` — 15 lines
@@ -709,9 +709,9 @@ Text/config candidates: 198; other tracked assets/docs: 273. A checklist item is
 - [ ] `lib/omniroute/src/index.ts` — 327 lines
 - [ ] `lib/omniroute/src/validate.ts` — 28 lines
 - [ ] `lib/omniroute/tsconfig.json` — 13 lines
-- [ ] `package.json` — 26 lines
+- [x] `package.json` — 26 lines
 - [ ] `pnpm-lock.yaml` — 5598 lines
-- [ ] `pnpm-workspace.yaml` — 159 lines
+- [x] `pnpm-workspace.yaml` — 159 lines
 - [ ] `scripts/package.json` — 14 lines
 - [ ] `scripts/post-merge.sh` — 4 lines
 - [ ] `scripts/src/hello.ts` — 1 lines
@@ -1663,3 +1663,224 @@ All 29 conservatively reachable local source/CSS graph nodes were fully read (in
 - `tsconfig.json` — 19 lines — RUNTIME-AFFECTING BUILD/CONFIG
 
 Batch 3: verify actual build/Cordova entrypoints before treating non-graph files as non-executing; search-only for non-reachable files per latest instruction; fully read runtime-affecting build/config and any newly established reachable sources in ≤400-line chunks with notes. Reconcile all tracked/ignored/untracked runtime files and assets, whole-repo requested marker search, limitations and final report; prior pending notes remain live.
+- Batch 3 read cordova/README.md 1–79 completely; newly discovered packaging documentation fully read.
+- Batch 3 read codemagic.yaml 1–50 completely; ticked.
+- Batch 3 read root package.json 1–27 completely; ticked.
+- Batch 3 re-read Cordova config.xml 1–22; absent generated Android manifest/Gradle/plugins pending explicit scope check.
+- Batch 3 re-read Cordova package.json 1–11; tick retained.
+- Batch 3 packaging filesystem reconciliation: `cordova/platforms`, `plugins`, `www`, `node_modules` absent; no AndroidManifest.xml, Gradle files, plugin.xml, cordova_plugins.js outside excluded dependency/diagnostic/git trees. Effective manifest, generated settings, installed plugins and shipped artifact not present/unread. Cordova lock searched only for plugin/WebView/acceleration/awake/background settings; no relevant match. Debug APK workflow confirmed in codemagic.yaml.
+
+- Batch 3 marker sweep indexed 785 category-line hits in phase5-audit.md, with file:line and preliminary reachability/role; scope, exclusions, and counts recorded there. Each hit still needs contextual judgment; timeouts/chains and listener pairing cannot be inferred from textual counts. Binary/non-UTF8 skipped: 270.
+
+## Batch 3 workspace and mockup files checked by search only
+
+These are not reachable from the game entry graph; a package dependency/typecheck reference does not establish use. Search is for possible execution/entrypoints, dynamic imports, listeners, timers, audio, animation, debug, package exports/scripts and HTML scripts. Line numbers are leads; other applications/build tasks can execute these files. No full-read tick.
+- `artifacts/mockup-sandbox/.replit-artifact/artifact.toml` — 17 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/components.json` — 21 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/index.html` — 31 lines — SEARCH ONLY; matching lines 29
+- `artifacts/mockup-sandbox/mockupPreviewPlugin.ts` — 180 lines — SEARCH ONLY; matching lines 58
+- `artifacts/mockup-sandbox/package.json` — 74 lines — SEARCH ONLY; matching lines 4, 6
+- `artifacts/mockup-sandbox/src/.generated/mockup-components.ts` — 5 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/App.tsx` — 146 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/components/ui/accordion.tsx` — 55 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/components/ui/alert-dialog.tsx` — 139 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/components/ui/alert.tsx` — 59 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/components/ui/aspect-ratio.tsx` — 5 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/components/ui/avatar.tsx` — 50 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/components/ui/badge.tsx` — 37 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/components/ui/breadcrumb.tsx` — 115 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/components/ui/button-group.tsx` — 83 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/components/ui/button.tsx` — 58 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/components/ui/calendar.tsx` — 213 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/components/ui/card.tsx` — 76 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/components/ui/carousel.tsx` — 260 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/components/ui/chart.tsx` — 365 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/components/ui/checkbox.tsx` — 28 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/components/ui/collapsible.tsx` — 11 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/components/ui/command.tsx` — 153 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/components/ui/context-menu.tsx` — 198 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/components/ui/dialog.tsx` — 120 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/components/ui/drawer.tsx` — 116 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/components/ui/dropdown-menu.tsx` — 201 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/components/ui/empty.tsx` — 104 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/components/ui/field.tsx` — 244 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/components/ui/form.tsx` — 176 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/components/ui/hover-card.tsx` — 27 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/components/ui/input-group.tsx` — 165 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/components/ui/input-otp.tsx` — 69 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/components/ui/input.tsx` — 22 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/components/ui/item.tsx` — 193 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/components/ui/kbd.tsx` — 28 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/components/ui/label.tsx` — 26 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/components/ui/menubar.tsx` — 254 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/components/ui/navigation-menu.tsx` — 128 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/components/ui/pagination.tsx` — 117 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/components/ui/popover.tsx` — 31 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/components/ui/progress.tsx` — 28 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/components/ui/radio-group.tsx` — 42 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/components/ui/resizable.tsx` — 45 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/components/ui/scroll-area.tsx` — 46 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/components/ui/select.tsx` — 159 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/components/ui/separator.tsx` — 29 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/components/ui/sheet.tsx` — 140 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/components/ui/sidebar.tsx` — 714 lines — SEARCH ONLY; matching lines 103, 298, 300
+- `artifacts/mockup-sandbox/src/components/ui/skeleton.tsx` — 15 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/components/ui/slider.tsx` — 26 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/components/ui/sonner.tsx` — 31 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/components/ui/spinner.tsx` — 16 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/components/ui/switch.tsx` — 27 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/components/ui/table.tsx` — 120 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/components/ui/tabs.tsx` — 53 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/components/ui/textarea.tsx` — 22 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/components/ui/toast.tsx` — 127 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/components/ui/toaster.tsx` — 33 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/components/ui/toggle-group.tsx` — 61 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/components/ui/toggle.tsx` — 43 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/components/ui/tooltip.tsx` — 32 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/hooks/use-mobile.tsx` — 19 lines — SEARCH ONLY; matching lines 13
+- `artifacts/mockup-sandbox/src/hooks/use-toast.ts` — 189 lines — SEARCH ONLY; matching lines 56, 63
+- `artifacts/mockup-sandbox/src/index.css` — 185 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/lib/utils.ts` — 6 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/src/main.tsx` — 5 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/tsconfig.json` — 18 lines — SEARCH ONLY; no matching lines
+- `artifacts/mockup-sandbox/vite.config.ts` — 71 lines — SEARCH ONLY; matching lines 40
+- `lib/api-client-react/package.json` — 15 lines — SEARCH ONLY; matching lines 5, 6
+- `lib/api-client-react/src/custom-fetch.ts` — 371 lines — SEARCH ONLY; matching lines 15
+- `lib/api-client-react/src/generated/api.schemas.ts` — 10 lines — SEARCH ONLY; no matching lines
+- `lib/api-client-react/src/generated/api.ts` — 101 lines — SEARCH ONLY; no matching lines
+- `lib/api-client-react/src/index.ts` — 4 lines — SEARCH ONLY; no matching lines
+- `lib/api-client-react/tsconfig.json` — 12 lines — SEARCH ONLY; no matching lines
+- `lib/api-spec/openapi.yaml` — 36 lines — SEARCH ONLY; no matching lines
+- `lib/api-spec/orval.config.ts` — 72 lines — SEARCH ONLY; matching lines 8
+- `lib/api-spec/package.json` — 11 lines — SEARCH ONLY; matching lines 5
+- `lib/api-zod/package.json` — 15 lines — SEARCH ONLY; matching lines 5, 6, 9
+- `lib/api-zod/src/generated/api.ts` — 16 lines — SEARCH ONLY; no matching lines
+- `lib/api-zod/src/generated/types/healthStatus.ts` — 11 lines — SEARCH ONLY; no matching lines
+- `lib/api-zod/src/generated/types/index.ts` — 9 lines — SEARCH ONLY; no matching lines
+- `lib/api-zod/src/index.ts` — 2 lines — SEARCH ONLY; no matching lines
+- `lib/api-zod/tsconfig.json` — 11 lines — SEARCH ONLY; no matching lines
+- `lib/db/drizzle.config.ts` — 14 lines — SEARCH ONLY; no matching lines
+- `lib/db/package.json` — 26 lines — SEARCH ONLY; matching lines 5, 6, 10
+- `lib/db/src/index.ts` — 16 lines — SEARCH ONLY; no matching lines
+- `lib/db/src/schema/index.ts` — 20 lines — SEARCH ONLY; no matching lines
+- `lib/db/tsconfig.json` — 12 lines — SEARCH ONLY; no matching lines
+- `lib/omniroute/package.json` — 18 lines — SEARCH ONLY; matching lines 5, 6, 9
+- `lib/omniroute/src/index.ts` — 327 lines — SEARCH ONLY; matching lines 194, 280, 281
+- `lib/omniroute/src/validate.ts` — 28 lines — SEARCH ONLY; matching lines 14, 16, 22, 24
+- `lib/omniroute/tsconfig.json` — 13 lines — SEARCH ONLY; no matching lines
+- `scripts/package.json` — 14 lines — SEARCH ONLY; matching lines 2, 5, 6
+- `scripts/post-merge.sh` — 4 lines — SEARCH ONLY; matching lines 1
+- `scripts/src/hello.ts` — 1 lines — SEARCH ONLY; matching lines 1
+- `scripts/tsconfig.json` — 9 lines — SEARCH ONLY; no matching lines
+- Batch 3 read pnpm-workspace.yaml 1–160 completely; ticked.
+- Batch 3 contextual review completed for app listener, interval, debug-marker, console and keyframe search hits; see audit notes. Per-hit contextual adjudication for all other sweep categories is not finished.
+
+## Batch 3 current continuation checkpoint — INCOMPLETE
+
+PR #89 is open as draft. Packaging: config, package, README, app Cordova Vite config and CI workflow read; generated platforms/plugins/www absent, so actual manifest/Gradle/plugin behavior and shipped APK cannot be inspected here. Workspace/mockup files search-only checked above. Marker sweep index is preliminary; per-hit context/adjudication and ignored-file reconciliation remain. The required final 8-section report has NOT been written.
+
+Remaining original unchecked non-app files (search-only status for workspace/mockup is in section above; Cordova package lock keyword searched, not fully read; splash vector unreferenced per README):
+- `artifacts/mockup-sandbox/.replit-artifact/artifact.toml` — 17 lines
+- `artifacts/mockup-sandbox/components.json` — 21 lines
+- `artifacts/mockup-sandbox/index.html` — 31 lines
+- `artifacts/mockup-sandbox/mockupPreviewPlugin.ts` — 180 lines
+- `artifacts/mockup-sandbox/package.json` — 74 lines
+- `artifacts/mockup-sandbox/src/.generated/mockup-components.ts` — 5 lines
+- `artifacts/mockup-sandbox/src/App.tsx` — 146 lines
+- `artifacts/mockup-sandbox/src/components/ui/accordion.tsx` — 55 lines
+- `artifacts/mockup-sandbox/src/components/ui/alert-dialog.tsx` — 139 lines
+- `artifacts/mockup-sandbox/src/components/ui/alert.tsx` — 59 lines
+- `artifacts/mockup-sandbox/src/components/ui/aspect-ratio.tsx` — 5 lines
+- `artifacts/mockup-sandbox/src/components/ui/avatar.tsx` — 50 lines
+- `artifacts/mockup-sandbox/src/components/ui/badge.tsx` — 37 lines
+- `artifacts/mockup-sandbox/src/components/ui/breadcrumb.tsx` — 115 lines
+- `artifacts/mockup-sandbox/src/components/ui/button-group.tsx` — 83 lines
+- `artifacts/mockup-sandbox/src/components/ui/button.tsx` — 58 lines
+- `artifacts/mockup-sandbox/src/components/ui/calendar.tsx` — 213 lines
+- `artifacts/mockup-sandbox/src/components/ui/card.tsx` — 76 lines
+- `artifacts/mockup-sandbox/src/components/ui/carousel.tsx` — 260 lines
+- `artifacts/mockup-sandbox/src/components/ui/chart.tsx` — 365 lines
+- `artifacts/mockup-sandbox/src/components/ui/checkbox.tsx` — 28 lines
+- `artifacts/mockup-sandbox/src/components/ui/collapsible.tsx` — 11 lines
+- `artifacts/mockup-sandbox/src/components/ui/command.tsx` — 153 lines
+- `artifacts/mockup-sandbox/src/components/ui/context-menu.tsx` — 198 lines
+- `artifacts/mockup-sandbox/src/components/ui/dialog.tsx` — 120 lines
+- `artifacts/mockup-sandbox/src/components/ui/drawer.tsx` — 116 lines
+- `artifacts/mockup-sandbox/src/components/ui/dropdown-menu.tsx` — 201 lines
+- `artifacts/mockup-sandbox/src/components/ui/empty.tsx` — 104 lines
+- `artifacts/mockup-sandbox/src/components/ui/field.tsx` — 244 lines
+- `artifacts/mockup-sandbox/src/components/ui/form.tsx` — 176 lines
+- `artifacts/mockup-sandbox/src/components/ui/hover-card.tsx` — 27 lines
+- `artifacts/mockup-sandbox/src/components/ui/input-group.tsx` — 165 lines
+- `artifacts/mockup-sandbox/src/components/ui/input-otp.tsx` — 69 lines
+- `artifacts/mockup-sandbox/src/components/ui/input.tsx` — 22 lines
+- `artifacts/mockup-sandbox/src/components/ui/item.tsx` — 193 lines
+- `artifacts/mockup-sandbox/src/components/ui/kbd.tsx` — 28 lines
+- `artifacts/mockup-sandbox/src/components/ui/label.tsx` — 26 lines
+- `artifacts/mockup-sandbox/src/components/ui/menubar.tsx` — 254 lines
+- `artifacts/mockup-sandbox/src/components/ui/navigation-menu.tsx` — 128 lines
+- `artifacts/mockup-sandbox/src/components/ui/pagination.tsx` — 117 lines
+- `artifacts/mockup-sandbox/src/components/ui/popover.tsx` — 31 lines
+- `artifacts/mockup-sandbox/src/components/ui/progress.tsx` — 28 lines
+- `artifacts/mockup-sandbox/src/components/ui/radio-group.tsx` — 42 lines
+- `artifacts/mockup-sandbox/src/components/ui/resizable.tsx` — 45 lines
+- `artifacts/mockup-sandbox/src/components/ui/scroll-area.tsx` — 46 lines
+- `artifacts/mockup-sandbox/src/components/ui/select.tsx` — 159 lines
+- `artifacts/mockup-sandbox/src/components/ui/separator.tsx` — 29 lines
+- `artifacts/mockup-sandbox/src/components/ui/sheet.tsx` — 140 lines
+- `artifacts/mockup-sandbox/src/components/ui/sidebar.tsx` — 714 lines
+- `artifacts/mockup-sandbox/src/components/ui/skeleton.tsx` — 15 lines
+- `artifacts/mockup-sandbox/src/components/ui/slider.tsx` — 26 lines
+- `artifacts/mockup-sandbox/src/components/ui/sonner.tsx` — 31 lines
+- `artifacts/mockup-sandbox/src/components/ui/spinner.tsx` — 16 lines
+- `artifacts/mockup-sandbox/src/components/ui/switch.tsx` — 27 lines
+- `artifacts/mockup-sandbox/src/components/ui/table.tsx` — 120 lines
+- `artifacts/mockup-sandbox/src/components/ui/tabs.tsx` — 53 lines
+- `artifacts/mockup-sandbox/src/components/ui/textarea.tsx` — 22 lines
+- `artifacts/mockup-sandbox/src/components/ui/toast.tsx` — 127 lines
+- `artifacts/mockup-sandbox/src/components/ui/toaster.tsx` — 33 lines
+- `artifacts/mockup-sandbox/src/components/ui/toggle-group.tsx` — 61 lines
+- `artifacts/mockup-sandbox/src/components/ui/toggle.tsx` — 43 lines
+- `artifacts/mockup-sandbox/src/components/ui/tooltip.tsx` — 32 lines
+- `artifacts/mockup-sandbox/src/hooks/use-mobile.tsx` — 19 lines
+- `artifacts/mockup-sandbox/src/hooks/use-toast.ts` — 189 lines
+- `artifacts/mockup-sandbox/src/index.css` — 185 lines
+- `artifacts/mockup-sandbox/src/lib/utils.ts` — 6 lines
+- `artifacts/mockup-sandbox/src/main.tsx` — 5 lines
+- `artifacts/mockup-sandbox/tsconfig.json` — 18 lines
+- `artifacts/mockup-sandbox/vite.config.ts` — 71 lines
+- `cordova/package-lock.json` — 800 lines
+- `cordova/res/splash/android/ludo_dz_splash.xml` — 57 lines
+- `lib/api-client-react/package.json` — 15 lines
+- `lib/api-client-react/src/custom-fetch.ts` — 371 lines
+- `lib/api-client-react/src/generated/api.schemas.ts` — 10 lines
+- `lib/api-client-react/src/generated/api.ts` — 101 lines
+- `lib/api-client-react/src/index.ts` — 4 lines
+- `lib/api-client-react/tsconfig.json` — 12 lines
+- `lib/api-spec/openapi.yaml` — 36 lines
+- `lib/api-spec/orval.config.ts` — 72 lines
+- `lib/api-spec/package.json` — 11 lines
+- `lib/api-zod/package.json` — 15 lines
+- `lib/api-zod/src/generated/api.ts` — 16 lines
+- `lib/api-zod/src/generated/types/healthStatus.ts` — 11 lines
+- `lib/api-zod/src/generated/types/index.ts` — 9 lines
+- `lib/api-zod/src/index.ts` — 2 lines
+- `lib/api-zod/tsconfig.json` — 11 lines
+- `lib/db/drizzle.config.ts` — 14 lines
+- `lib/db/package.json` — 26 lines
+- `lib/db/src/index.ts` — 16 lines
+- `lib/db/src/schema/index.ts` — 20 lines
+- `lib/db/tsconfig.json` — 12 lines
+- `lib/omniroute/package.json` — 18 lines
+- `lib/omniroute/src/index.ts` — 327 lines
+- `lib/omniroute/src/validate.ts` — 28 lines
+- `lib/omniroute/tsconfig.json` — 13 lines
+- `pnpm-lock.yaml` — 5598 lines
+- `scripts/package.json` — 14 lines
+- `scripts/post-merge.sh` — 4 lines
+- `scripts/src/hello.ts` — 1 lines
+- `scripts/tsconfig.json` — 9 lines
+- `tsconfig.base.json` — 26 lines
+- `tsconfig.json` — 19 lines
+
+Next: reconcile root config/lockfiles and other untracked/ignored runtime files; review every indexed marker hit contextually, including timeout chains and listener pairs, correct any false graph scope labels, then write all 8 requested final sections with full-read/search-only lists and limits. Sync the Phase 5 files to draft PR after further progress.
