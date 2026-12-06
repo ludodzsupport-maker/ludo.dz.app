@@ -1,0 +1,1665 @@
+# Phase 5 static audit checklist
+
+Scope inventory from tracked files at start; diagnostics, Git metadata, agent notes and screenshots excluded as not game runtime. Text items are pending, including generated-looking files if tracked. Binary assets are metadata inventory only, not claimed as source reads. Directories/files that are generated and ignored are not included. No runtime execution.
+
+Text/config candidates: 198; other tracked assets/docs: 273. A checklist item is ticked only after a complete sequential read.
+
+- [ ] `artifacts/ludo-dz/.replit-artifact/artifact.toml` — 28 lines
+- [ ] `artifacts/ludo-dz/components.json` — 20 lines
+- [x] `artifacts/ludo-dz/index.html` — 23 lines
+- [x] `artifacts/ludo-dz/package.json` — 78 lines
+- [x] `artifacts/ludo-dz/src/App.tsx` — 222 lines
+- [x] `artifacts/ludo-dz/src/components/AboutScreen.tsx` — 433 lines
+- [x] `artifacts/ludo-dz/src/components/BoardThemeThumbnail.tsx` — 206 lines
+- [x] `artifacts/ludo-dz/src/components/GameBoardScreen.tsx` — 6544 lines
+- [x] `artifacts/ludo-dz/src/components/GameConfigOverlay.tsx` — 1034 lines
+- [x] `artifacts/ludo-dz/src/components/GameModeScreen.tsx` — 975 lines
+- [x] `artifacts/ludo-dz/src/components/GamePiece.tsx` — 123 lines
+- [ ] `artifacts/ludo-dz/src/components/LanguageToggle.tsx` — 49 lines
+- [x] `artifacts/ludo-dz/src/components/LoadingOverlay.tsx` — 138 lines
+- [x] `artifacts/ludo-dz/src/components/MascotCharacter.tsx` — 383 lines
+- [x] `artifacts/ludo-dz/src/components/SettingsScreen.tsx` — 933 lines
+- [x] `artifacts/ludo-dz/src/components/SplashScreen.tsx` — 524 lines
+- [x] `artifacts/ludo-dz/src/components/VictoryScreen.tsx` — 437 lines
+- [x] `artifacts/ludo-dz/src/components/WelcomeScreen.tsx` — 952 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/accordion.tsx` — 54 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/alert-dialog.tsx` — 138 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/alert.tsx` — 58 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/aspect-ratio.tsx` — 5 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/avatar.tsx` — 49 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/badge.tsx` — 42 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/breadcrumb.tsx` — 114 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/button-group.tsx` — 82 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/button.tsx` — 64 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/calendar.tsx` — 212 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/card.tsx` — 82 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/carousel.tsx` — 259 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/chart.tsx` — 366 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/checkbox.tsx` — 27 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/collapsible.tsx` — 11 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/command.tsx` — 152 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/context-menu.tsx` — 197 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/dialog.tsx` — 119 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/drawer.tsx` — 115 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/dropdown-menu.tsx` — 200 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/empty.tsx` — 103 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/field.tsx` — 243 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/form.tsx` — 178 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/hover-card.tsx` — 26 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/input-group.tsx` — 167 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/input-otp.tsx` — 68 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/input.tsx` — 21 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/item.tsx` — 192 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/kbd.tsx` — 28 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/label.tsx` — 25 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/menubar.tsx` — 253 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/navigation-menu.tsx` — 127 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/pagination.tsx` — 116 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/popover.tsx` — 30 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/progress.tsx` — 27 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/radio-group.tsx` — 41 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/resizable.tsx` — 44 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/scroll-area.tsx` — 45 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/select.tsx` — 158 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/separator.tsx` — 28 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/sheet.tsx` — 139 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/sidebar.tsx` — 726 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/skeleton.tsx` — 15 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/slider.tsx` — 25 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/sonner.tsx` — 31 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/spinner.tsx` — 15 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/switch.tsx` — 26 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/table.tsx` — 119 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/tabs.tsx` — 52 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/textarea.tsx` — 21 lines
+- [x] `artifacts/ludo-dz/src/components/ui/toast.tsx` — 126 lines
+- [x] `artifacts/ludo-dz/src/components/ui/toaster.tsx` — 33 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/toggle-group.tsx` — 60 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/toggle.tsx` — 42 lines
+- [x] `artifacts/ludo-dz/src/components/ui/tooltip.tsx` — 31 lines
+- [ ] `artifacts/ludo-dz/src/hooks/use-mobile.tsx` — 21 lines
+- [x] `artifacts/ludo-dz/src/hooks/use-toast.ts` — 187 lines
+- [x] `artifacts/ludo-dz/src/index.css` — 182 lines
+- [x] `artifacts/ludo-dz/src/lib/anim-speed.ts` — 88 lines
+- [x] `artifacts/ludo-dz/src/lib/board-style-pref.ts` — 52 lines
+- [x] `artifacts/ludo-dz/src/lib/board-theme-dz.ts` — 85 lines
+- [x] `artifacts/ludo-dz/src/lib/board-theme-normal.ts` — 63 lines
+- [x] `artifacts/ludo-dz/src/lib/haptics-manager.ts` — 80 lines
+- [x] `artifacts/ludo-dz/src/lib/ludo-engine.ts` — 611 lines
+- [x] `artifacts/ludo-dz/src/lib/saved-game.ts` — 141 lines
+- [x] `artifacts/ludo-dz/src/lib/sound-manager.ts` — 2287 lines
+- [x] `artifacts/ludo-dz/src/lib/utils.ts` — 21 lines
+- [x] `artifacts/ludo-dz/src/lib/voice-line-manager.ts` — 1684 lines
+- [x] `artifacts/ludo-dz/src/main.tsx` — 8 lines
+- [ ] `artifacts/ludo-dz/src/pages/not-found.tsx` — 23 lines
+- [x] `artifacts/ludo-dz/tsconfig.json` — 22 lines
+- [x] `artifacts/ludo-dz/vite.config.ts` — 68 lines
+- [x] `artifacts/ludo-dz/vite.cordova.config.ts` — 61 lines
+- [ ] `artifacts/mockup-sandbox/.replit-artifact/artifact.toml` — 17 lines
+- [ ] `artifacts/mockup-sandbox/components.json` — 21 lines
+- [ ] `artifacts/mockup-sandbox/index.html` — 31 lines
+- [ ] `artifacts/mockup-sandbox/mockupPreviewPlugin.ts` — 180 lines
+- [ ] `artifacts/mockup-sandbox/package.json` — 74 lines
+- [ ] `artifacts/mockup-sandbox/src/.generated/mockup-components.ts` — 5 lines
+- [ ] `artifacts/mockup-sandbox/src/App.tsx` — 146 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/accordion.tsx` — 55 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/alert-dialog.tsx` — 139 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/alert.tsx` — 59 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/aspect-ratio.tsx` — 5 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/avatar.tsx` — 50 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/badge.tsx` — 37 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/breadcrumb.tsx` — 115 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/button-group.tsx` — 83 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/button.tsx` — 58 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/calendar.tsx` — 213 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/card.tsx` — 76 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/carousel.tsx` — 260 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/chart.tsx` — 365 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/checkbox.tsx` — 28 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/collapsible.tsx` — 11 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/command.tsx` — 153 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/context-menu.tsx` — 198 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/dialog.tsx` — 120 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/drawer.tsx` — 116 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/dropdown-menu.tsx` — 201 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/empty.tsx` — 104 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/field.tsx` — 244 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/form.tsx` — 176 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/hover-card.tsx` — 27 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/input-group.tsx` — 165 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/input-otp.tsx` — 69 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/input.tsx` — 22 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/item.tsx` — 193 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/kbd.tsx` — 28 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/label.tsx` — 26 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/menubar.tsx` — 254 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/navigation-menu.tsx` — 128 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/pagination.tsx` — 117 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/popover.tsx` — 31 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/progress.tsx` — 28 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/radio-group.tsx` — 42 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/resizable.tsx` — 45 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/scroll-area.tsx` — 46 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/select.tsx` — 159 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/separator.tsx` — 29 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/sheet.tsx` — 140 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/sidebar.tsx` — 714 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/skeleton.tsx` — 15 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/slider.tsx` — 26 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/sonner.tsx` — 31 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/spinner.tsx` — 16 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/switch.tsx` — 27 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/table.tsx` — 120 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/tabs.tsx` — 53 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/textarea.tsx` — 22 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/toast.tsx` — 127 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/toaster.tsx` — 33 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/toggle-group.tsx` — 61 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/toggle.tsx` — 43 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/tooltip.tsx` — 32 lines
+- [ ] `artifacts/mockup-sandbox/src/hooks/use-mobile.tsx` — 19 lines
+- [ ] `artifacts/mockup-sandbox/src/hooks/use-toast.ts` — 189 lines
+- [ ] `artifacts/mockup-sandbox/src/index.css` — 185 lines
+- [ ] `artifacts/mockup-sandbox/src/lib/utils.ts` — 6 lines
+- [ ] `artifacts/mockup-sandbox/src/main.tsx` — 5 lines
+- [ ] `artifacts/mockup-sandbox/tsconfig.json` — 18 lines
+- [ ] `artifacts/mockup-sandbox/vite.config.ts` — 71 lines
+- [ ] `codemagic.yaml` — 49 lines
+- [x] `cordova/config.xml` — 21 lines
+- [ ] `cordova/package-lock.json` — 800 lines
+- [x] `cordova/package.json` — 10 lines
+- [ ] `cordova/res/splash/android/ludo_dz_splash.xml` — 57 lines
+- [ ] `lib/api-client-react/package.json` — 15 lines
+- [ ] `lib/api-client-react/src/custom-fetch.ts` — 371 lines
+- [ ] `lib/api-client-react/src/generated/api.schemas.ts` — 10 lines
+- [ ] `lib/api-client-react/src/generated/api.ts` — 101 lines
+- [ ] `lib/api-client-react/src/index.ts` — 4 lines
+- [ ] `lib/api-client-react/tsconfig.json` — 12 lines
+- [ ] `lib/api-spec/openapi.yaml` — 36 lines
+- [ ] `lib/api-spec/orval.config.ts` — 72 lines
+- [ ] `lib/api-spec/package.json` — 11 lines
+- [ ] `lib/api-zod/package.json` — 15 lines
+- [ ] `lib/api-zod/src/generated/api.ts` — 16 lines
+- [ ] `lib/api-zod/src/generated/types/healthStatus.ts` — 11 lines
+- [ ] `lib/api-zod/src/generated/types/index.ts` — 9 lines
+- [ ] `lib/api-zod/src/index.ts` — 2 lines
+- [ ] `lib/api-zod/tsconfig.json` — 11 lines
+- [ ] `lib/db/drizzle.config.ts` — 14 lines
+- [ ] `lib/db/package.json` — 26 lines
+- [ ] `lib/db/src/index.ts` — 16 lines
+- [ ] `lib/db/src/schema/index.ts` — 20 lines
+- [ ] `lib/db/tsconfig.json` — 12 lines
+- [ ] `lib/omniroute/package.json` — 18 lines
+- [ ] `lib/omniroute/src/index.ts` — 327 lines
+- [ ] `lib/omniroute/src/validate.ts` — 28 lines
+- [ ] `lib/omniroute/tsconfig.json` — 13 lines
+- [ ] `package.json` — 26 lines
+- [ ] `pnpm-lock.yaml` — 5598 lines
+- [ ] `pnpm-workspace.yaml` — 159 lines
+- [ ] `scripts/package.json` — 14 lines
+- [ ] `scripts/post-merge.sh` — 4 lines
+- [ ] `scripts/src/hello.ts` — 1 lines
+- [ ] `scripts/tsconfig.json` — 9 lines
+- [ ] `tsconfig.base.json` — 26 lines
+- [ ] `tsconfig.json` — 19 lines
+
+## Other tracked assets/docs (bytes; runtime relevance not yet classified)
+
+- `.env.example` — 288 bytes
+- `.npmrc` — 56 bytes
+- `artifacts/ludo-dz/SOUND_CREDITS.md` — 1252 bytes
+- `artifacts/ludo-dz/public/favicon.svg` — 163 bytes
+- `artifacts/ludo-dz/public/ludo-logo.png` — 529072 bytes
+- `artifacts/ludo-dz/public/mascot-blue.png` — 128367 bytes
+- `artifacts/ludo-dz/public/mascot-blue.webp` — 48178 bytes
+- `artifacts/ludo-dz/public/mascot-red.png` — 121302 bytes
+- `artifacts/ludo-dz/public/mascot-red.webp` — 53948 bytes
+- `artifacts/ludo-dz/public/mascot-yellow.png` — 110468 bytes
+- `artifacts/ludo-dz/public/mascot-yellow.webp` — 51782 bytes
+- `artifacts/ludo-dz/public/pawn-character-female.png` — 92153 bytes
+- `artifacts/ludo-dz/public/pawn-character-female.webp` — 75234 bytes
+- `artifacts/ludo-dz/public/pawn-character.png` — 74157 bytes
+- `artifacts/ludo-dz/public/pawn-character.webp` — 71148 bytes
+- `artifacts/ludo-dz/public/robots.txt` — 23 bytes
+- `artifacts/ludo-dz/public/sounds/bgm-ambient-loop.mp3` — 801271 bytes
+- `artifacts/ludo-dz/public/sounds/dice-roll-classic.wav` — 195674 bytes
+- `artifacts/ludo-dz/public/sounds/icon-tap.ogg` — 699 bytes
+- `artifacts/ludo-dz/public/sounds/language-change.ogg` — 816 bytes
+- `artifacts/ludo-dz/public/sounds/nav-back.ogg` — 898 bytes
+- `artifacts/ludo-dz/public/sounds/primary-action.ogg` — 839 bytes
+- `artifacts/ludo-dz/public/sounds/selection.ogg` — 800 bytes
+- `artifacts/ludo-dz/public/sounds/toggle-off.ogg` — 750 bytes
+- `artifacts/ludo-dz/public/sounds/toggle-on.ogg` — 743 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/capture_by_me/.gitkeep` — 0 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/captured_by_opponent/.gitkeep` — 0 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/danger/.gitkeep` — 0 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/danger_escape/.gitkeep` — 0 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/laugh_mock/.gitkeep` — 0 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/piece_home/.gitkeep` — 0 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/safe_gathering/.gitkeep` — 0 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/turn_reminder/.gitkeep` — 0 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/win/.gitkeep` — 0 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/إخراج_بيدق/.gitkeep` — 0 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/إخراج_بيدق/0b7f70934f3b85396c6d1713ac828fd3_162408717_162618729.mp3` — 32133 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/إخراج_بيدق/3b09c66c8b3826ff59bc9d7fdb83d862_095520461_095951345.mp3` — 66804 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/إخراج_بيدق/6adf5b66d69b12744501a3e20055c9a1_170607651_170733924.mp3` — 63896 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/إخراج_بيدق/730a51f4ac6d8091deb538ed49ce26a1_171547251.aac` — 71456 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/إخراج_بيدق/730a51f4ac6d8091deb538ed49ce26a1_171635184.aac` — 41060 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/إخراج_بيدق/8fa8bd5b6807945e69bccdef2c46563f_035353813_035454472.mp3` — 33082 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/إخراج_بيدق/8fa8bd5b6807945e69bccdef2c46563f_035503138_035611695.mp3` — 59413 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/إخراج_بيدق/8fa8bd5b6807945e69bccdef2c46563f_035618970_035803096.mp3` — 98702 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/إخراج_بيدق/acaf55c642deb9f2ac7aebb85b423d93_151654336.aac` — 47356 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/إخراج_بيدق/e5cf94fdf0c3c6d9451823bbb5b47fda_041726815_041844315.mp3` — 27648 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/إخراج_بيدق/f1bad204a273232984ca108e996953a7_200730636.aac` — 60729 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/إخراج_بيدق/snaptik_7548418947868151062_v3_012831884_013029651.mp3` — 66830 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/إخراج_بيدق/snaptik_7570459653738384662_v3_211133604_211220963.mp3` — 66518 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/إخراج_بيدق/snaptik_7628332924995112194_v3_224304321_224450951.mp3` — 34223 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الأكل/.gitkeep` — 0 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الأكل/0971acae05bb97205169e2b5dd4a9183_204400863_204440643.mp3` — 34335 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الأكل/0b7f70934f3b85396c6d1713ac828fd3_162657184_162910278.mp3` — 22494 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الأكل/141f24a32907dc4e5f2eb079e8d7a01b_182709759_182937973.mp3` — 85202 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الأكل/1ed38b240253e5b3009858a0320c69d1_163332596_163402122.mp3` — 39216 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الأكل/2a6d74ed3e2819a2307f437dd67aa646_130152333_130350817.mp3` — 35883 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الأكل/51493f1a7031e3ca3cf8d4bc1bf148e5_213312173_213435675.mp3` — 65264 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الأكل/51493f1a7031e3ca3cf8d4bc1bf148e5_213445052_213557104.mp3` — 47710 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الأكل/51493f1a7031e3ca3cf8d4bc1bf148e5_213606709_213703191.mp3` — 48965 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الأكل/51493f1a7031e3ca3cf8d4bc1bf148e5_213712951_213814225.mp3` — 53562 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الأكل/51493f1a7031e3ca3cf8d4bc1bf148e5_213822320_213912858.mp3` — 52308 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الأكل/51493f1a7031e3ca3cf8d4bc1bf148e5_213920421_214115453.mp3` — 57741 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الأكل/6adf5b66d69b12744501a3e20055c9a1_170806093_171055901.mp3` — 35044 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الأكل/6adf5b66d69b12744501a3e20055c9a1_171328707_171406574.mp3` — 32117 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الأكل/91b02e5af43c6482a3c9101a4201ee3f_203155182_203352458.mp3` — 27231 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الأكل/acaf55c642deb9f2ac7aebb85b423d93_151937720.aac` — 45773 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الأكل/b55c3028b5a4d6257ceaf267b6a94799_165525379_165749344.mp3` — 53029 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الأكل/do5t 3balk full_144137965_150425868.mp3` — 23584 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الأكل/e5cf94fdf0c3c6d9451823bbb5b47fda_041624410_041714003.mp3` — 42276 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الأكل/f230aa13b58ea0bbf185b027e62f9e89_164833900_165057448.mp3` — 86042 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الأكل/f230aa13b58ea0bbf185b027e62f9e89_165759171_1700289_095848591_46.mp3` — 57004 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الأكل/f9c6a6acd4e5faa7c29080a8a39dfc64_191533720_191607509.mp3` — 79475 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الأكل/snaptik_7347150395052952864_v3_214744070_214854164.mp3` — 71403 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الأكل/snaptik_7347150395052952864_v3_214919936_215133233.mp3` — 59283 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الأكل/snaptik_7347150395052952864_v3_215157692_215223059.mp3` — 59739 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الأكل/snaptik_7570459653738384662_v3_211558795_211650672.mp3` — 52726 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الأكل/snaptik_7628332924995112194_v3_224304321_224450951.mp3` — 34223 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الأكل/snaptik_7628332924995112194_v3_224506720_224704112.mp3` — 136255 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الأكل/tweets__houssem_38_20260817_233425_771_100356901_100652152.mp3` — 94379 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/.gitkeep` — 0 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/030c9a079ce02dbb29bbf4210185fce5_181022704_181200683.mp3` — 20402 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/03d729ed3a74a6d02f6ef8d15bf36491_145849129.aac` — 22296 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/03d729ed3a74a6d02f6ef8d15bf36491_150257116.aac` — 43433 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/03d729ed3a74a6d02f6ef8d15bf36491_150516772.aac` — 43830 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/1394d6e0bcdb0a0f4e195aeada713579_214431014_214535778.mp3` — 26711 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/316db6d12d6b83049da5bef158f53ca7_210057790_210219919.mp3` — 45621 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/316db6d12d6b83049da5bef158f53ca7_210229684_210312972.mp3` — 26812 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/316db6d12d6b83049da5bef158f53ca7_210321857_210416148.mp3` — 45203 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/35616157c4633895aa386cfac639b8cc_205236347_205445363.mp3` — 30992 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/35616157c4633895aa386cfac639b8cc_205456836_205602301.mp3` — 56070 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/3b09c66c8b3826ff59bc9d7fdb83d862_095158976_095450049.mp3` — 48423 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/3d3a7ce55cd6b16bbd8ef818141f844c_174941860_175109411.mp3` — 57627 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/3d3a7ce55cd6b16bbd8ef818141f844c_175134032_175309009.mp3` — 138302 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/3efbf0ef1da2eea30b1f446c1a8327ec_034625660_034708080.mp3` — 58995 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/50992cbd64b9dd8878e037f53fb38304_214227362_214321689.mp3` — 94418 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/579826286d4907040650ae8d85244847_144907274_145044682.mp3` — 56489 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/5ed4e6f2ff36f362fdb59fe583430209_013333009_013522591.mp3` — 92727 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/5ed4e6f2ff36f362fdb59fe583430209_013603949_013723353.mp3` — 51777 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/6f313adcecdcd3fe53625f5a8aad0a81_164132385_164341136.mp3` — 50497 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/6f75ddff86f15468305a260b4c326430_163610610_163759866.mp3` — 68499 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/6f75ddff86f15468305a260b4c326430_163834910_164018368.mp3` — 40906 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/6f75ddff86f15468305a260b4c326430_164115627_164205879.mp3` — 65558 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/7177aedc40d238e88c5a622c0bf71fa6_204704516_204853316.mp3` — 24305 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/7177aedc40d238e88c5a622c0bf71fa6_204904398_205157221.mp3` — 62757 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/816f6604cac4addbc3b0da6a6400d381_145542254_145747328.mp3` — 57325 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/866f7bc769092f3e5582a241177767ff_093501442_093650372.mp3` — 35050 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/866f7bc769092f3e5582a241177767ff_093738104_093842470.mp3` — 31711 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/8fa8bd5b6807945e69bccdef2c46563f_035810376_040021691.mp3` — 35171 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/9d65c447bce9e9519c0dffb64e88fc31_163439993_163527125.mp3` — 38794 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/a8270f9500dc7c5ecf12b30c3be81e6a_143850432_144018373.mp3` — 53145 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/b55c3028b5a4d6257ceaf267b6a94799_164905249_165017648.mp3` — 111959 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/b55c3028b5a4d6257ceaf267b6a94799_165231598_165455996.mp3` — 97321 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/b55c3028b5a4d6257ceaf267b6a94799_165823041_170005144.mp3` — 67245 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/c61d5eb694452304015cb346439e188a_231702064_231812101.mp3` — 38515 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/c83f272bf873f3d124a9792aff54f9ab_212247507_212348242.mp3` — 27648 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/c83f272bf873f3d124a9792aff54f9ab_212426333_212540499.mp3` — 49800 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/d75806713feb7176589af4825ec654ac_162423087_162557303.mp3` — 79790 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/do5t 3balk full_144137965_145240359.mp3` — 38220 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/e030695b1409788c83d2b998cdc4070a_221035120_221426791.mp3` — 61803 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/e030695b1409788c83d2b998cdc4070a_221602488_221932727.mp3` — 64309 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/e5cf94fdf0c3c6d9451823bbb5b47fda_041853602_042023591.mp3` — 40187 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/e5cf94fdf0c3c6d9451823bbb5b47fda_042032702_042214429.mp3` — 71952 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/e99aacd5804b09657c7f42a412d1485c_232926594_233308016.mp3` — 31828 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/e99aacd5804b09657c7f42a412d1485c_233427687_233530032.mp3` — 68191 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/e99aacd5804b09657c7f42a412d1485c_233814401_233949685.mp3` — 25141 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/e99aacd5804b09657c7f42a412d1485c_233956550_234133514.mp3` — 33500 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/e99aacd5804b09657c7f42a412d1485c_234303267_234454431.mp3` — 46875 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/f230aa13b58ea0bbf185b027e62f9e89_165454677_165733109.mp3` — 65554 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/fc856c803b2a684ac5e1c27bc5fd5273_224857734_225011521.mp3` — 71023 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/snaptik_7548418947868151062_v3_012203318_012316963.mp3` — 40888 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/snaptik_7548418947868151062_v3_012400741_012736742.mp3` — 84804 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/snaptik_7603469035799350548_v3_011654807_011758764.mp3` — 61806 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/snaptik_7603469035799350548_v3_011809218_011959564.mp3` — 59301 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/snaptik_7628332924995112194_v3_224046641_224233339.mp3` — 47579 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/snaptik_7653610064862874898_v3_215301615_215346311.mp3` — 79786 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/التهديد/snaptik_7653610064862874898_v3_215442233_215601852.mp3` — 16645 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الهروب/.gitkeep` — 0 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الهروب/1394d6e0bcdb0a0f4e195aeada713579_214431014_214535778.mp3` — 26711 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الهروب/141f24a32907dc4e5f2eb079e8d7a01b_182709759_182937973.mp3` — 85202 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الهروب/141f24a32907dc4e5f2eb079e8d7a01b_183012722_183207905.mp3` — 57629 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الهروب/2a6d74ed3e2819a2307f437dd67aa646_125716903_125818802.mp3` — 32963 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الهروب/2a6d74ed3e2819a2307f437dd67aa646_125931208_130059400.mp3` — 62236 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الهروب/2a6d74ed3e2819a2307f437dd67aa646_130152333_130350817.mp3` — 35883 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الهروب/2a6d74ed3e2819a2307f437dd67aa646_130420028_130919972.mp3` — 77691 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الهروب/36a78f68123c60fb1e5d46e64fbf861f_182311587_182534360.mp3` — 24174 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الهروب/430bbe084551580c802660b5848fec6d_144806971_144857190.mp3` — 129213 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الهروب/7fc9febe39d7302e634eb548528eddf1_094738838_095117318.mp3` — 113205 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الهروب/89f98fea75f9acc411cb2e9463d02eee_145143013_145308463.mp3` — 84492 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الهروب/89f98fea75f9acc411cb2e9463d02eee_145321618_145423413.mp3` — 82820 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الهروب/9c7dc7fd2963da3004fd84a7cf7f98e7_040345297_041411575.mp3` — 45202 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الهروب/aa12ba6644aee4f49941113439625df8_210428194_210517607.mp3` — 42694 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الهروب/aa12ba6644aee4f49941113439625df8_210641436_210809089.mp3` — 44784 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الهروب/aa12ba6644aee4f49941113439625df8_210842428_210936443.mp3` — 53144 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الهروب/c83f272bf873f3d124a9792aff54f9ab_212550115_212746749.mp3` — 64429 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الهروب/c83f272bf873f3d124a9792aff54f9ab_212755619_212913958.mp3` — 43531 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الهروب/d08ce930d5bf69eedc9819c82b34c534_035213039_035303090.mp3` — 58996 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الهروب/de84cea9e556fa1d7ed81420035b5e5a_192051830_192142923.mp3` — 25977 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الهروب/do5t 3balk full_144137965_145433845.mp3` — 31535 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الهروب/do5t 3balk full_144137965_150614937.mp3` — 39908 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الهروب/e7fe3f42482eaa48f444950891251b4c_171434738.aac` — 15566 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الهروب/e99aacd5804b09657c7f42a412d1485c_232347427_232521120.mp3` — 58995 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الهروب/e99aacd5804b09657c7f42a412d1485c_232810953_232920824.mp3` — 75714 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الهروب/e99aacd5804b09657c7f42a412d1485c_234840150_234959244.mp3` — 61921 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الهروب/f230aa13b58ea0bbf185b027e62f9e89_164833900_165057448.mp3` — 86042 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الهروب/f230aa13b58ea0bbf185b027e62f9e89_165127248_165426749.mp3` — 63888 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الهروب/f230aa13b58ea0bbf185b027e62f9e89_165759171_1700289_095848591_46.mp3` — 57004 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الهروب/f230aa13b58ea0bbf185b027e62f9e89_170114142_170329753.mp3` — 79368 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الهروب/f9c6a6acd4e5faa7c29080a8a39dfc64_191533720_191607509.mp3` — 79475 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/الهروب/snaptik_7653610064862874898_v3_215301615_215346311.mp3` — 79786 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/بداية_اللعبة/.gitkeep` — 0 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/بداية_اللعبة/0404ac858448530f53ad9bd678fcfed0_143712995_143807358.mp3` — 71117 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/بداية_اللعبة/2cfbda7874fd39c073e0bcb4dfb8d667_034953828_035106556.mp3` — 109151 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/بداية_اللعبة/2cfbda7874fd39c073e0bcb4dfb8d667_035116022_035203042.mp3` — 32246 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/بداية_اللعبة/5013db20f8022a9f16b4fea4536cdbe7_163956669_164047788.mp3` — 30869 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/بداية_اللعبة/54b613eff1bc650a144637392e76efb7_150629882.aac` — 63127 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/بداية_اللعبة/6f313adcecdcd3fe53625f5a8aad0a81_164413565_164804852.mp3` — 17909 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/بداية_اللعبة/ee4d0971bcd6fcf3f5136ca43ffcbccc_144336652_144436343.mp3` — 81984 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/إخراج_بيدق/.gitkeep` — 0 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/إخراج_بيدق/47c94f50946bc19593e79f5015cf30dc_034127296_034503854.mp3` — 44785 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/إخراج_بيدق/47c94f50946bc19593e79f5015cf30dc_034512523_034554872.mp3` — 58995 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/إخراج_بيدق/6f75ddff86f15468305a260b4c326430_163834910_164018368.mp3` — 40906 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/إخراج_بيدق/6f75ddff86f15468305a260b4c326430_164115627_164205879.mp3` — 65558 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/إخراج_بيدق/866f7bc769092f3e5582a241177767ff_093917255_094140623.mp3` — 29611 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/إخراج_بيدق/866f7bc769092f3e5582a241177767ff_094215067_094358467.mp3` — 32113 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/إخراج_بيدق/acaf55c642deb9f2ac7aebb85b423d93_151842601.aac` — 36750 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/إخراج_بيدق/b55c3028b5a4d6257ceaf267b6a94799_165103622_165207393.mp3` — 48835 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/إخراج_بيدق/b55c3028b5a4d6257ceaf267b6a94799_170039130_170259332.mp3` — 38817 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/إخراج_بيدق/c61d5eb694452304015cb346439e188a_231547477_231655129.mp3` — 50636 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/إخراج_بيدق/c61d5eb694452304015cb346439e188a_231702064_231812101.mp3` — 38515 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/إخراج_بيدق/d05fe767ead9d236a0dcd2290f22db5b_163452338_163709210.mp3` — 41730 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/إخراج_بيدق/d05fe767ead9d236a0dcd2290f22db5b_163754757_163920804.mp3` — 47984 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/إخراج_بيدق/d75806713feb7176589af4825ec654ac_161955667_162119299.mp3` — 53053 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/إخراج_بيدق/dec2b279ff3fbf51097e84a7bdc29fba_212935098_213015569.mp3` — 44784 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/إخراج_بيدق/e030695b1409788c83d2b998cdc4070a_190255825_190610652.mp3` — 123242 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/إخراج_بيدق/e030695b1409788c83d2b998cdc4070a_221602488_221932727.mp3` — 64309 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/إخراج_بيدق/e7fe3f42482eaa48f444950891251b4c_160115318.aac` — 40630 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/إخراج_بيدق/e7fe3f42482eaa48f444950891251b4c_160208619.aac` — 61684 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/إخراج_بيدق/e99aacd5804b09657c7f42a412d1485c_232347427_232521120.mp3` — 58995 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/إخراج_بيدق/e99aacd5804b09657c7f42a412d1485c_232810953_232920824.mp3` — 75714 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/إخراج_بيدق/e99aacd5804b09657c7f42a412d1485c_234303267_234454431.mp3` — 46875 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/إخراج_بيدق/e99aacd5804b09657c7f42a412d1485c_235005109_235139656.mp3` — 44785 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/إخراج_بيدق/f230aa13b58ea0bbf185b027e62f9e89_165454677_165733109.mp3` — 65554 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/إخراج_بيدق/f230aa13b58ea0bbf185b027e62f9e89_170114142_170329753.mp3` — 79368 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/إخراج_بيدق/fd083030ef5ad5c87c0e1303951e3861_150902961.aac` — 31725 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/إخراج_بيدق/snaptik_7347150395052952864_v3_214642425_214706085.mp3` — 78948 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/إخراج_بيدق/snaptik_7653610064862874898_v3_215301615_215346311.mp3` — 79786 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/إخراج_بيدق/snaptik_7669962061610241287_v3_223816228_223942032.mp3` — 101904 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/الأكل/.gitkeep` — 434 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/الأكل/141f24a32907dc4e5f2eb079e8d7a01b_183012722_183207905.mp3` — 57629 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/الأكل/2551b9f5ca3bd2f59312e476de9796dc_014143579_014439331.mp3` — 30861 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/الأكل/2551b9f5ca3bd2f59312e476de9796dc_014515514_014620785.mp3` — 28363 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/الأكل/2a6d74ed3e2819a2307f437dd67aa646_125716903_125818802.mp3` — 32963 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/الأكل/2a6d74ed3e2819a2307f437dd67aa646_125931208_130059400.mp3` — 62236 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/الأكل/2de29ea7f66ff9b363ba50a08cc0d632_014917043_015104961.mp3` — 55531 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/الأكل/36a78f68123c60fb1e5d46e64fbf861f_181655236_181917961.mp3` — 106524 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/الأكل/36a78f68123c60fb1e5d46e64fbf861f_182005552_182236095.mp3` — 79778 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/الأكل/3b09c66c8b3826ff59bc9d7fdb83d862_094726370_094920091.mp3` — 25849 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/الأكل/3b09c66c8b3826ff59bc9d7fdb83d862_095004944_095135245.mp3` — 52173 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/الأكل/3d3a7ce55cd6b16bbd8ef818141f844c_174529765_174741471.mp3` — 86046 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/الأكل/42ae0461cdd7c0b0765ede0a059e999d_151344266.aac` — 43249 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/الأكل/6adf5b66d69b12744501a3e20055c9a1_171552177_171649581.mp3` — 34211 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/الأكل/6adf5b66d69b12744501a3e20055c9a1_171727942_171814216.mp3` — 43410 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/الأكل/6bc48694a61fc612836dc9c02ff75e53_231303328_231453503.mp3` — 56905 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/الأكل/816f6604cac4addbc3b0da6a6400d381_145432718_145518683.mp3` — 71953 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/الأكل/816f6604cac4addbc3b0da6a6400d381_145759947_145906594.mp3` — 61922 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/الأكل/866f7bc769092f3e5582a241177767ff_094425961_094651714.mp3` — 44652 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/الأكل/8fa8bd5b6807945e69bccdef2c46563f_040029555_040219789.mp3` — 45620 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/الأكل/9d65c447bce9e9519c0dffb64e88fc31_163439993_163527125.mp3` — 38794 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/الأكل/adf04d1fe8590c1d48dfd6898379db1b_100116534_100307226.mp3` — 102760 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/الأكل/d05fe767ead9d236a0dcd2290f22db5b_163344972_163418302.mp3` — 55534 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/الأكل/d75806713feb7176589af4825ec654ac_161955667_162119299.mp3` — 53053 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/الأكل/d98bb111c506dd0025c52fb31f489ac6_034742928_034831272.mp3` — 24305 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/الأكل/d98bb111c506dd0025c52fb31f489ac6_034838973_034944181.mp3` — 25976 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/الأكل/de84cea9e556fa1d7ed81420035b5e5a_192051830_192142923.mp3` — 25977 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/الأكل/do5t 3balk full_144137965_144454497.mp3` — 42808 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/الأكل/do5t 3balk full_144137965_145001177.mp3` — 50341 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/الأكل/do5t 3balk full_144137965_150036721.mp3` — 85462 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/الأكل/do5t 3balk full_144137965_150250680.mp3` — 55763 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/الأكل/e5cf94fdf0c3c6d9451823bbb5b47fda_041853602_042023591.mp3` — 40187 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/الأكل/e99aacd5804b09657c7f42a412d1485c_232926594_233308016.mp3` — 31828 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/الأكل/e99aacd5804b09657c7f42a412d1485c_233315133_233421305.mp3` — 64010 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/الأكل/e99aacd5804b09657c7f42a412d1485c_233541691_233807817.mp3` — 65265 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/الأكل/f6cfc6c6acc13a047da52b9a64481408_175532271_175745097.mp3` — 49705 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/الأكل/f6cfc6c6acc13a047da52b9a64481408_175828901_175942275.mp3` — 85212 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/الأكل/fc856c803b2a684ac5e1c27bc5fd5273_010913380_011201204.mp3` — 36313 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/الأكل/fc856c803b2a684ac5e1c27bc5fd5273_011208942_011502627.mp3` — 63898 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/الأكل/fc856c803b2a684ac5e1c27bc5fd5273_225237072_225438542.mp3` — 24598 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/الأكل/snaptik_6961212306546019589_v3_181357802_181503891.mp3` — 25022 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/الأكل/snaptik_7347150395052952864_v3_214642425_214706085.mp3` — 78948 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/الأكل/snaptik_7545955891934252306_v3_100750853_100948619.mp3` — 28348 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/الأكل/snaptik_7545955891934252306_v3_101223458_101749709.mp3` — 132839 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/الأكل/snaptik_7603469035799350548_v3_011654807_011758764.mp3` — 61806 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/الأكل/snaptik_7603469035799350548_v3_012008404_012124110.mp3` — 65566 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/الأكل/snaptik_7628332924995112194_v3_224046641_224233339.mp3` — 47579 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/الأكل/snaptik_7669962061610241287_v3_223357639_223542014.mp3` — 61372 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/الأكل/snaptik_7669962061610241287_v3_223616117_223739155.mp3` — 39234 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ردود/الأكل/snaptik_7674661837329222945_v3_223051947_223205479.mp3` — 58866 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ضمّ/.gitkeep` — 0 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ضمّ/5ed4e6f2ff36f362fdb59fe583430209_013758124_014042451.mp3` — 104428 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ضمّ/dd136e2b4ba958956c4655158f2443a9_162703036_162958296.mp3` — 41310 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ضمّ/dd136e2b4ba958956c4655158f2443a9_163037879_163248377.mp3` — 62627 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ضمّ/e99aacd5804b09657c7f42a412d1485c_234650038_234809878.mp3` — 97865 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ضمّ/snaptik_7674661837329222945_v3_222801811_222953797.mp3` — 92313 bytes
+- `artifacts/ludo-dz/src/assets/audio/voice/ضمّ/snaptik_7674661837329222945_v3_223051947_223205479.mp3` — 58866 bytes
+- `cordova/README.md` — 3760 bytes
+- `cordova/res/icon/android/hdpi.png` — 13182 bytes
+- `cordova/res/icon/android/ldpi.png` — 3820 bytes
+- `cordova/res/icon/android/mdpi.png` — 6434 bytes
+- `cordova/res/icon/android/xhdpi.png` — 21714 bytes
+- `cordova/res/icon/android/xxhdpi.png` — 43475 bytes
+- `cordova/res/icon/android/xxxhdpi.png` — 70609 bytes
+- `cordova/res/splash/ludo-dz-splash-icon.png` — 452613 bytes
+- `cordova/res/splash/ludo-dz-splash.svg` — 6271 bytes
+- `lib/omniroute/README.md` — 839 bytes
+
+## Read log
+
+- Read GameBoardScreen.tsx lines 1–400; file not yet complete.
+- Read GameBoardScreen.tsx lines 401–800; file not yet complete.
+- Read GameBoardScreen.tsx lines 801–1200; file not yet complete.
+- Read GameBoardScreen.tsx lines 1201–1600; file not yet complete.
+- Read GameBoardScreen.tsx lines 1601–2000; file not yet complete.
+- Read GameBoardScreen.tsx lines 2001–2400; file not yet complete.
+- Read cordova/config.xml completely (22 lines).
+- Read src/main.tsx completely (9 lines).
+- Read artifacts/ludo-dz/index.html completely (24 lines).
+- Read cordova/package.json completely (11 lines).
+- Read GameBoardScreen.tsx lines 2401–2800; file not yet complete.
+- Read GameBoardScreen.tsx lines 2801–3200; file not yet complete.
+- Read GameBoardScreen.tsx lines 3201–3600; file not yet complete.
+- Read GameBoardScreen.tsx lines 3601–4000; file not yet complete.
+- Read GameBoardScreen.tsx lines 4001–4400; file not yet complete.
+- Read GameBoardScreen.tsx lines 4401–4800; file not yet complete.
+
+- Inventory uses newline counts; read_file may report an additional terminal empty line. Sequential file content is fully read for checked items. Scope reconciliation remains pending.
+- Read GameBoardScreen.tsx lines 4801–5200; file not yet complete.
+- Read GameBoardScreen.tsx lines 5201–5600; file not yet complete.
+- Read GameBoardScreen.tsx lines 5601–6000; file not yet complete.
+- Read GameBoardScreen.tsx lines 6001–6400; file not yet complete.
+- Read GameBoardScreen.tsx lines 6401–6545; file fully read and ticked.
+- Read AboutScreen.tsx lines 1–400; file not yet complete.
+- Read AboutScreen.tsx lines 401–434; file fully read and ticked.
+- Read BoardThemeThumbnail.tsx completely; ticked.
+- Read GameConfigOverlay.tsx lines 1–400; file not yet complete.
+- Read GameConfigOverlay.tsx lines 401–800; file not yet complete.
+- Read GameConfigOverlay.tsx lines 801–1035; file fully read and ticked.
+- Read GameModeScreen.tsx lines 1–400; file not yet complete.
+- Read GameModeScreen.tsx lines 401–800; file not yet complete.
+- Read GameModeScreen.tsx lines 801–976; file fully read and ticked.
+- Read ludo-engine.ts lines 1–400; file not yet complete.
+- Read ludo-engine.ts lines 401–612; file fully read and ticked.
+- Read saved-game.ts completely; ticked.
+- Read sound-manager.ts lines 1–400; file not yet complete.
+- Read sound-manager.ts lines 401–800; file not yet complete.
+- Read sound-manager.ts lines 801–1200; file not yet complete.
+- Read sound-manager.ts lines 1201–1600; file not yet complete.
+- Read sound-manager.ts lines 1601–2000; file not yet complete.
+- Read sound-manager.ts lines 2001–2288; file fully read and ticked.
+- Read voice-line-manager.ts lines 1–400; file not yet complete.
+- Read voice-line-manager.ts lines 401–800; file not yet complete.
+- Read voice-line-manager.ts lines 801–1200; file not yet complete.
+- Read voice-line-manager.ts lines 1201–1600; file not yet complete.
+- Read voice-line-manager.ts lines 1601–1685; file fully read and ticked.
+
+## Remaining BATCH 2 — app source, app configuration and styles (exact current unchecked checklist)
+
+- [ ] `artifacts/ludo-dz/.replit-artifact/artifact.toml` — 28 lines
+- [ ] `artifacts/ludo-dz/components.json` — 20 lines
+- [x] `artifacts/ludo-dz/package.json` — 78 lines
+- [x] `artifacts/ludo-dz/src/App.tsx` — 222 lines
+- [x] `artifacts/ludo-dz/src/components/GamePiece.tsx` — 123 lines
+- [ ] `artifacts/ludo-dz/src/components/LanguageToggle.tsx` — 49 lines
+- [x] `artifacts/ludo-dz/src/components/LoadingOverlay.tsx` — 138 lines
+- [x] `artifacts/ludo-dz/src/components/MascotCharacter.tsx` — 383 lines
+- [x] `artifacts/ludo-dz/src/components/SettingsScreen.tsx` — 933 lines
+- [x] `artifacts/ludo-dz/src/components/SplashScreen.tsx` — 524 lines
+- [x] `artifacts/ludo-dz/src/components/VictoryScreen.tsx` — 437 lines
+- [x] `artifacts/ludo-dz/src/components/WelcomeScreen.tsx` — 952 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/accordion.tsx` — 54 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/alert-dialog.tsx` — 138 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/alert.tsx` — 58 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/aspect-ratio.tsx` — 5 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/avatar.tsx` — 49 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/badge.tsx` — 42 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/breadcrumb.tsx` — 114 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/button-group.tsx` — 82 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/button.tsx` — 64 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/calendar.tsx` — 212 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/card.tsx` — 82 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/carousel.tsx` — 259 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/chart.tsx` — 366 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/checkbox.tsx` — 27 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/collapsible.tsx` — 11 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/command.tsx` — 152 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/context-menu.tsx` — 197 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/dialog.tsx` — 119 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/drawer.tsx` — 115 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/dropdown-menu.tsx` — 200 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/empty.tsx` — 103 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/field.tsx` — 243 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/form.tsx` — 178 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/hover-card.tsx` — 26 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/input-group.tsx` — 167 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/input-otp.tsx` — 68 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/input.tsx` — 21 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/item.tsx` — 192 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/kbd.tsx` — 28 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/label.tsx` — 25 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/menubar.tsx` — 253 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/navigation-menu.tsx` — 127 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/pagination.tsx` — 116 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/popover.tsx` — 30 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/progress.tsx` — 27 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/radio-group.tsx` — 41 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/resizable.tsx` — 44 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/scroll-area.tsx` — 45 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/select.tsx` — 158 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/separator.tsx` — 28 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/sheet.tsx` — 139 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/sidebar.tsx` — 726 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/skeleton.tsx` — 15 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/slider.tsx` — 25 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/sonner.tsx` — 31 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/spinner.tsx` — 15 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/switch.tsx` — 26 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/table.tsx` — 119 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/tabs.tsx` — 52 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/textarea.tsx` — 21 lines
+- [x] `artifacts/ludo-dz/src/components/ui/toast.tsx` — 126 lines
+- [x] `artifacts/ludo-dz/src/components/ui/toaster.tsx` — 33 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/toggle-group.tsx` — 60 lines
+- [ ] `artifacts/ludo-dz/src/components/ui/toggle.tsx` — 42 lines
+- [x] `artifacts/ludo-dz/src/components/ui/tooltip.tsx` — 31 lines
+- [ ] `artifacts/ludo-dz/src/hooks/use-mobile.tsx` — 21 lines
+- [x] `artifacts/ludo-dz/src/hooks/use-toast.ts` — 187 lines
+- [x] `artifacts/ludo-dz/src/index.css` — 182 lines
+- [x] `artifacts/ludo-dz/src/lib/anim-speed.ts` — 88 lines
+- [x] `artifacts/ludo-dz/src/lib/board-style-pref.ts` — 52 lines
+- [x] `artifacts/ludo-dz/src/lib/board-theme-dz.ts` — 85 lines
+- [x] `artifacts/ludo-dz/src/lib/board-theme-normal.ts` — 63 lines
+- [x] `artifacts/ludo-dz/src/lib/haptics-manager.ts` — 80 lines
+- [x] `artifacts/ludo-dz/src/lib/utils.ts` — 21 lines
+- [ ] `artifacts/ludo-dz/src/pages/not-found.tsx` — 23 lines
+- [x] `artifacts/ludo-dz/tsconfig.json` — 22 lines
+- [x] `artifacts/ludo-dz/vite.config.ts` — 68 lines
+- [x] `artifacts/ludo-dz/vite.cordova.config.ts` — 61 lines
+
+## Remaining BATCH 3 — mockup, Cordova, workspace packages, scripts and root configuration (exact current unchecked checklist)
+
+- [ ] `artifacts/mockup-sandbox/.replit-artifact/artifact.toml` — 17 lines
+- [ ] `artifacts/mockup-sandbox/components.json` — 21 lines
+- [ ] `artifacts/mockup-sandbox/index.html` — 31 lines
+- [ ] `artifacts/mockup-sandbox/mockupPreviewPlugin.ts` — 180 lines
+- [ ] `artifacts/mockup-sandbox/package.json` — 74 lines
+- [ ] `artifacts/mockup-sandbox/src/.generated/mockup-components.ts` — 5 lines
+- [ ] `artifacts/mockup-sandbox/src/App.tsx` — 146 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/accordion.tsx` — 55 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/alert-dialog.tsx` — 139 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/alert.tsx` — 59 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/aspect-ratio.tsx` — 5 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/avatar.tsx` — 50 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/badge.tsx` — 37 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/breadcrumb.tsx` — 115 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/button-group.tsx` — 83 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/button.tsx` — 58 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/calendar.tsx` — 213 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/card.tsx` — 76 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/carousel.tsx` — 260 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/chart.tsx` — 365 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/checkbox.tsx` — 28 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/collapsible.tsx` — 11 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/command.tsx` — 153 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/context-menu.tsx` — 198 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/dialog.tsx` — 120 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/drawer.tsx` — 116 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/dropdown-menu.tsx` — 201 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/empty.tsx` — 104 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/field.tsx` — 244 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/form.tsx` — 176 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/hover-card.tsx` — 27 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/input-group.tsx` — 165 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/input-otp.tsx` — 69 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/input.tsx` — 22 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/item.tsx` — 193 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/kbd.tsx` — 28 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/label.tsx` — 26 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/menubar.tsx` — 254 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/navigation-menu.tsx` — 128 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/pagination.tsx` — 117 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/popover.tsx` — 31 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/progress.tsx` — 28 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/radio-group.tsx` — 42 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/resizable.tsx` — 45 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/scroll-area.tsx` — 46 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/select.tsx` — 159 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/separator.tsx` — 29 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/sheet.tsx` — 140 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/sidebar.tsx` — 714 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/skeleton.tsx` — 15 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/slider.tsx` — 26 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/sonner.tsx` — 31 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/spinner.tsx` — 16 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/switch.tsx` — 27 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/table.tsx` — 120 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/tabs.tsx` — 53 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/textarea.tsx` — 22 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/toast.tsx` — 127 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/toaster.tsx` — 33 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/toggle-group.tsx` — 61 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/toggle.tsx` — 43 lines
+- [ ] `artifacts/mockup-sandbox/src/components/ui/tooltip.tsx` — 32 lines
+- [ ] `artifacts/mockup-sandbox/src/hooks/use-mobile.tsx` — 19 lines
+- [ ] `artifacts/mockup-sandbox/src/hooks/use-toast.ts` — 189 lines
+- [ ] `artifacts/mockup-sandbox/src/index.css` — 185 lines
+- [ ] `artifacts/mockup-sandbox/src/lib/utils.ts` — 6 lines
+- [ ] `artifacts/mockup-sandbox/src/main.tsx` — 5 lines
+- [ ] `artifacts/mockup-sandbox/tsconfig.json` — 18 lines
+- [ ] `artifacts/mockup-sandbox/vite.config.ts` — 71 lines
+- [ ] `codemagic.yaml` — 49 lines
+- [ ] `cordova/package-lock.json` — 800 lines
+- [ ] `cordova/res/splash/android/ludo_dz_splash.xml` — 57 lines
+- [ ] `lib/api-client-react/package.json` — 15 lines
+- [ ] `lib/api-client-react/src/custom-fetch.ts` — 371 lines
+- [ ] `lib/api-client-react/src/generated/api.schemas.ts` — 10 lines
+- [ ] `lib/api-client-react/src/generated/api.ts` — 101 lines
+- [ ] `lib/api-client-react/src/index.ts` — 4 lines
+- [ ] `lib/api-client-react/tsconfig.json` — 12 lines
+- [ ] `lib/api-spec/openapi.yaml` — 36 lines
+- [ ] `lib/api-spec/orval.config.ts` — 72 lines
+- [ ] `lib/api-spec/package.json` — 11 lines
+- [ ] `lib/api-zod/package.json` — 15 lines
+- [ ] `lib/api-zod/src/generated/api.ts` — 16 lines
+- [ ] `lib/api-zod/src/generated/types/healthStatus.ts` — 11 lines
+- [ ] `lib/api-zod/src/generated/types/index.ts` — 9 lines
+- [ ] `lib/api-zod/src/index.ts` — 2 lines
+- [ ] `lib/api-zod/tsconfig.json` — 11 lines
+- [ ] `lib/db/drizzle.config.ts` — 14 lines
+- [ ] `lib/db/package.json` — 26 lines
+- [ ] `lib/db/src/index.ts` — 16 lines
+- [ ] `lib/db/src/schema/index.ts` — 20 lines
+- [ ] `lib/db/tsconfig.json` — 12 lines
+- [ ] `lib/omniroute/package.json` — 18 lines
+- [ ] `lib/omniroute/src/index.ts` — 327 lines
+- [ ] `lib/omniroute/src/validate.ts` — 28 lines
+- [ ] `lib/omniroute/tsconfig.json` — 13 lines
+- [ ] `package.json` — 26 lines
+- [ ] `pnpm-lock.yaml` — 5598 lines
+- [ ] `pnpm-workspace.yaml` — 159 lines
+- [ ] `scripts/package.json` — 14 lines
+- [ ] `scripts/post-merge.sh` — 4 lines
+- [ ] `scripts/src/hello.ts` — 1 lines
+- [ ] `scripts/tsconfig.json` — 9 lines
+- [ ] `tsconfig.base.json` — 26 lines
+- [ ] `tsconfig.json` — 19 lines
+
+Batch 3 additionally must reconcile ignored/untracked runtime-relevant Cordova and workspace files, classify the other tracked assets/docs inventory, read any newly discovered relevant text sequentially, perform the requested whole-repo marker search, and produce the final report only after all in-scope checklist items are complete. Already checked files are not repeated above. Line counts use newline convention.
+
+## Batch 2 Step 0: runtime import graph (static approximation)
+
+Entry `artifacts/ludo-dz/index.html` → `artifacts/ludo-dz/src/main.tsx`. Includes static imports/exports (including type-only conservatively), literal dynamic imports, and Vite glob matches; npm packages marked external, not internally traversed. Asset glob counted below. CSS imports and build-time source scanning need manual inspection. Build configuration is classified separately as RUNTIME-AFFECTING, not an import-graph node. NOT-REACHABLE means no path found from this entry, not a claim that build tools/Cordova cannot execute a file.
+
+- `artifacts/ludo-dz/src/main.tsx:1` → `react-dom/client` (external)
+- `artifacts/ludo-dz/src/main.tsx:3` → `artifacts/ludo-dz/src/App.tsx` (local)
+- `artifacts/ludo-dz/src/main.tsx:5` → `artifacts/ludo-dz/src/index.css` (local)
+- `artifacts/ludo-dz/src/App.tsx:1` → `react` (external)
+- `artifacts/ludo-dz/src/App.tsx:2` → `artifacts/ludo-dz/src/components/ui/toaster.tsx` (local)
+- `artifacts/ludo-dz/src/App.tsx:3` → `artifacts/ludo-dz/src/components/ui/tooltip.tsx` (local)
+- `artifacts/ludo-dz/src/App.tsx:4` → `artifacts/ludo-dz/src/lib/sound-manager.ts` (local)
+- `artifacts/ludo-dz/src/App.tsx:5` → `artifacts/ludo-dz/src/components/SplashScreen.tsx` (local)
+- `artifacts/ludo-dz/src/App.tsx:6` → `artifacts/ludo-dz/src/components/WelcomeScreen.tsx` (local)
+- `artifacts/ludo-dz/src/App.tsx:7` → `artifacts/ludo-dz/src/components/GameModeScreen.tsx` (local)
+- `artifacts/ludo-dz/src/App.tsx:8` → `artifacts/ludo-dz/src/components/SettingsScreen.tsx` (local)
+- `artifacts/ludo-dz/src/App.tsx:9` → `artifacts/ludo-dz/src/components/AboutScreen.tsx` (local)
+- `artifacts/ludo-dz/src/App.tsx:10` → `artifacts/ludo-dz/src/components/GameBoardScreen.tsx` (local)
+- `artifacts/ludo-dz/src/App.tsx:11` → `artifacts/ludo-dz/src/components/LoadingOverlay.tsx` (local)
+- `artifacts/ludo-dz/src/App.tsx:12` → `framer-motion` (external)
+- `artifacts/ludo-dz/src/App.tsx:13` → `artifacts/ludo-dz/src/components/GameConfigOverlay.tsx` (local)
+- `artifacts/ludo-dz/src/App.tsx:14` → `artifacts/ludo-dz/src/lib/saved-game.ts` (local)
+- `artifacts/ludo-dz/src/App.tsx:15` → `artifacts/ludo-dz/src/lib/board-style-pref.ts` (local)
+- `artifacts/ludo-dz/src/index.css:2` → `tailwindcss` (external)
+- `artifacts/ludo-dz/src/index.css:3` → `tw-animate-css` (external)
+- `artifacts/ludo-dz/src/components/ui/toaster.tsx:1` → `artifacts/ludo-dz/src/components/ui/toast.tsx` (local)
+- `artifacts/ludo-dz/src/components/ui/toaster.tsx:9` → `artifacts/ludo-dz/src/hooks/use-toast.ts` (local)
+- `artifacts/ludo-dz/src/components/ui/tooltip.tsx:3` → `react` (external)
+- `artifacts/ludo-dz/src/components/ui/tooltip.tsx:4` → `@radix-ui/react-tooltip` (external)
+- `artifacts/ludo-dz/src/components/ui/tooltip.tsx:5` → `artifacts/ludo-dz/src/lib/utils.ts` (local)
+- `artifacts/ludo-dz/src/components/SplashScreen.tsx:18` → `react` (external)
+- `artifacts/ludo-dz/src/components/SplashScreen.tsx:19` → `framer-motion` (external)
+- `artifacts/ludo-dz/src/components/SplashScreen.tsx:20` → `react` (external)
+- `artifacts/ludo-dz/src/components/SplashScreen.tsx:21` → `react` (external)
+- `artifacts/ludo-dz/src/components/WelcomeScreen.tsx:1` → `react` (external)
+- `artifacts/ludo-dz/src/components/WelcomeScreen.tsx:2` → `framer-motion` (external)
+- `artifacts/ludo-dz/src/components/WelcomeScreen.tsx:3` → `artifacts/ludo-dz/src/components/GamePiece.tsx` (local)
+- `artifacts/ludo-dz/src/components/WelcomeScreen.tsx:4` → `lucide-react` (external)
+- `artifacts/ludo-dz/src/components/WelcomeScreen.tsx:5` → `artifacts/ludo-dz/src/lib/sound-manager.ts` (local)
+- `artifacts/ludo-dz/src/components/GameModeScreen.tsx:1` → `react` (external)
+- `artifacts/ludo-dz/src/components/GameModeScreen.tsx:2` → `framer-motion` (external)
+- `artifacts/ludo-dz/src/components/GameModeScreen.tsx:3` → `lucide-react` (external)
+- `artifacts/ludo-dz/src/components/GameModeScreen.tsx:4` → `artifacts/ludo-dz/src/components/GamePiece.tsx` (local)
+- `artifacts/ludo-dz/src/components/GameModeScreen.tsx:5` → `artifacts/ludo-dz/src/components/GameConfigOverlay.tsx` (local)
+- `artifacts/ludo-dz/src/components/GameModeScreen.tsx:6` → `artifacts/ludo-dz/src/lib/sound-manager.ts` (local)
+- `artifacts/ludo-dz/src/components/GameModeScreen.tsx:7` → `artifacts/ludo-dz/src/lib/saved-game.ts` (local)
+- `artifacts/ludo-dz/src/components/GameModeScreen.tsx:8` → `artifacts/ludo-dz/src/App.tsx` (local)
+- `artifacts/ludo-dz/src/components/SettingsScreen.tsx:1` → `react` (external)
+- `artifacts/ludo-dz/src/components/SettingsScreen.tsx:2` → `framer-motion` (external)
+- `artifacts/ludo-dz/src/components/SettingsScreen.tsx:3` → `lucide-react` (external)
+- `artifacts/ludo-dz/src/components/SettingsScreen.tsx:4` → `artifacts/ludo-dz/src/components/GamePiece.tsx` (local)
+- `artifacts/ludo-dz/src/components/SettingsScreen.tsx:5` → `artifacts/ludo-dz/src/components/LoadingOverlay.tsx` (local)
+- `artifacts/ludo-dz/src/components/SettingsScreen.tsx:7` → `artifacts/ludo-dz/src/App.tsx` (local)
+- `artifacts/ludo-dz/src/components/SettingsScreen.tsx:8` → `artifacts/ludo-dz/src/components/BoardThemeThumbnail.tsx` (local)
+- `artifacts/ludo-dz/src/components/SettingsScreen.tsx:9` → `artifacts/ludo-dz/src/lib/sound-manager.ts` (local)
+- `artifacts/ludo-dz/src/components/SettingsScreen.tsx:21` → `artifacts/ludo-dz/src/lib/haptics-manager.ts` (local)
+- `artifacts/ludo-dz/src/components/SettingsScreen.tsx:22` → `artifacts/ludo-dz/src/lib/voice-line-manager.ts` (local)
+- `artifacts/ludo-dz/src/components/AboutScreen.tsx:1` → `react` (external)
+- `artifacts/ludo-dz/src/components/AboutScreen.tsx:2` → `framer-motion` (external)
+- `artifacts/ludo-dz/src/components/AboutScreen.tsx:3` → `lucide-react` (external)
+- `artifacts/ludo-dz/src/components/AboutScreen.tsx:4` → `artifacts/ludo-dz/src/components/GamePiece.tsx` (local)
+- `artifacts/ludo-dz/src/components/AboutScreen.tsx:5` → `artifacts/ludo-dz/src/lib/sound-manager.ts` (local)
+- `artifacts/ludo-dz/src/components/GameBoardScreen.tsx:7` → `react` (external)
+- `artifacts/ludo-dz/src/components/GameBoardScreen.tsx:8` → `framer-motion` (external)
+- `artifacts/ludo-dz/src/components/GameBoardScreen.tsx:9` → `lucide-react` (external)
+- `artifacts/ludo-dz/src/components/GameBoardScreen.tsx:10` → `artifacts/ludo-dz/src/components/GamePiece.tsx` (local)
+- `artifacts/ludo-dz/src/components/GameBoardScreen.tsx:11` → `artifacts/ludo-dz/src/components/VictoryScreen.tsx` (local)
+- `artifacts/ludo-dz/src/components/GameBoardScreen.tsx:12` → `artifacts/ludo-dz/src/lib/ludo-engine.ts` (local)
+- `artifacts/ludo-dz/src/components/GameBoardScreen.tsx:13` → `artifacts/ludo-dz/src/lib/board-theme-dz.ts` (local)
+- `artifacts/ludo-dz/src/components/GameBoardScreen.tsx:14` → `artifacts/ludo-dz/src/lib/board-theme-normal.ts` (local)
+- `artifacts/ludo-dz/src/components/GameBoardScreen.tsx:15` → `artifacts/ludo-dz/src/components/GameConfigOverlay.tsx` (local)
+- `artifacts/ludo-dz/src/components/GameBoardScreen.tsx:16` → `artifacts/ludo-dz/src/lib/utils.ts` (local)
+- `artifacts/ludo-dz/src/components/GameBoardScreen.tsx:17` → `artifacts/ludo-dz/src/lib/anim-speed.ts` (local)
+- `artifacts/ludo-dz/src/components/GameBoardScreen.tsx:25` → `artifacts/ludo-dz/src/lib/sound-manager.ts` (local)
+- `artifacts/ludo-dz/src/components/GameBoardScreen.tsx:48` → `artifacts/ludo-dz/src/lib/voice-line-manager.ts` (local)
+- `artifacts/ludo-dz/src/components/GameBoardScreen.tsx:49` → `artifacts/ludo-dz/src/lib/voice-line-manager.ts` (local)
+- `artifacts/ludo-dz/src/components/GameBoardScreen.tsx:50` → `artifacts/ludo-dz/src/lib/haptics-manager.ts` (local)
+- `artifacts/ludo-dz/src/components/GameBoardScreen.tsx:53` → `artifacts/ludo-dz/src/App.tsx` (local)
+- `artifacts/ludo-dz/src/components/GameBoardScreen.tsx:54` → `artifacts/ludo-dz/src/lib/saved-game.ts` (local)
+- `artifacts/ludo-dz/src/components/LoadingOverlay.tsx:14` → `framer-motion` (external)
+- `artifacts/ludo-dz/src/components/LoadingOverlay.tsx:15` → `lucide-react` (external)
+- `artifacts/ludo-dz/src/components/LoadingOverlay.tsx:16` → `artifacts/ludo-dz/src/App.tsx` (local)
+- `artifacts/ludo-dz/src/components/GameConfigOverlay.tsx:1` → `react` (external)
+- `artifacts/ludo-dz/src/components/GameConfigOverlay.tsx:2` → `framer-motion` (external)
+- `artifacts/ludo-dz/src/components/GameConfigOverlay.tsx:3` → `lucide-react` (external)
+- `artifacts/ludo-dz/src/components/GameConfigOverlay.tsx:4` → `artifacts/ludo-dz/src/lib/sound-manager.ts` (local)
+- `artifacts/ludo-dz/src/components/GameConfigOverlay.tsx:5` → `artifacts/ludo-dz/src/lib/utils.ts` (local)
+- `artifacts/ludo-dz/src/components/GameConfigOverlay.tsx:6` → `artifacts/ludo-dz/src/lib/saved-game.ts` (local)
+- `artifacts/ludo-dz/src/components/GameConfigOverlay.tsx:7` → `artifacts/ludo-dz/src/lib/board-style-pref.ts` (local)
+- `artifacts/ludo-dz/src/components/GameConfigOverlay.tsx:8` → `artifacts/ludo-dz/src/App.tsx` (local)
+- `artifacts/ludo-dz/src/components/GameConfigOverlay.tsx:9` → `artifacts/ludo-dz/src/lib/board-theme-dz.ts` (local)
+- `artifacts/ludo-dz/src/components/GameConfigOverlay.tsx:10` → `artifacts/ludo-dz/src/lib/board-theme-normal.ts` (local)
+- `artifacts/ludo-dz/src/components/GameConfigOverlay.tsx:11` → `artifacts/ludo-dz/src/components/BoardThemeThumbnail.tsx` (local)
+- `artifacts/ludo-dz/src/components/GameConfigOverlay.tsx:12` → `artifacts/ludo-dz/src/components/MascotCharacter.tsx` (local)
+- `artifacts/ludo-dz/src/lib/saved-game.ts:1` → `artifacts/ludo-dz/src/App.tsx` (local)
+- `artifacts/ludo-dz/src/lib/saved-game.ts:2` → `artifacts/ludo-dz/src/components/GameConfigOverlay.tsx` (local)
+- `artifacts/ludo-dz/src/lib/saved-game.ts:3` → `artifacts/ludo-dz/src/lib/ludo-engine.ts` (local)
+- `artifacts/ludo-dz/src/lib/saved-game.ts:4` → `artifacts/ludo-dz/src/lib/anim-speed.ts` (local)
+- `artifacts/ludo-dz/src/lib/board-style-pref.ts:1` → `artifacts/ludo-dz/src/App.tsx` (local)
+- `artifacts/ludo-dz/src/components/ui/toast.tsx:1` → `react` (external)
+- `artifacts/ludo-dz/src/components/ui/toast.tsx:2` → `@radix-ui/react-toast` (external)
+- `artifacts/ludo-dz/src/components/ui/toast.tsx:3` → `artifacts/ludo-dz/src/lib/utils.ts` (local)
+- `artifacts/ludo-dz/src/components/ui/toast.tsx:4` → `class-variance-authority` (external)
+- `artifacts/ludo-dz/src/components/ui/toast.tsx:5` → `lucide-react` (external)
+- `artifacts/ludo-dz/src/hooks/use-toast.ts:1` → `react` (external)
+- `artifacts/ludo-dz/src/hooks/use-toast.ts:2` → `artifacts/ludo-dz/src/components/ui/toast.tsx` (local)
+- `artifacts/ludo-dz/src/lib/utils.ts:1` → `tailwind-merge` (external)
+- `artifacts/ludo-dz/src/lib/utils.ts:3` → `clsx` (external)
+- `artifacts/ludo-dz/src/components/GamePiece.tsx:1` → `react` (external)
+- `artifacts/ludo-dz/src/components/GamePiece.tsx:2` → `framer-motion` (external)
+- `artifacts/ludo-dz/src/components/BoardThemeThumbnail.tsx:1` → `react` (external)
+- `artifacts/ludo-dz/src/components/BoardThemeThumbnail.tsx:2` → `artifacts/ludo-dz/src/App.tsx` (local)
+- `artifacts/ludo-dz/src/components/BoardThemeThumbnail.tsx:3` → `artifacts/ludo-dz/src/lib/board-theme-dz.ts` (local)
+- `artifacts/ludo-dz/src/components/BoardThemeThumbnail.tsx:4` → `artifacts/ludo-dz/src/lib/board-theme-normal.ts` (local)
+- `artifacts/ludo-dz/src/lib/voice-line-manager.ts:1` → `artifacts/ludo-dz/src/lib/sound-manager.ts` (local)
+- `artifacts/ludo-dz/src/lib/voice-line-manager.ts:105` → `../assets/audio/voice/**/*.{mp3,ogg,wav,m4a,aac,webm} => 221 matched assets` (glob)
+- `artifacts/ludo-dz/src/components/VictoryScreen.tsx:7` → `react` (external)
+- `artifacts/ludo-dz/src/components/VictoryScreen.tsx:8` → `framer-motion` (external)
+- `artifacts/ludo-dz/src/components/VictoryScreen.tsx:9` → `lucide-react` (external)
+- `artifacts/ludo-dz/src/components/VictoryScreen.tsx:10` → `artifacts/ludo-dz/src/components/GamePiece.tsx` (local)
+- `artifacts/ludo-dz/src/components/VictoryScreen.tsx:11` → `artifacts/ludo-dz/src/components/MascotCharacter.tsx` (local)
+- `artifacts/ludo-dz/src/components/VictoryScreen.tsx:12` → `artifacts/ludo-dz/src/lib/ludo-engine.ts` (local)
+- `artifacts/ludo-dz/src/components/VictoryScreen.tsx:13` → `artifacts/ludo-dz/src/lib/board-theme-dz.ts` (local)
+- `artifacts/ludo-dz/src/components/VictoryScreen.tsx:14` → `artifacts/ludo-dz/src/lib/board-theme-normal.ts` (local)
+- `artifacts/ludo-dz/src/components/VictoryScreen.tsx:15` → `artifacts/ludo-dz/src/App.tsx` (local)
+- `artifacts/ludo-dz/src/components/VictoryScreen.tsx:16` → `artifacts/ludo-dz/src/lib/utils.ts` (local)
+- `artifacts/ludo-dz/src/components/MascotCharacter.tsx:13` → `react` (external)
+- `artifacts/ludo-dz/src/components/MascotCharacter.tsx:14` → `framer-motion` (external)
+- `artifacts/ludo-dz/src/components/MascotCharacter.tsx:15` → `artifacts/ludo-dz/src/lib/ludo-engine.ts` (local)
+- `artifacts/ludo-dz/src/components/MascotCharacter.tsx:16` → `artifacts/ludo-dz/src/lib/board-theme-dz.ts` (local)
+
+No unresolved local literal import edges found.
+
+### Remaining initial checklist classification (per path)
+- `artifacts/ludo-dz/.replit-artifact/artifact.toml` — NOT-REACHABLE
+- `artifacts/ludo-dz/components.json` — NOT-REACHABLE
+- `artifacts/ludo-dz/package.json` — RUNTIME-AFFECTING BUILD/CONFIG
+- `artifacts/ludo-dz/src/App.tsx` — RUNTIME
+- `artifacts/ludo-dz/src/components/GamePiece.tsx` — RUNTIME
+- `artifacts/ludo-dz/src/components/LanguageToggle.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/LoadingOverlay.tsx` — RUNTIME
+- `artifacts/ludo-dz/src/components/MascotCharacter.tsx` — RUNTIME
+- `artifacts/ludo-dz/src/components/SettingsScreen.tsx` — RUNTIME
+- `artifacts/ludo-dz/src/components/SplashScreen.tsx` — RUNTIME
+- `artifacts/ludo-dz/src/components/VictoryScreen.tsx` — RUNTIME
+- `artifacts/ludo-dz/src/components/WelcomeScreen.tsx` — RUNTIME
+- `artifacts/ludo-dz/src/components/ui/accordion.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/alert-dialog.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/alert.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/aspect-ratio.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/avatar.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/badge.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/breadcrumb.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/button-group.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/button.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/calendar.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/card.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/carousel.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/chart.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/checkbox.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/collapsible.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/command.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/context-menu.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/dialog.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/drawer.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/dropdown-menu.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/empty.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/field.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/form.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/hover-card.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/input-group.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/input-otp.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/input.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/item.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/kbd.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/label.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/menubar.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/navigation-menu.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/pagination.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/popover.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/progress.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/radio-group.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/resizable.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/scroll-area.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/select.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/separator.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/sheet.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/sidebar.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/skeleton.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/slider.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/sonner.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/spinner.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/switch.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/table.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/tabs.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/textarea.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/toast.tsx` — RUNTIME
+- `artifacts/ludo-dz/src/components/ui/toaster.tsx` — RUNTIME
+- `artifacts/ludo-dz/src/components/ui/toggle-group.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/toggle.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/tooltip.tsx` — RUNTIME
+- `artifacts/ludo-dz/src/hooks/use-mobile.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/hooks/use-toast.ts` — RUNTIME
+- `artifacts/ludo-dz/src/index.css` — RUNTIME
+- `artifacts/ludo-dz/src/lib/anim-speed.ts` — RUNTIME
+- `artifacts/ludo-dz/src/lib/board-style-pref.ts` — RUNTIME
+- `artifacts/ludo-dz/src/lib/board-theme-dz.ts` — RUNTIME
+- `artifacts/ludo-dz/src/lib/board-theme-normal.ts` — RUNTIME
+- `artifacts/ludo-dz/src/lib/haptics-manager.ts` — RUNTIME
+- `artifacts/ludo-dz/src/lib/utils.ts` — RUNTIME
+- `artifacts/ludo-dz/src/pages/not-found.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/tsconfig.json` — RUNTIME-AFFECTING BUILD/CONFIG
+- `artifacts/ludo-dz/vite.config.ts` — RUNTIME-AFFECTING BUILD/CONFIG
+- `artifacts/ludo-dz/vite.cordova.config.ts` — RUNTIME-AFFECTING BUILD/CONFIG
+- `artifacts/mockup-sandbox/.replit-artifact/artifact.toml` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/components.json` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/index.html` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/mockupPreviewPlugin.ts` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/package.json` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/.generated/mockup-components.ts` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/App.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/accordion.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/alert-dialog.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/alert.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/aspect-ratio.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/avatar.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/badge.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/breadcrumb.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/button-group.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/button.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/calendar.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/card.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/carousel.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/chart.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/checkbox.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/collapsible.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/command.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/context-menu.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/dialog.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/drawer.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/dropdown-menu.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/empty.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/field.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/form.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/hover-card.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/input-group.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/input-otp.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/input.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/item.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/kbd.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/label.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/menubar.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/navigation-menu.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/pagination.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/popover.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/progress.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/radio-group.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/resizable.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/scroll-area.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/select.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/separator.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/sheet.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/sidebar.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/skeleton.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/slider.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/sonner.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/spinner.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/switch.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/table.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/tabs.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/textarea.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/toast.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/toaster.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/toggle-group.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/toggle.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/tooltip.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/hooks/use-mobile.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/hooks/use-toast.ts` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/index.css` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/lib/utils.ts` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/main.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/tsconfig.json` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/vite.config.ts` — NOT-REACHABLE
+- `codemagic.yaml` — RUNTIME-AFFECTING BUILD/CONFIG
+- `cordova/package-lock.json` — RUNTIME-AFFECTING BUILD/CONFIG
+- `cordova/res/splash/android/ludo_dz_splash.xml` — RUNTIME-AFFECTING BUILD/CONFIG
+- `lib/api-client-react/package.json` — NOT-REACHABLE
+- `lib/api-client-react/src/custom-fetch.ts` — NOT-REACHABLE
+- `lib/api-client-react/src/generated/api.schemas.ts` — NOT-REACHABLE
+- `lib/api-client-react/src/generated/api.ts` — NOT-REACHABLE
+- `lib/api-client-react/src/index.ts` — NOT-REACHABLE
+- `lib/api-client-react/tsconfig.json` — NOT-REACHABLE
+- `lib/api-spec/openapi.yaml` — NOT-REACHABLE
+- `lib/api-spec/orval.config.ts` — NOT-REACHABLE
+- `lib/api-spec/package.json` — NOT-REACHABLE
+- `lib/api-zod/package.json` — NOT-REACHABLE
+- `lib/api-zod/src/generated/api.ts` — NOT-REACHABLE
+- `lib/api-zod/src/generated/types/healthStatus.ts` — NOT-REACHABLE
+- `lib/api-zod/src/generated/types/index.ts` — NOT-REACHABLE
+- `lib/api-zod/src/index.ts` — NOT-REACHABLE
+- `lib/api-zod/tsconfig.json` — NOT-REACHABLE
+- `lib/db/drizzle.config.ts` — NOT-REACHABLE
+- `lib/db/package.json` — NOT-REACHABLE
+- `lib/db/src/index.ts` — NOT-REACHABLE
+- `lib/db/src/schema/index.ts` — NOT-REACHABLE
+- `lib/db/tsconfig.json` — NOT-REACHABLE
+- `lib/omniroute/package.json` — NOT-REACHABLE
+- `lib/omniroute/src/index.ts` — NOT-REACHABLE
+- `lib/omniroute/src/validate.ts` — NOT-REACHABLE
+- `lib/omniroute/tsconfig.json` — NOT-REACHABLE
+- `package.json` — RUNTIME-AFFECTING BUILD/CONFIG
+- `pnpm-lock.yaml` — RUNTIME-AFFECTING BUILD/CONFIG
+- `pnpm-workspace.yaml` — RUNTIME-AFFECTING BUILD/CONFIG
+- `scripts/package.json` — NOT-REACHABLE
+- `scripts/post-merge.sh` — NOT-REACHABLE
+- `scripts/src/hello.ts` — NOT-REACHABLE
+- `scripts/tsconfig.json` — NOT-REACHABLE
+- `tsconfig.base.json` — RUNTIME-AFFECTING BUILD/CONFIG
+- `tsconfig.json` — RUNTIME-AFFECTING BUILD/CONFIG
+- `artifacts/ludo-dz/.replit-artifact/artifact.toml` — NOT-REACHABLE
+- `artifacts/ludo-dz/components.json` — NOT-REACHABLE
+- `artifacts/ludo-dz/package.json` — RUNTIME-AFFECTING BUILD/CONFIG
+- `artifacts/ludo-dz/src/App.tsx` — RUNTIME
+- `artifacts/ludo-dz/src/components/GamePiece.tsx` — RUNTIME
+- `artifacts/ludo-dz/src/components/LanguageToggle.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/LoadingOverlay.tsx` — RUNTIME
+- `artifacts/ludo-dz/src/components/MascotCharacter.tsx` — RUNTIME
+- `artifacts/ludo-dz/src/components/SettingsScreen.tsx` — RUNTIME
+- `artifacts/ludo-dz/src/components/SplashScreen.tsx` — RUNTIME
+- `artifacts/ludo-dz/src/components/VictoryScreen.tsx` — RUNTIME
+- `artifacts/ludo-dz/src/components/WelcomeScreen.tsx` — RUNTIME
+- `artifacts/ludo-dz/src/components/ui/accordion.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/alert-dialog.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/alert.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/aspect-ratio.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/avatar.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/badge.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/breadcrumb.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/button-group.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/button.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/calendar.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/card.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/carousel.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/chart.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/checkbox.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/collapsible.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/command.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/context-menu.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/dialog.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/drawer.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/dropdown-menu.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/empty.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/field.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/form.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/hover-card.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/input-group.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/input-otp.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/input.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/item.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/kbd.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/label.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/menubar.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/navigation-menu.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/pagination.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/popover.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/progress.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/radio-group.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/resizable.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/scroll-area.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/select.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/separator.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/sheet.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/sidebar.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/skeleton.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/slider.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/sonner.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/spinner.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/switch.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/table.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/tabs.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/textarea.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/toast.tsx` — RUNTIME
+- `artifacts/ludo-dz/src/components/ui/toaster.tsx` — RUNTIME
+- `artifacts/ludo-dz/src/components/ui/toggle-group.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/toggle.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/components/ui/tooltip.tsx` — RUNTIME
+- `artifacts/ludo-dz/src/hooks/use-mobile.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/src/hooks/use-toast.ts` — RUNTIME
+- `artifacts/ludo-dz/src/index.css` — RUNTIME
+- `artifacts/ludo-dz/src/lib/anim-speed.ts` — RUNTIME
+- `artifacts/ludo-dz/src/lib/board-style-pref.ts` — RUNTIME
+- `artifacts/ludo-dz/src/lib/board-theme-dz.ts` — RUNTIME
+- `artifacts/ludo-dz/src/lib/board-theme-normal.ts` — RUNTIME
+- `artifacts/ludo-dz/src/lib/haptics-manager.ts` — RUNTIME
+- `artifacts/ludo-dz/src/lib/utils.ts` — RUNTIME
+- `artifacts/ludo-dz/src/pages/not-found.tsx` — NOT-REACHABLE
+- `artifacts/ludo-dz/tsconfig.json` — RUNTIME-AFFECTING BUILD/CONFIG
+- `artifacts/ludo-dz/vite.config.ts` — RUNTIME-AFFECTING BUILD/CONFIG
+- `artifacts/ludo-dz/vite.cordova.config.ts` — RUNTIME-AFFECTING BUILD/CONFIG
+- `artifacts/mockup-sandbox/.replit-artifact/artifact.toml` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/components.json` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/index.html` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/mockupPreviewPlugin.ts` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/package.json` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/.generated/mockup-components.ts` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/App.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/accordion.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/alert-dialog.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/alert.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/aspect-ratio.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/avatar.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/badge.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/breadcrumb.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/button-group.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/button.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/calendar.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/card.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/carousel.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/chart.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/checkbox.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/collapsible.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/command.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/context-menu.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/dialog.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/drawer.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/dropdown-menu.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/empty.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/field.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/form.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/hover-card.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/input-group.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/input-otp.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/input.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/item.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/kbd.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/label.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/menubar.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/navigation-menu.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/pagination.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/popover.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/progress.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/radio-group.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/resizable.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/scroll-area.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/select.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/separator.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/sheet.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/sidebar.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/skeleton.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/slider.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/sonner.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/spinner.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/switch.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/table.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/tabs.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/textarea.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/toast.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/toaster.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/toggle-group.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/toggle.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/tooltip.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/hooks/use-mobile.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/hooks/use-toast.ts` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/index.css` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/lib/utils.ts` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/main.tsx` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/tsconfig.json` — NOT-REACHABLE
+- `artifacts/mockup-sandbox/vite.config.ts` — NOT-REACHABLE
+- `codemagic.yaml` — RUNTIME-AFFECTING BUILD/CONFIG
+- `cordova/package-lock.json` — RUNTIME-AFFECTING BUILD/CONFIG
+- `cordova/res/splash/android/ludo_dz_splash.xml` — RUNTIME-AFFECTING BUILD/CONFIG
+- `lib/api-client-react/package.json` — NOT-REACHABLE
+- `lib/api-client-react/src/custom-fetch.ts` — NOT-REACHABLE
+- `lib/api-client-react/src/generated/api.schemas.ts` — NOT-REACHABLE
+- `lib/api-client-react/src/generated/api.ts` — NOT-REACHABLE
+- `lib/api-client-react/src/index.ts` — NOT-REACHABLE
+- `lib/api-client-react/tsconfig.json` — NOT-REACHABLE
+- `lib/api-spec/openapi.yaml` — NOT-REACHABLE
+- `lib/api-spec/orval.config.ts` — NOT-REACHABLE
+- `lib/api-spec/package.json` — NOT-REACHABLE
+- `lib/api-zod/package.json` — NOT-REACHABLE
+- `lib/api-zod/src/generated/api.ts` — NOT-REACHABLE
+- `lib/api-zod/src/generated/types/healthStatus.ts` — NOT-REACHABLE
+- `lib/api-zod/src/generated/types/index.ts` — NOT-REACHABLE
+- `lib/api-zod/src/index.ts` — NOT-REACHABLE
+- `lib/api-zod/tsconfig.json` — NOT-REACHABLE
+- `lib/db/drizzle.config.ts` — NOT-REACHABLE
+- `lib/db/package.json` — NOT-REACHABLE
+- `lib/db/src/index.ts` — NOT-REACHABLE
+- `lib/db/src/schema/index.ts` — NOT-REACHABLE
+- `lib/db/tsconfig.json` — NOT-REACHABLE
+- `lib/omniroute/package.json` — NOT-REACHABLE
+- `lib/omniroute/src/index.ts` — NOT-REACHABLE
+- `lib/omniroute/src/validate.ts` — NOT-REACHABLE
+- `lib/omniroute/tsconfig.json` — NOT-REACHABLE
+- `package.json` — RUNTIME-AFFECTING BUILD/CONFIG
+- `pnpm-lock.yaml` — RUNTIME-AFFECTING BUILD/CONFIG
+- `pnpm-workspace.yaml` — RUNTIME-AFFECTING BUILD/CONFIG
+- `scripts/package.json` — NOT-REACHABLE
+- `scripts/post-merge.sh` — NOT-REACHABLE
+- `scripts/src/hello.ts` — NOT-REACHABLE
+- `scripts/tsconfig.json` — NOT-REACHABLE
+- `tsconfig.base.json` — RUNTIME-AFFECTING BUILD/CONFIG
+- `tsconfig.json` — RUNTIME-AFFECTING BUILD/CONFIG
+
+Glob matched assets are listed in tracked asset inventory above; literal imports are graph edges. Dynamic-computed imports, CSS source discovery, public URL usage, build tools and generated Cordova files remain reconciliation items. Search-only files are not ticked as fully read.
+
+- Batch 2 read App.tsx 1–223 completely; ticked.
+- Batch 2 read index.css 1–183 completely; ticked.
+- Batch 2 read GamePiece.tsx 1–124 completely; ticked.
+- Batch 2 read LoadingOverlay.tsx 1–139 completely; ticked.
+- Batch 2 read MascotCharacter.tsx 1–384 completely; ticked.
+- Batch 2 read SettingsScreen.tsx 1–400; next 401.
+- Batch 2 read SettingsScreen.tsx 401–800; next 801.
+- Batch 2 read SettingsScreen.tsx 801–934 completely; ticked.
+- Batch 2 read anim-speed.ts 1–89 completely; ticked.
+- Batch 2 read haptics-manager.ts 1–81 completely; ticked.
+- Batch 2 read board-style-pref.ts 1–53 completely; ticked.
+- Batch 2 read board-theme-dz.ts 1–86 completely; ticked.
+- Batch 2 read board-theme-normal.ts 1–64 completely; ticked.
+- Batch 2 read utils.ts 1–22 completely; ticked.
+- Batch 2 read vite.config.ts 1–69 completely; ticked.
+- Batch 2 read vite.cordova.config.ts 1–62 completely; ticked.
+
+## Batch 2 Step 2 search-only checks (NOT-REACHABLE app files)
+
+Search terms: dynamic import/glob/require, service workers, event listeners, timers/rAF, audio, animation loops/keyframes, debug markers, HTML script and package entry fields. Matches are leads only: these files are not fully read or ticked. Static-import reachability was checked separately above.
+- `artifacts/ludo-dz/.replit-artifact/artifact.toml` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/components.json` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/LanguageToggle.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/accordion.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/alert-dialog.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/alert.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/aspect-ratio.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/avatar.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/badge.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/breadcrumb.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/button-group.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/button.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/calendar.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/card.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/carousel.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/chart.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/checkbox.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/collapsible.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/command.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/context-menu.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/dialog.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/drawer.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/dropdown-menu.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/empty.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/field.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/form.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/hover-card.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/input-group.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/input-otp.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/input.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/item.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/kbd.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/label.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/menubar.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/navigation-menu.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/pagination.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/popover.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/progress.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/radio-group.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/resizable.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/scroll-area.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/select.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/separator.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/sheet.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/sidebar.tsx` — SEARCH ONLY; matching lines 107, 307, 309
+- `artifacts/ludo-dz/src/components/ui/skeleton.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/slider.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/sonner.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/spinner.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/switch.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/table.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/tabs.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/textarea.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/toggle-group.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/toggle.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/hooks/use-mobile.tsx` — SEARCH ONLY; matching lines 15
+- `artifacts/ludo-dz/src/pages/not-found.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/.replit-artifact/artifact.toml` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/components.json` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/LanguageToggle.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/accordion.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/alert-dialog.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/alert.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/aspect-ratio.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/avatar.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/badge.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/breadcrumb.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/button-group.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/button.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/calendar.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/card.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/carousel.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/chart.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/checkbox.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/collapsible.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/command.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/context-menu.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/dialog.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/drawer.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/dropdown-menu.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/empty.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/field.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/form.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/hover-card.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/input-group.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/input-otp.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/input.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/item.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/kbd.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/label.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/menubar.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/navigation-menu.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/pagination.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/popover.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/progress.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/radio-group.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/resizable.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/scroll-area.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/select.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/separator.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/sheet.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/sidebar.tsx` — SEARCH ONLY; matching lines 107, 307, 309
+- `artifacts/ludo-dz/src/components/ui/skeleton.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/slider.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/sonner.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/spinner.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/switch.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/table.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/tabs.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/textarea.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/toggle-group.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/components/ui/toggle.tsx` — SEARCH ONLY; no matching lines
+- `artifacts/ludo-dz/src/hooks/use-mobile.tsx` — SEARCH ONLY; matching lines 15
+- `artifacts/ludo-dz/src/pages/not-found.tsx` — SEARCH ONLY; no matching lines
+- Batch 2 read use-toast.ts 1–188 completely; ticked.
+- Batch 2 read ui/toast.tsx 1–127 completely; ticked.
+- Batch 2 read ui/toaster.tsx 1–34 completely; ticked.
+- Batch 2 read ui/tooltip.tsx 1–32 completely; ticked.
+
+## Current checkpoint — Batch 2 INCOMPLETE
+
+Batch 2 remaining from original checklist (search-only items remain unchecked because they were not fully read; do not reread them unless reachability changes):
+- `artifacts/ludo-dz/.replit-artifact/artifact.toml` — 28 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/components.json` — 20 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/package.json` — 78 lines — RUNTIME-AFFECTING BUILD/CONFIG — full read pending
+- `artifacts/ludo-dz/src/components/LanguageToggle.tsx` — 49 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/src/components/SplashScreen.tsx` — 524 lines — RUNTIME — full read pending
+- `artifacts/ludo-dz/src/components/VictoryScreen.tsx` — 437 lines — RUNTIME — full read pending
+- `artifacts/ludo-dz/src/components/WelcomeScreen.tsx` — 952 lines — RUNTIME — full read pending
+- `artifacts/ludo-dz/src/components/ui/accordion.tsx` — 54 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/src/components/ui/alert-dialog.tsx` — 138 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/src/components/ui/alert.tsx` — 58 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/src/components/ui/aspect-ratio.tsx` — 5 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/src/components/ui/avatar.tsx` — 49 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/src/components/ui/badge.tsx` — 42 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/src/components/ui/breadcrumb.tsx` — 114 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/src/components/ui/button-group.tsx` — 82 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/src/components/ui/button.tsx` — 64 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/src/components/ui/calendar.tsx` — 212 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/src/components/ui/card.tsx` — 82 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/src/components/ui/carousel.tsx` — 259 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/src/components/ui/chart.tsx` — 366 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/src/components/ui/checkbox.tsx` — 27 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/src/components/ui/collapsible.tsx` — 11 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/src/components/ui/command.tsx` — 152 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/src/components/ui/context-menu.tsx` — 197 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/src/components/ui/dialog.tsx` — 119 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/src/components/ui/drawer.tsx` — 115 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/src/components/ui/dropdown-menu.tsx` — 200 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/src/components/ui/empty.tsx` — 103 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/src/components/ui/field.tsx` — 243 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/src/components/ui/form.tsx` — 178 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/src/components/ui/hover-card.tsx` — 26 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/src/components/ui/input-group.tsx` — 167 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/src/components/ui/input-otp.tsx` — 68 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/src/components/ui/input.tsx` — 21 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/src/components/ui/item.tsx` — 192 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/src/components/ui/kbd.tsx` — 28 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/src/components/ui/label.tsx` — 25 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/src/components/ui/menubar.tsx` — 253 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/src/components/ui/navigation-menu.tsx` — 127 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/src/components/ui/pagination.tsx` — 116 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/src/components/ui/popover.tsx` — 30 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/src/components/ui/progress.tsx` — 27 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/src/components/ui/radio-group.tsx` — 41 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/src/components/ui/resizable.tsx` — 44 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/src/components/ui/scroll-area.tsx` — 45 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/src/components/ui/select.tsx` — 158 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/src/components/ui/separator.tsx` — 28 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/src/components/ui/sheet.tsx` — 139 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/src/components/ui/sidebar.tsx` — 726 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/src/components/ui/skeleton.tsx` — 15 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/src/components/ui/slider.tsx` — 25 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/src/components/ui/sonner.tsx` — 31 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/src/components/ui/spinner.tsx` — 15 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/src/components/ui/switch.tsx` — 26 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/src/components/ui/table.tsx` — 119 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/src/components/ui/tabs.tsx` — 52 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/src/components/ui/textarea.tsx` — 21 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/src/components/ui/toggle-group.tsx` — 60 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/src/components/ui/toggle.tsx` — 42 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/src/hooks/use-mobile.tsx` — 21 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/src/pages/not-found.tsx` — 23 lines — NOT-REACHABLE — SEARCH ONLY DONE
+- `artifacts/ludo-dz/tsconfig.json` — 22 lines — RUNTIME-AFFECTING BUILD/CONFIG — full read pending
+
+Exact Batch 3 remaining original checklist (independently review build/runtime-affecting scope and reconcile generated/untracked/ignored items; classify search-only vs full read as appropriate):
+- `artifacts/mockup-sandbox/.replit-artifact/artifact.toml` — 17 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/components.json` — 21 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/index.html` — 31 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/mockupPreviewPlugin.ts` — 180 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/package.json` — 74 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/.generated/mockup-components.ts` — 5 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/App.tsx` — 146 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/accordion.tsx` — 55 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/alert-dialog.tsx` — 139 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/alert.tsx` — 59 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/aspect-ratio.tsx` — 5 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/avatar.tsx` — 50 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/badge.tsx` — 37 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/breadcrumb.tsx` — 115 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/button-group.tsx` — 83 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/button.tsx` — 58 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/calendar.tsx` — 213 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/card.tsx` — 76 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/carousel.tsx` — 260 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/chart.tsx` — 365 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/checkbox.tsx` — 28 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/collapsible.tsx` — 11 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/command.tsx` — 153 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/context-menu.tsx` — 198 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/dialog.tsx` — 120 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/drawer.tsx` — 116 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/dropdown-menu.tsx` — 201 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/empty.tsx` — 104 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/field.tsx` — 244 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/form.tsx` — 176 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/hover-card.tsx` — 27 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/input-group.tsx` — 165 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/input-otp.tsx` — 69 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/input.tsx` — 22 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/item.tsx` — 193 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/kbd.tsx` — 28 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/label.tsx` — 26 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/menubar.tsx` — 254 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/navigation-menu.tsx` — 128 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/pagination.tsx` — 117 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/popover.tsx` — 31 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/progress.tsx` — 28 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/radio-group.tsx` — 42 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/resizable.tsx` — 45 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/scroll-area.tsx` — 46 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/select.tsx` — 159 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/separator.tsx` — 29 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/sheet.tsx` — 140 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/sidebar.tsx` — 714 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/skeleton.tsx` — 15 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/slider.tsx` — 26 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/sonner.tsx` — 31 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/spinner.tsx` — 16 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/switch.tsx` — 27 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/table.tsx` — 120 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/tabs.tsx` — 53 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/textarea.tsx` — 22 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/toast.tsx` — 127 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/toaster.tsx` — 33 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/toggle-group.tsx` — 61 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/toggle.tsx` — 43 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/tooltip.tsx` — 32 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/hooks/use-mobile.tsx` — 19 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/hooks/use-toast.ts` — 189 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/index.css` — 185 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/lib/utils.ts` — 6 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/main.tsx` — 5 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/tsconfig.json` — 18 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/vite.config.ts` — 71 lines — NOT-REACHABLE
+- `codemagic.yaml` — 49 lines — RUNTIME-AFFECTING BUILD/CONFIG
+- `cordova/package-lock.json` — 800 lines — RUNTIME-AFFECTING BUILD/CONFIG
+- `cordova/res/splash/android/ludo_dz_splash.xml` — 57 lines — RUNTIME-AFFECTING BUILD/CONFIG
+- `lib/api-client-react/package.json` — 15 lines — NOT-REACHABLE
+- `lib/api-client-react/src/custom-fetch.ts` — 371 lines — NOT-REACHABLE
+- `lib/api-client-react/src/generated/api.schemas.ts` — 10 lines — NOT-REACHABLE
+- `lib/api-client-react/src/generated/api.ts` — 101 lines — NOT-REACHABLE
+- `lib/api-client-react/src/index.ts` — 4 lines — NOT-REACHABLE
+- `lib/api-client-react/tsconfig.json` — 12 lines — NOT-REACHABLE
+- `lib/api-spec/openapi.yaml` — 36 lines — NOT-REACHABLE
+- `lib/api-spec/orval.config.ts` — 72 lines — NOT-REACHABLE
+- `lib/api-spec/package.json` — 11 lines — NOT-REACHABLE
+- `lib/api-zod/package.json` — 15 lines — NOT-REACHABLE
+- `lib/api-zod/src/generated/api.ts` — 16 lines — NOT-REACHABLE
+- `lib/api-zod/src/generated/types/healthStatus.ts` — 11 lines — NOT-REACHABLE
+- `lib/api-zod/src/generated/types/index.ts` — 9 lines — NOT-REACHABLE
+- `lib/api-zod/src/index.ts` — 2 lines — NOT-REACHABLE
+- `lib/api-zod/tsconfig.json` — 11 lines — NOT-REACHABLE
+- `lib/db/drizzle.config.ts` — 14 lines — NOT-REACHABLE
+- `lib/db/package.json` — 26 lines — NOT-REACHABLE
+- `lib/db/src/index.ts` — 16 lines — NOT-REACHABLE
+- `lib/db/src/schema/index.ts` — 20 lines — NOT-REACHABLE
+- `lib/db/tsconfig.json` — 12 lines — NOT-REACHABLE
+- `lib/omniroute/package.json` — 18 lines — NOT-REACHABLE
+- `lib/omniroute/src/index.ts` — 327 lines — NOT-REACHABLE
+- `lib/omniroute/src/validate.ts` — 28 lines — NOT-REACHABLE
+- `lib/omniroute/tsconfig.json` — 13 lines — NOT-REACHABLE
+- `package.json` — 26 lines — RUNTIME-AFFECTING BUILD/CONFIG
+- `pnpm-lock.yaml` — 5598 lines — RUNTIME-AFFECTING BUILD/CONFIG
+- `pnpm-workspace.yaml` — 159 lines — RUNTIME-AFFECTING BUILD/CONFIG
+- `scripts/package.json` — 14 lines — NOT-REACHABLE
+- `scripts/post-merge.sh` — 4 lines — NOT-REACHABLE
+- `scripts/src/hello.ts` — 1 lines — NOT-REACHABLE
+- `scripts/tsconfig.json` — 9 lines — NOT-REACHABLE
+- `tsconfig.base.json` — 26 lines — RUNTIME-AFFECTING BUILD/CONFIG
+- `tsconfig.json` — 19 lines — RUNTIME-AFFECTING BUILD/CONFIG
+
+Resume Batch 2 by fully reading remaining reachable screens sequentially in ≤400-line chunks and recording each chunk; then read app package/tsconfig if runtime-affecting, reconcile graph/CSS/assets and verify search-only checks. Batch 2 interim ranking is partial. Batch 3 must reconcile complete repository inventory, Cordova/generated files and requested whole-repo marker search, then produce final audit. Search-only checks above contain duplicate path entries because original graph classification was generated from repeated checklist sections; they are redundant, not additional files.
+- Batch 2 read SplashScreen.tsx 1–400; next 401.
+- Batch 2 read SplashScreen.tsx 401–525 completely; ticked.
+- Batch 2 read VictoryScreen.tsx 1–400; next 401.
+- Batch 2 read VictoryScreen.tsx 401–438 completely; ticked.
+- Batch 2 read WelcomeScreen.tsx 1–400; next 401.
+- Batch 2 read WelcomeScreen.tsx 401–800; next 801.
+- Batch 2 read WelcomeScreen.tsx 801–953 completely; ticked.
+- Batch 2 read app package.json 1–79 completely; ticked.
+- Batch 2 read app tsconfig.json 1–23 completely; ticked.
+
+## Batch 2 end checkpoint — supersedes earlier checkpoint
+
+All 29 conservatively reachable local source/CSS graph nodes were fully read (including previously completed Batch 1/entry files); app index.html, both Vite configs, app package and tsconfig were also fully read. Remaining 57 unchecked app checklist files are NOT-REACHABLE and search-only checked in the earlier section; unchecked intentionally means not fully read. No other local CSS or Tailwind config was found under app outside excluded generated/dependency directories; Tailwind 4 inline theme is src/index.css. CSS has external imports: index.css:1 Google fonts, :2 tailwindcss, :3 tw-animate-css and :4 typography plugin; their contents/build scanning behavior are external and were not audited. Vite/Tailwind may scan otherwise unreachable source for utility classes, so NOT-REACHABLE is a JS entry-graph classification, not proof of zero build effect. Public assets loaded by URL and dependency internals not exhaustively mapped; reconcile in Batch 3.
+
+### Exact Batch 3 remaining original checklist (this list is authoritative)
+
+- `artifacts/mockup-sandbox/.replit-artifact/artifact.toml` — 17 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/components.json` — 21 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/index.html` — 31 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/mockupPreviewPlugin.ts` — 180 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/package.json` — 74 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/.generated/mockup-components.ts` — 5 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/App.tsx` — 146 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/accordion.tsx` — 55 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/alert-dialog.tsx` — 139 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/alert.tsx` — 59 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/aspect-ratio.tsx` — 5 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/avatar.tsx` — 50 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/badge.tsx` — 37 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/breadcrumb.tsx` — 115 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/button-group.tsx` — 83 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/button.tsx` — 58 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/calendar.tsx` — 213 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/card.tsx` — 76 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/carousel.tsx` — 260 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/chart.tsx` — 365 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/checkbox.tsx` — 28 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/collapsible.tsx` — 11 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/command.tsx` — 153 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/context-menu.tsx` — 198 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/dialog.tsx` — 120 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/drawer.tsx` — 116 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/dropdown-menu.tsx` — 201 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/empty.tsx` — 104 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/field.tsx` — 244 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/form.tsx` — 176 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/hover-card.tsx` — 27 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/input-group.tsx` — 165 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/input-otp.tsx` — 69 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/input.tsx` — 22 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/item.tsx` — 193 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/kbd.tsx` — 28 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/label.tsx` — 26 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/menubar.tsx` — 254 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/navigation-menu.tsx` — 128 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/pagination.tsx` — 117 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/popover.tsx` — 31 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/progress.tsx` — 28 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/radio-group.tsx` — 42 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/resizable.tsx` — 45 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/scroll-area.tsx` — 46 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/select.tsx` — 159 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/separator.tsx` — 29 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/sheet.tsx` — 140 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/sidebar.tsx` — 714 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/skeleton.tsx` — 15 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/slider.tsx` — 26 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/sonner.tsx` — 31 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/spinner.tsx` — 16 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/switch.tsx` — 27 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/table.tsx` — 120 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/tabs.tsx` — 53 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/textarea.tsx` — 22 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/toast.tsx` — 127 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/toaster.tsx` — 33 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/toggle-group.tsx` — 61 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/toggle.tsx` — 43 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/components/ui/tooltip.tsx` — 32 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/hooks/use-mobile.tsx` — 19 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/hooks/use-toast.ts` — 189 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/index.css` — 185 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/lib/utils.ts` — 6 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/src/main.tsx` — 5 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/tsconfig.json` — 18 lines — NOT-REACHABLE
+- `artifacts/mockup-sandbox/vite.config.ts` — 71 lines — NOT-REACHABLE
+- `codemagic.yaml` — 49 lines — RUNTIME-AFFECTING BUILD/CONFIG
+- `cordova/package-lock.json` — 800 lines — RUNTIME-AFFECTING BUILD/CONFIG
+- `cordova/res/splash/android/ludo_dz_splash.xml` — 57 lines — RUNTIME-AFFECTING BUILD/CONFIG
+- `lib/api-client-react/package.json` — 15 lines — NOT-REACHABLE
+- `lib/api-client-react/src/custom-fetch.ts` — 371 lines — NOT-REACHABLE
+- `lib/api-client-react/src/generated/api.schemas.ts` — 10 lines — NOT-REACHABLE
+- `lib/api-client-react/src/generated/api.ts` — 101 lines — NOT-REACHABLE
+- `lib/api-client-react/src/index.ts` — 4 lines — NOT-REACHABLE
+- `lib/api-client-react/tsconfig.json` — 12 lines — NOT-REACHABLE
+- `lib/api-spec/openapi.yaml` — 36 lines — NOT-REACHABLE
+- `lib/api-spec/orval.config.ts` — 72 lines — NOT-REACHABLE
+- `lib/api-spec/package.json` — 11 lines — NOT-REACHABLE
+- `lib/api-zod/package.json` — 15 lines — NOT-REACHABLE
+- `lib/api-zod/src/generated/api.ts` — 16 lines — NOT-REACHABLE
+- `lib/api-zod/src/generated/types/healthStatus.ts` — 11 lines — NOT-REACHABLE
+- `lib/api-zod/src/generated/types/index.ts` — 9 lines — NOT-REACHABLE
+- `lib/api-zod/src/index.ts` — 2 lines — NOT-REACHABLE
+- `lib/api-zod/tsconfig.json` — 11 lines — NOT-REACHABLE
+- `lib/db/drizzle.config.ts` — 14 lines — NOT-REACHABLE
+- `lib/db/package.json` — 26 lines — NOT-REACHABLE
+- `lib/db/src/index.ts` — 16 lines — NOT-REACHABLE
+- `lib/db/src/schema/index.ts` — 20 lines — NOT-REACHABLE
+- `lib/db/tsconfig.json` — 12 lines — NOT-REACHABLE
+- `lib/omniroute/package.json` — 18 lines — NOT-REACHABLE
+- `lib/omniroute/src/index.ts` — 327 lines — NOT-REACHABLE
+- `lib/omniroute/src/validate.ts` — 28 lines — NOT-REACHABLE
+- `lib/omniroute/tsconfig.json` — 13 lines — NOT-REACHABLE
+- `package.json` — 26 lines — RUNTIME-AFFECTING BUILD/CONFIG
+- `pnpm-lock.yaml` — 5598 lines — RUNTIME-AFFECTING BUILD/CONFIG
+- `pnpm-workspace.yaml` — 159 lines — RUNTIME-AFFECTING BUILD/CONFIG
+- `scripts/package.json` — 14 lines — NOT-REACHABLE
+- `scripts/post-merge.sh` — 4 lines — NOT-REACHABLE
+- `scripts/src/hello.ts` — 1 lines — NOT-REACHABLE
+- `scripts/tsconfig.json` — 9 lines — NOT-REACHABLE
+- `tsconfig.base.json` — 26 lines — RUNTIME-AFFECTING BUILD/CONFIG
+- `tsconfig.json` — 19 lines — RUNTIME-AFFECTING BUILD/CONFIG
+
+Batch 3: verify actual build/Cordova entrypoints before treating non-graph files as non-executing; search-only for non-reachable files per latest instruction; fully read runtime-affecting build/config and any newly established reachable sources in ≤400-line chunks with notes. Reconcile all tracked/ignored/untracked runtime files and assets, whole-repo requested marker search, limitations and final report; prior pending notes remain live.
