@@ -336,6 +336,17 @@ export function SplashScreen({ lang, onDismiss }: SplashScreenProps) {
                 0%   { background-position: 0% 50%; }
                 100% { background-position: 200% 50%; }
               }
+              /* The first 550ms of each 3.5s cycle is the pop; the rest is a pause. */
+              @keyframes ludoSplashLetterPop {
+                0% { transform: scale(1); }
+                5.5% { transform: scale(1.28); }
+                9.428571% { transform: scale(0.92); }
+                12.571429% { transform: scale(1.06); }
+                15.714286%, 100% { transform: scale(1); }
+              }
+              @media (prefers-reduced-motion: reduce) {
+                .ludo-splash-dz-letter { animation-name: none !important; }
+              }
             `}</style>
           )}
           {TITLE.map(({ ch, gold }, i) => (
@@ -347,27 +358,10 @@ export function SplashScreen({ lang, onDismiss }: SplashScreenProps) {
                 fontSize     : ch === "\u00A0" ? 20 : 72,
                 display      : "inline-block",
                 color        : gold ? "transparent" : "#F3EEFF",
-                background   : gold
-                  ? ch === "D"
-                    ? "linear-gradient(170deg, #1FA35C 0%, #1B9A55 22%, #148C4C 55%, #0F8143 82%, #0B7A3E 100%)"
-                    : "linear-gradient(170deg, #E3263F 0%, #DD213B 22%, #D41A36 55%, #CD1431 82%, #C8102E 100%)"
-                  : undefined,
-                backgroundSize      : gold ? "220% 100%" : undefined,
-                WebkitBackgroundClip: gold ? "text" : undefined,
-                backgroundClip      : gold ? "text" : undefined,
                 textShadow   : gold
                   ? undefined
                   : "0 0 34px rgba(168,130,255,0.40), 0 5px 14px rgba(0,0,0,0.65)",
                 letterSpacing: "0.14em",
-                filter       : gold
-                  ? ch === "D"
-                    ? "drop-shadow(0 3px 16px rgba(31,163,92,0.95)) drop-shadow(0 0 22px rgba(31,163,92,0.5))"
-                    : "drop-shadow(0 3px 16px rgba(227,38,63,0.95)) drop-shadow(0 0 22px rgba(227,38,63,0.5))"
-                  : undefined,
-                animationName          : gold && !reduced ? "ludoSplashGoldShimmer" : undefined,
-                animationDuration      : gold && !reduced ? "3.2s" : undefined,
-                animationIterationCount: gold && !reduced ? "infinite" : undefined,
-                animationTimingFunction: gold && !reduced ? "ease-in-out" : undefined,
                 willChange   : "transform, opacity",
               } as CSSProperties}
               variants={
@@ -382,7 +376,26 @@ export function SplashScreen({ lang, onDismiss }: SplashScreenProps) {
                     }
               }
             >
-              {ch}
+              {gold ? (
+                <span className="ludo-splash-dz-letter" style={{
+                  display: "inline-block",
+                  transformOrigin: "center bottom",
+                  background: ch === "D"
+                    ? "linear-gradient(170deg, #2BB86A 0%, #26AF63 22%, #1EA258 55%, #18974F 82%, #14904B 100%)"
+                    : "linear-gradient(170deg, #E3263F 0%, #DD213B 22%, #D41A36 55%, #CD1431 82%, #C8102E 100%)",
+                  backgroundSize: "220% 100%",
+                  WebkitBackgroundClip: "text",
+                  backgroundClip: "text",
+                  filter: ch === "D"
+                    ? "drop-shadow(0 3px 16px rgba(43,184,106,0.95)) drop-shadow(0 0 22px rgba(43,184,106,0.5))"
+                    : "drop-shadow(0 3px 16px rgba(227,38,63,0.95)) drop-shadow(0 0 22px rgba(227,38,63,0.5))",
+                  animationName: !reduced ? "ludoSplashGoldShimmer, ludoSplashLetterPop" : undefined,
+                  animationDuration: !reduced ? "3.2s, 3.5s" : undefined,
+                  animationDelay: !reduced ? (ch === "D" ? "0s, 2.2s" : "0s, 2.38s") : undefined,
+                  animationIterationCount: !reduced ? "infinite, infinite" : undefined,
+                  animationTimingFunction: !reduced ? "ease-in-out, cubic-bezier(0.34, 1.56, 0.64, 1)" : undefined,
+                } as CSSProperties}>{ch}</span>
+              ) : ch}
             </motion.span>
           ))}
         </motion.div>
