@@ -6,9 +6,8 @@
  * within by a slow-shifting glow in the four signature player colours.
  * It tumbles in with weight and drama, lands with a burst of light,
  * then settles into a slow, continuous showcase spin — alive for the
- * whole load, never static. Four minimal glowing corner brackets frame
- * the stage (Red·TL, Blue·TR, Gold·BR, Green·BL), and a soft field of
- * drifting light motes gives the space depth. Loading is shown as a
+ * whole load, never static. A soft field of drifting light motes gives
+ * the space depth. Loading is shown as a
  * shimmering light sweeping through a glass track — no dots, no rings.
  *
  * Content, hierarchy, the four player colours, and all title/subtitle
@@ -201,50 +200,6 @@ const DiceHero = memo(function DiceHero({ reduced }: { reduced: boolean }) {
 });
 
 // ─────────────────────────────────────────────────────────────────────
-// CornerBracket — a minimal glowing viewfinder-style corner, one per
-// player colour, framing the stage. Red·TL, Blue·TR, Gold·BR, Green·BL.
-// ─────────────────────────────────────────────────────────────────────
-type Corner = "tl" | "tr" | "br" | "bl";
-
-const BRACKET_POS: Record<Corner, CSSProperties> = {
-  tl: { top: 26, left: 26, borderTopLeftRadius: 12 },
-  tr: { top: 26, right: 26, borderTopRightRadius: 12 },
-  br: { bottom: 30, right: 26, borderBottomRightRadius: 12 },
-  bl: { bottom: 30, left: 26, borderBottomLeftRadius: 12 },
-};
-
-const BRACKET_BORDER: Record<Corner, (c: string) => CSSProperties> = {
-  tl: c => ({ borderTop: `3px solid ${c}`, borderLeft: `3px solid ${c}` }),
-  tr: c => ({ borderTop: `3px solid ${c}`, borderRight: `3px solid ${c}` }),
-  br: c => ({ borderBottom: `3px solid ${c}`, borderRight: `3px solid ${c}` }),
-  bl: c => ({ borderBottom: `3px solid ${c}`, borderLeft: `3px solid ${c}` }),
-};
-
-const CORNER_DEFS: { corner: Corner; color: string; delay: number }[] = [
-  { corner: "tl", color: PC.red,  delay: 0.50 },
-  { corner: "tr", color: PC.blue, delay: 0.62 },
-  { corner: "br", color: PC.gold, delay: 0.74 },
-  { corner: "bl", color: PC.green, delay: 0.86 },
-];
-
-const CornerBracket = memo(function CornerBracket({ corner, color, delay, reduced }: { corner: Corner; color: string; delay: number; reduced: boolean }) {
-  return (
-    <motion.div
-      style={{ position: "absolute", width: 34, height: 34, ...BRACKET_POS[corner] }}
-      initial={{ opacity: 0, scale: 0.4 }}
-      animate={{ opacity: 1, scale: 1 }}
-      transition={{ delay, type: "spring", stiffness: 260, damping: 20 }}
-    >
-      <motion.div
-        style={{ position: "absolute", inset: 0, ...BRACKET_BORDER[corner](color), filter: `drop-shadow(0 0 6px ${color})` }}
-        animate={reduced ? { opacity: 0.75 } : { opacity: [0.45, 0.9, 0.45] }}
-        transition={reduced ? {} : { duration: 3.4, repeat: Infinity, ease: "easeInOut", delay }}
-      />
-    </motion.div>
-  );
-});
-
-// ─────────────────────────────────────────────────────────────────────
 // BokehField — a faint scatter of drifting light motes for depth.
 // ─────────────────────────────────────────────────────────────────────
 const BOKEH: { x: string; y: string; size: number; dur: number; delay: number; opacity: number }[] = [
@@ -352,11 +307,6 @@ export function SplashScreen({ lang, onDismiss }: SplashScreenProps) {
       {/* ── Ambient depth ─────────────────────────────────────────────── */}
       <BokehField reduced={reduced} />
       <div style={{ position: "absolute", inset: 0, boxShadow: "inset 0 0 150px 50px rgba(0,0,0,0.65)", pointerEvents: "none" }} />
-
-      {/* ── Corner brackets — Red·TL Blue·TR Gold·BR Green·BL ─────────── */}
-      {CORNER_DEFS.map(c => (
-        <CornerBracket key={c.corner} {...c} reduced={reduced} />
-      ))}
 
       {/* ── Centred content column ───────────────────────────────────── */}
       <div
