@@ -16,8 +16,9 @@
 
 import { memo } from "react";
 import { motion, useAnimationControls, useIsPresent, useReducedMotion } from "framer-motion";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
+import { preloadBubblePops, playBubblePop, releaseBubblePops } from "../lib/sound-manager";
 
 // ── Brand palette ──────────────────────────────────────────────────────
 const PC = {
@@ -276,6 +277,28 @@ interface SplashScreenProps { lang: "fr" | "ar"; onDismiss?: () => void; }
 // competes visually with the hero animation.
 const TAP_PROMPT_DELAY_MS = 1900;
 
+// The bubble inflation runs as a CSS animation (`ludoBubbleInflate`) on the two
+// gold letters. Its pop cue is fired from that animation's own `animationstart`
+// event (`onAnimationStart` below) rather than a free-running timer, so sound
+// and animation can never drift apart; the name is matched so the other
+// animations running on the same element (shimmer, breathe, deflate) never
+// trigger it.
+const BUBBLE_INFLATE_ANIMATION = "ludoBubbleInflate";
+
+// Maps a gold letter to its pop cue: the "D" gets the balloon-inflate cue, the
+// "Z" the bubble pop + sparkle.
+const BUBBLE_POP_CUES: Record<string, "d" | "z"> = { D: "d", Z: "z" };
+
+// `ludoBubbleInflate` keyframes: 0% scale(1) → 30% scaleX(1.30) → 55% → 75%
+// → 100% scale(1.16). The largest point of the inflation is the 30 % keyframe,
+// so the "Z" cue is offset by that fraction of the animation's own duration
+// rather than by an independent constant. Both numbers are read off the
+// keyframes in the <style> block below (650 ms inflation, as set by
+// `animationDuration`) so the two can't silently disagree.
+const BUBBLE_INFLATE_PEAK_KEYFRAME = 0.3;
+const BUBBLE_INFLATE_MS = 650;
+const BUBBLE_POP_Z_PEAK_DELAY_MS = BUBBLE_INFLATE_MS * BUBBLE_INFLATE_PEAK_KEYFRAME;
+
 export function SplashScreen({ lang, onDismiss }: SplashScreenProps) {
   const reduced    = useReducedMotion() ?? false;
   const isPresent  = useIsPresent();
@@ -286,11 +309,54 @@ export function SplashScreen({ lang, onDismiss }: SplashScreenProps) {
   const loadingTxt = lang === "fr" ? "Chargement en cours" : "جارٍ التحميل";
   const tapTxt     = lang === "fr" ? "Appuyez pour continuer" : "انقر للمتابعة";
   const [showTapPrompt, setShowTapPrompt] = useState(false);
+  // Which gold letters have already had their cue scheduled/fired — each fires
+  // exactly once per splash display, from the inflate animation's own start.
+  const poppedLetters = useRef<Set<number>>(new Set());
+  // Pending "Z" peak cue (animationstart + the keyframe offset). Tracked so it
+  // can be cleared when the splash closes before the peak arrives.
+  const peakCueTimers = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
 
   useEffect(() => {
     const timer = setTimeout(() => setShowTapPrompt(true), TAP_PROMPT_DELAY_MS);
     return () => clearTimeout(timer);
   }, []);
+
+  // Preload both pop cues on mount (same fetch/decode + AudioBuffer route as
+  // the BGM bed) and release them on unmount, so nothing outlives the splash.
+  useEffect(() => {
+    preloadBubblePops();
+    return () => {
+      // The splash is closing: drop any peak cue that hasn't fired yet, then
+      // release the decoded buffers and any live voice.
+      for (const timer of peakCueTimers.current) clearTimeout(timer);
+      peakCueTimers.current.clear();
+      releaseBubblePops();
+    };
+  }, []);
+
+  const handleBubbleAnimationStart = useCallback(
+    (index: number, ch: string, animationName: string) => {
+      if (animationName !== BUBBLE_INFLATE_ANIMATION) return;
+      if (poppedLetters.current.has(index)) return;
+      const cue = BUBBLE_POP_CUES[ch];
+      if (!cue) return;
+      poppedLetters.current.add(index);
+
+      // The D sounds the moment its inflation begins; the Z sounds at the
+      // biggest point of its own inflation — the animation's start plus that
+      // keyframe's offset, measured from this animation's real duration.
+      if (cue === "d") {
+        playBubblePop("d");
+        return;
+      }
+      const timer = setTimeout(() => {
+        peakCueTimers.current.delete(timer);
+        playBubblePop("z");
+      }, BUBBLE_POP_Z_PEAK_DELAY_MS);
+      peakCueTimers.current.add(timer);
+    },
+    [],
+  );
 
   // Snapshot each CSS transform once at exit, so even an interrupted inflation
   // deflates smoothly without changing the existing splash exit transition.
@@ -471,6 +537,7 @@ export function SplashScreen({ lang, onDismiss }: SplashScreenProps) {
                   data-closing={exitStyles !== null}
                 >
                   <span className="ludo-splash-dz-letter" data-letter={ch}
+                    onAnimationStart={(event) => handleBubbleAnimationStart(i, ch, event.animationName)}
                     ref={(node) => { letterRefs.current[i] = node; }} style={{
                     display: "inline-block",
                     position: "relative",
