@@ -5041,6 +5041,17 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   const [showSettings, setShowSettings] = useState(false);
   const [showExitConfirm, setShowExitConfirm] = useState(false);
   const [restartKey, setRestartKey] = useState(0);
+  // ── Background pause (T1-01) ────────────────────────────────────────────────
+  // True while the document is hidden. The five turn-driving effects below
+  // (auto-pass, AI roll, AI move, auto-move, idle reminder) early-return while
+  // this is set, so a backgrounded match cannot keep resolving turns, playing
+  // commentary or buzzing the phone. It gates the *scheduling of a new turn*
+  // only: an animation already in flight when the app is hidden is left to
+  // finish on its own (aborting one is exactly what would wedge `isAnimating`
+  // / `rolling`), and on return every effect simply re-arms from current state —
+  // each one re-checks phase/movable/winner before doing anything, so nothing
+  // is skipped and nothing fires twice.
+  const [appHidden, setAppHidden] = useState(false);
   // Which player's voice line is currently audible, and whether it is a primary
   // line or a reply — drives the speaking aura on that player's corner panel.
   // Managed by voice-line-manager.
@@ -5815,6 +5826,31 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     return () => { stopVoiceLines(); resumeBgmForMenu(); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // ── Background pause listener (T1-01) ─────────────────────────────────────
+  // `visibilitychange` is what every WebView fires on minimise / app-switch;
+  // `pagehide` covers the app being killed outright. BGM is already stopped by
+  // sound-manager on the same events — this is the game-turn half of it. Voice
+  // lines are silenced immediately on hide (audio the player cannot hear
+  // anyway); nothing else is torn down, so there is no resume protocol to get
+  // wrong: on return, `appHidden` simply flips back and the effects re-arm.
+  useEffect(() => {
+    if (typeof document === 'undefined') return undefined;
+    const onHide = () => {
+      setAppHidden(true);
+      stopVoiceLines();
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') onHide();
+      else setAppHidden(false);
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', onHide);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', onHide);
+    };
+  }, []);
+
   // ── Win haptic — fires exactly once, the moment game.winner is first set ─
   useEffect(() => {
     if (game.winner === null) return;
@@ -5837,7 +5873,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
 
   // ── Auto-pass when no valid moves — blocked while animation is in flight ─
   useEffect(() => {
-    if (showExitConfirm || game.phase !== 'selecting' || game.movable.length > 0 || game.winner || isAnimating) return;
+    if (appHidden || showExitConfirm || game.phase !== 'selecting' || game.movable.length > 0 || game.winner || isAnimating) return;
     // All still in home + not a 6: nothing can leave, so pass through faster.
     // Every other no-move case (pawns already on the track) keeps the 1080ms beat.
     const allHome = game.pieces
@@ -5846,26 +5882,26 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     const passMs = allHome && game.dice !== 6 ? 400 : 1080;
     const t = setTimeout(() => setGame(E.autoPassTurn), passMs);
     return () => clearTimeout(t);
-  }, [showExitConfirm, game.phase, game.movable.length, game.winner, isAnimating]);
+  }, [appHidden, showExitConfirm, game.phase, game.movable.length, game.winner, isAnimating]);
 
   // ── AI roll ───────────────────────────────────────────────────────────────
   useEffect(() => {
-    if (showExitConfirm || !isComputer || game.activePlayer === humanPlayer) return;
+    if (appHidden || showExitConfirm || !isComputer || game.activePlayer === humanPlayer) return;
     if (game.phase !== 'rolling' || rolling || game.winner) return;
     playVoiceLine('ai_thinking', { speaker: game.activePlayer });
     const t = setTimeout(handleRoll, 620 + Math.random() * 320);
     return () => clearTimeout(t);
-  }, [showExitConfirm, isComputer, game.activePlayer, game.phase, rolling, game.winner, handleRoll]);
+  }, [appHidden, showExitConfirm, isComputer, game.activePlayer, game.phase, rolling, game.winner, handleRoll]);
 
   // ── AI move — blocked while animation is in flight ────────────────────────
   useEffect(() => {
-    if (showExitConfirm || !isComputer || game.activePlayer === humanPlayer) return;
+    if (appHidden || showExitConfirm || !isComputer || game.activePlayer === humanPlayer) return;
     if (game.phase !== 'selecting' || !game.movable.length || game.winner || isAnimating) return;
     const pid = E.aiPickMove(game);
     if (!pid) return;
     const t = setTimeout(() => triggerMove(pid), 480);
     return () => clearTimeout(t);
-  }, [showExitConfirm, isComputer, game.activePlayer, game.phase, game.movable.length, game.winner, isAnimating, triggerMove]);
+  }, [appHidden, showExitConfirm, isComputer, game.activePlayer, game.phase, game.movable.length, game.winner, isAnimating, triggerMove]);
 
   // ── Auto-move: single actionable choice ──────────────────────────────────
   // Human turns only. When the roll's legal moves collapse to one real option
@@ -5876,20 +5912,20 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   // the no-move auto-pass effect above: that one only fires when movable is
   // empty, this one only when it is not — the two can never conflict.
   useEffect(() => {
-    if (showExitConfirm || !isHumanTurn || game.phase !== 'selecting' || game.winner || isAnimating) return;
+    if (appHidden || showExitConfirm || !isHumanTurn || game.phase !== 'selecting' || game.winner || isAnimating) return;
     const pid = E.getAutoMovePawn(game);
     if (!pid) return;
     const t = setTimeout(() => triggerMove(pid), 480);
     return () => clearTimeout(t);
-  }, [showExitConfirm, isHumanTurn, game.activePlayer, game.phase, game.movable.length, game.winner, isAnimating, triggerMove]);
+  }, [appHidden, showExitConfirm, isHumanTurn, game.activePlayer, game.phase, game.movable.length, game.winner, isAnimating, triggerMove]);
 
   // ── Human idle reminder: 10s without rolling or moving ──────────────────
   useEffect(() => {
-    if (showExitConfirm || !isHumanTurn || game.winner || rolling || isAnimating) return;
+    if (appHidden || showExitConfirm || !isHumanTurn || game.winner || rolling || isAnimating) return;
     if (game.phase !== 'rolling' && game.phase !== 'selecting') return;
     const t = setTimeout(() => playVoiceLine('turn_reminder', { speaker: humanPlayer }), TURN_REMINDER_IDLE_MS);
     return () => clearTimeout(t);
-  }, [showExitConfirm, isHumanTurn, game.activePlayer, game.phase, game.diceRolled, game.movable.length, game.winner, rolling, isAnimating]);
+  }, [appHidden, showExitConfirm, isHumanTurn, game.activePlayer, game.phase, game.diceRolled, game.movable.length, game.winner, rolling, isAnimating]);
 
   // ── Cleanup ───────────────────────────────────────────────────────────────
   useEffect(() => () => {
