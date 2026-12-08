@@ -1858,12 +1858,15 @@ export const playModeSelect = playSelection;
 // Music) toggle in Settings — nothing else starts or stops them, and they
 // never check `soundEnabled`.
 //
-// Two tracks share one playback engine: Track 1 (`bgm-ambient-loop.mp3`,
-// the original ambient bed) and Track 2 (`bgm-algerian-loop.mp3`, a Hijaz /
-// chaabi sibling at the same tempo and loudness). Only the selected track
-// is ever fetched, decoded, or held in memory — switching evicts the old
-// buffer, so the two tracks are never resident at once. Track 1 remains
-// the default; existing players hear no change unless they pick Track 2.
+// Every track in `BGM_TRACKS` shares one playback engine. Only the selected
+// track is ever fetched, decoded, or held in memory — switching evicts the
+// old buffer, so two tracks are never resident at once.
+//
+// The player either pins one specific track or leaves the choice on Auto. In
+// Auto, exactly one track is picked per app launch (never the same as the
+// previous launch's Auto pick) and that pick is the session's track from then
+// on: resuming after a match, toggling BGM off/on, or switching back to Auto
+// never re-pick. Only a fresh app launch draws a new one.
 //
 // Loop technique: native `loop = true` playback is only gapless if the
 // source file's own start/end samples line up exactly, which a generated
@@ -1875,6 +1878,12 @@ export const playModeSelect = playSelection;
 
 /** Which background-music track the player has selected. 1 is the default. */
 export type BgmTrackId = 1 | 2 | 3 | 4 | 5 | 6 | 7;
+
+/**
+ * The player's saved track choice: a specific track, or `"auto"` — a fresh
+ * random track (never the previous launch's) on every app launch.
+ */
+export type BgmTrackChoice = BgmTrackId | "auto";
 
 export interface BgmTrackConfig {
   id: BgmTrackId;
@@ -1896,6 +1905,9 @@ export const BGM_TRACKS: readonly BgmTrackConfig[] = [
 const BGM_STORAGE_KEY = "ludo-dz:bgm-enabled";
 const BGM_VOLUME_STORAGE_KEY = "ludo-dz:bgm-volume";
 const BGM_TRACK_STORAGE_KEY = "ludo-dz:bgm-track";
+// Last track Auto picked, so the next launch can draw a different one. Written
+// only at launch, right before that pick starts playing.
+const BGM_LAST_AUTO_TRACK_STORAGE_KEY = "ludo-dz:bgm-last-auto-track";
 const BGM_TRACK_URLS: Record<BgmTrackId, string> = {
   1: BGM_TRACKS[0].file,
   2: BGM_TRACKS[1].file,
@@ -1939,33 +1951,98 @@ function readStoredBgmVolume(): number {
   }
 }
 
-function readStoredBgmTrack(): BgmTrackId {
-  if (typeof window === "undefined") return DEFAULT_BGM_TRACK;
+/**
+ * True only for an id that exists in `BGM_TRACKS`, so a track added to that
+ * array is accepted (and a removed one is not) without touching this check.
+ */
+function isKnownBgmTrackId(value: unknown): value is BgmTrackId {
+  return BGM_TRACKS.some((track) => track.id === value);
+}
+
+/**
+ * Reads the saved track choice. Anything unrecognised — no saved value at all
+ * (fresh install), or a corrupted/unknown one — falls back to Auto. A saved
+ * specific track is always kept as-is; this never rewrites storage, so an
+ * existing player's choice survives untouched.
+ */
+function readStoredBgmTrackChoice(): BgmTrackChoice {
+  if (typeof window === "undefined") return "auto";
   try {
     const raw = window.localStorage.getItem(BGM_TRACK_STORAGE_KEY);
-    if (raw === "2") return 2;
-    if (raw === "3") return 3;
-    if (raw === "4") return 4;
-    if (raw === "5") return 5;
-    if (raw === "6") return 6;
-    return DEFAULT_BGM_TRACK;
+    if (raw === "auto") return "auto";
+    if (raw === null) return "auto";
+    const id = Number(raw);
+    return isKnownBgmTrackId(id) ? id : "auto";
   } catch {
-    return DEFAULT_BGM_TRACK;
+    return "auto";
   }
 }
 
-function persistBgmTrack(track: BgmTrackId): void {
+function persistBgmTrackChoice(choice: BgmTrackChoice): void {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(BGM_TRACK_STORAGE_KEY, String(track));
+    window.localStorage.setItem(BGM_TRACK_STORAGE_KEY, String(choice));
   } catch {
     // ignore storage failures (e.g. private browsing)
   }
 }
 
+function readStoredLastAutoTrack(): BgmTrackId | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(BGM_LAST_AUTO_TRACK_STORAGE_KEY);
+    if (raw === null) return null;
+    const id = Number(raw);
+    return isKnownBgmTrackId(id) ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+function persistLastAutoTrack(track: BgmTrackId): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(BGM_LAST_AUTO_TRACK_STORAGE_KEY, String(track));
+  } catch {
+    // ignore storage failures (e.g. private browsing)
+  }
+}
+
+/**
+ * Draws the session's Auto track: uniformly random from `BGM_TRACKS`, never the
+ * previously auto-picked one when more than one track exists. With a single
+ * track (or a stale saved id that is no longer in `BGM_TRACKS`) it simply
+ * returns that track. Pure and synchronous, so it can run at module init with
+ * no added startup delay.
+ */
+function pickAutoBgmTrack(): BgmTrackId {
+  const ids = BGM_TRACKS.map((track) => track.id);
+  if (ids.length === 0) return DEFAULT_BGM_TRACK;
+  if (ids.length === 1) return ids[0];
+  const last = readStoredLastAutoTrack();
+  const candidates = ids.filter((id) => id !== last);
+  const pool = candidates.length > 0 ? candidates : ids;
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
 let bgmEnabled = readStoredBgmPreference();
 let bgmVolume = readStoredBgmVolume();
-let bgmTrack = readStoredBgmTrack();
+// The persisted choice ("auto" or a specific track) and the track playing this
+// session. In Auto they start apart: the first is what the next launch reads,
+// the second is this launch's single pick (made here, once, before any music
+// can start) and stays fixed for the whole session.
+let bgmTrackChoice = readStoredBgmTrackChoice();
+let bgmTrack: BgmTrackId;
+if (bgmTrackChoice === "auto") {
+  // The one and only pick for this launch: made here at module init, before
+  // anything can call `startBgm`, kept for the whole session (resume, toggles
+  // and screen changes never re-pick), and recorded so the next launch draws a
+  // different track. No timers, no waiting.
+  bgmTrack = pickAutoBgmTrack();
+  persistLastAutoTrack(bgmTrack);
+} else {
+  bgmTrack = bgmTrackChoice;
+}
 // Decoded buffer for the *selected* track only. The other track is never
 // fetched or held, so at most one track's audio is ever in memory.
 let bgmBuffer: AudioBuffer | null = null;
@@ -1992,9 +2069,21 @@ export function getBgmVolume(): number {
   return bgmVolume;
 }
 
-/** Currently selected background-music track (1 or 2), persisted across reloads. Defaults to 1. */
+/**
+ * The track playing this session. Under Auto this is the launch pick and never
+ * changes until the next app launch; otherwise it is the player's own track.
+ */
 export function getBgmTrack(): BgmTrackId {
   return bgmTrack;
+}
+
+/**
+ * The player's saved choice — `"auto"` (default) or a specific track — as shown
+ * in the picker. Distinct from `getBgmTrack()` only while Auto is chosen, where
+ * the effective track is this launch's pick.
+ */
+export function getBgmTrackChoice(): BgmTrackChoice {
+  return bgmTrackChoice;
 }
 
 /**
@@ -2317,15 +2406,29 @@ export function setBgmEnabled(enabled: boolean): void {
 }
 
 /**
- * Switch between Track 1 and Track 2. Persists to localStorage, evicts the
- * previously cached track buffer so the two tracks are never held in memory
- * at once, and — if BGM is currently playing — lazy-loads the newly
+ * Pick a specific track, or `"auto"`. Persists the choice to localStorage,
+ * evicts the previously cached track buffer so two tracks are never held in
+ * memory at once, and — if BGM is currently playing — lazy-loads the newly
  * selected track and crossfades (~600ms) with no gap or double playback.
+ *
+ * Choosing `"auto"` only saves the mode: it never re-picks, so whatever is
+ * playing keeps playing (a specific track stays as-is, and re-selecting Auto
+ * while it is already active is a no-op). The next pick happens at the next
+ * app launch.
  */
-export function setBgmTrack(track: BgmTrackId): void {
+export function setBgmTrack(track: BgmTrackChoice): void {
+  if (track === bgmTrackChoice) return;
+  bgmTrackChoice = track;
+  persistBgmTrackChoice(track);
+
+  if (track === "auto") {
+    // No track change and no crossfade: the current session keeps the track it
+    // started with, and the next launch draws the new pick.
+    return;
+  }
+
   if (track === bgmTrack) return;
   bgmTrack = track;
-  persistBgmTrack(track);
 
   // Release the unused track's decoded buffer immediately.
   if (bgmBufferTrack !== track) {

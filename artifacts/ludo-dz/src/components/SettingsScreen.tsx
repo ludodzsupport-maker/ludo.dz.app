@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState, type ChangeEvent } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { ArrowLeft, Globe, Volume2, Vibrate, Info, ChevronRight, ChevronDown, Check } from "lucide-react";
+import { ArrowLeft, Globe, Volume2, Vibrate, Info, ChevronRight, ChevronDown, Check, Shuffle } from "lucide-react";
 import { GamePiece } from "./GamePiece";
 import { LoadingOverlay } from "./LoadingOverlay";
 
@@ -14,8 +14,10 @@ import {
   getBgmVolume,
   setBgmVolume,
   getBgmTrack,
+  getBgmTrackChoice,
   setBgmTrack,
   BGM_TRACKS,
+  type BgmTrackChoice,
   type BgmTrackId,
   playLanguageChange,
   playNavBack,
@@ -67,6 +69,7 @@ const T = {
     musicTrack5: "Kabylie",
     musicTrack6: "Noces Chaouies",
     musicTrack7: "Fierté DZ",
+    musicTrackAuto: "Aléatoire",
     vibration:   "Vibrations",
     vibrationSub:"Retour haptique lors des actions",
 
@@ -112,6 +115,7 @@ const T = {
     musicTrack5: "قبائلي",
     musicTrack6: "عرس شاوي",
     musicTrack7: "فخر DZ",
+    musicTrackAuto: "تلقائي",
     vibration:   "الاهتزاز",
     vibrationSub:"اهتزاز الجهاز عند كل حركة",
 
@@ -181,14 +185,18 @@ function NeonToggle({ value, onChange, neon }: { value: boolean; onChange: (v: b
 
 function BgmTrackPicker({
   music,
-  selectedTrack,
+  choice,
+  playingTrack,
   translations,
   onSelect,
 }: {
   music: boolean;
-  selectedTrack: BgmTrackId;
+  /** Saved choice: a specific track, or "auto". */
+  choice: BgmTrackChoice;
+  /** The track actually playing this session (the launch pick under Auto). */
+  playingTrack: BgmTrackId;
   translations: (typeof T)[keyof typeof T];
-  onSelect: (track: BgmTrackId) => void;
+  onSelect: (choice: BgmTrackChoice) => void;
 }) {
   const [open, setOpen] = useState(false);
   const collapseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -196,9 +204,19 @@ function BgmTrackPicker({
     if (collapseTimer.current !== null) clearTimeout(collapseTimer.current);
   }, []);
 
-  const selected = BGM_TRACKS.find((track) => track.id === selectedTrack) ?? BGM_TRACKS[0];
-  const scheduleCollapse = (track: BgmTrackId) => {
-    onSelect(track);
+  // Under Auto the collapsed row names the launch pick (the track actually
+  // playing), prefixed by the mode; otherwise it is the chosen track itself.
+  const isAuto = choice === "auto";
+  const autoName = translations.musicTrackAuto;
+  const playing = BGM_TRACKS.find((track) => track.id === playingTrack) ?? BGM_TRACKS[0];
+  const selected = choice === "auto"
+    ? null
+    : BGM_TRACKS.find((track) => track.id === choice) ?? BGM_TRACKS[0];
+  const selectedLabel = selected
+    ? String(translations[selected.nameKey])
+    : `${autoName} · ${String(translations[playing.nameKey])}`;
+  const scheduleCollapse = (next: BgmTrackChoice) => {
+    onSelect(next);
     if (collapseTimer.current !== null) clearTimeout(collapseTimer.current);
     collapseTimer.current = setTimeout(() => {
       setOpen(false);
@@ -233,8 +251,12 @@ function BgmTrackPicker({
         className="flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-start transition-all disabled:opacity-40 disabled:cursor-not-allowed"
         style={{ background: "rgba(180,79,255,0.22)", color: "#ffffff", border: "1px solid rgba(180,79,255,0.50)", boxShadow: "0 0 12px rgba(180,79,255,0.18)" }}
       >
-        <span className="w-4 text-center text-[11px] font-heading font-bold flex-shrink-0" style={{ color: "#D58CFF" }}>{selected.id}</span>
-        <span className="flex-1 min-w-0 truncate text-[12px] font-heading font-bold">{translations[selected.nameKey]}</span>
+        {selected ? (
+          <span className="w-4 text-center text-[11px] font-heading font-bold flex-shrink-0" style={{ color: "#D58CFF" }}>{selected.id}</span>
+        ) : (
+          <Shuffle aria-hidden="true" className="h-4 w-4 flex-shrink-0" style={{ color: "#D58CFF" }} />
+        )}
+        <span className="flex-1 min-w-0 truncate text-[12px] font-heading font-bold">{selectedLabel}</span>
         {equalizer}
         <ChevronDown aria-hidden="true" className="h-4 w-4 flex-shrink-0" style={{ transform: open ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 250ms ease" }} />
       </button>
@@ -245,8 +267,27 @@ function BgmTrackPicker({
       >
         <div className="min-h-0 overflow-hidden">
           <div role="radiogroup" aria-label={translations.music} className="mt-1 flex flex-col gap-1">
+            <button
+              type="button"
+              role="radio"
+              aria-checked={isAuto}
+              tabIndex={open ? 0 : -1}
+              disabled={!music}
+              onClick={() => scheduleCollapse("auto")}
+              className="flex items-center gap-3 rounded-lg px-2.5 py-2 text-start transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+              style={isAuto ? {
+                background: "rgba(180,79,255,0.22)", color: "#ffffff", border: "1px solid rgba(180,79,255,0.50)", boxShadow: "0 0 12px rgba(180,79,255,0.18)",
+              } : {
+                background: "transparent", color: "rgba(255,255,255,0.60)", border: "1px solid transparent",
+              }}
+            >
+              <Shuffle aria-hidden="true" className="h-4 w-4 flex-shrink-0" style={{ color: isAuto ? "#D58CFF" : "rgba(255,255,255,0.45)" }} />
+              <span className="flex-1 min-w-0 truncate text-[12px] font-heading font-bold">{autoName}</span>
+              {/* Auto has no row-level indicator: the equalizer sits on the
+                  track actually playing, further down the list. */}
+            </button>
             {BGM_TRACKS.map((track) => {
-              const isSelected = selectedTrack === track.id;
+              const isSelected = selected !== null && selected.id === track.id;
               return (
                 <button
                   key={track.id}
@@ -265,7 +306,8 @@ function BgmTrackPicker({
                 >
                   <span className="w-4 text-center text-[11px] font-heading font-bold flex-shrink-0" style={{ color: isSelected ? "#D58CFF" : "rgba(255,255,255,0.35)" }}>{track.id}</span>
                   <span className="flex-1 min-w-0 truncate text-[12px] font-heading font-bold">{translations[track.nameKey]}</span>
-                  {isSelected && equalizer}
+                  {/* Under Auto the indicator sits on the launch pick instead. */}
+                  {(isSelected || (isAuto && playingTrack === track.id)) && equalizer}
                 </button>
               );
             })}
@@ -313,7 +355,11 @@ export function SettingsScreen({ lang, setLang, boardStyle, setBoardStyle, onBac
   const [voiceVolume, setVoiceVolume] = useState(getVoiceLineVolume());
   const [music,      setMusic]      = useState(isBgmEnabled());
   const [musicVolume, setMusicVolume] = useState(getBgmVolume());
-  const [bgmTrack,   setBgmTrackState] = useState<BgmTrackId>(() => getBgmTrack());
+  // `bgmChoice` is what the picker shows as selected (a track or "auto");
+  // `bgmPlayingTrack` is the track actually playing, which under Auto is this
+  // launch's pick and never changes here.
+  const [bgmChoice,  setBgmChoiceState] = useState<BgmTrackChoice>(() => getBgmTrackChoice());
+  const [bgmPlayingTrack, setBgmPlayingTrackState] = useState<BgmTrackId>(() => getBgmTrack());
   const [vibration,  setVibration]  = useState(isHapticsEnabled());
   const [langOpen,   setLangOpen]   = useState(false);
   const [boardOpen,  setBoardOpen]  = useState(false);
@@ -361,11 +407,14 @@ export function SettingsScreen({ lang, setLang, boardStyle, setBoardStyle, onBac
     setBgmVolume(next);
     setMusicVolume(next);
   };
-  const handleBgmTrackChange = (track: BgmTrackId) => {
-    if (!music || track === bgmTrack) return;
+  const handleBgmTrackChange = (choice: BgmTrackChoice) => {
+    if (!music || choice === bgmChoice) return;
     playSelection();
-    setBgmTrackState(track);
-    setBgmTrack(track);
+    setBgmChoiceState(choice);
+    setBgmTrack(choice);
+    // The effective track is unchanged when switching to Auto (the launch pick
+    // keeps playing), so read it back rather than assuming either branch.
+    setBgmPlayingTrackState(getBgmTrack());
   };
   // Vibrations is fully independent from Sound Effects / Music: its own
   // storage key and gate inside the haptics manager, same pattern as BGM.
@@ -726,7 +775,8 @@ export function SettingsScreen({ lang, setLang, boardStyle, setBoardStyle, onBac
             </div>
             <BgmTrackPicker
               music={music}
-              selectedTrack={bgmTrack}
+              choice={bgmChoice}
+              playingTrack={bgmPlayingTrack}
               translations={t}
               onSelect={handleBgmTrackChange}
             />
