@@ -63,40 +63,103 @@ const FACES: Array<{ n: number; transform: string }> = [
   { n: 4, transform: `rotateX(-90deg) translateZ(${HALF}px)` }, // bottom
 ];
 
+// The flat face panels meet bevel and corner panels along these edges. The
+// closed mesh prevents the transparent corner gaps of six rounded CSS faces.
+const BEVEL = 12;
+const FACE_PATH = `M ${BEVEL} ${BEVEL} H ${CUBE - BEVEL} V ${CUBE - BEVEL} H ${BEVEL} Z`;
+
+type Point3 = [number, number, number];
+const subtract = (a: Point3, b: Point3): Point3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const dot = (a: Point3, b: Point3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a: Point3, b: Point3): Point3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const unit = (v: Point3): Point3 => {
+  const length = Math.hypot(...v);
+  return [v[0] / length, v[1] / length, v[2] / length];
+};
+
+// Project each static bevel polygon onto a CSS 3D plane. This is calculated
+// once, not during the die's existing transform animation.
+function meshPanel(vertices: Point3[], color: string) {
+  let [origin, second, third] = vertices;
+  let u = unit(subtract(second, origin));
+  let normal = unit(cross(u, subtract(third, origin)));
+  if (dot(normal, origin) < 0) {
+    vertices = [...vertices].reverse();
+    [origin, second, third] = vertices;
+    u = unit(subtract(second, origin));
+    normal = unit(cross(u, subtract(third, origin)));
+  }
+  const v = cross(normal, u);
+  const points = vertices.map(p => {
+    const relative = subtract(p, origin);
+    return `${dot(relative, u)},${dot(relative, v)}`;
+  }).join(" ");
+  const transform = `matrix3d(${u.join(",")},0,${v.join(",")},0,${normal.join(",")},0,${origin.join(",")},1)`;
+  return { points, transform, color };
+}
+
+const BEVEL_PANELS = (() => {
+  const panels: ReturnType<typeof meshPanel>[] = [];
+  const inner = HALF - BEVEL;
+  // Twelve edge panels and eight corner panels close the rounded silhouette.
+  for (const [a, b, c] of [[0, 1, 2], [0, 2, 1], [1, 2, 0]]) {
+    for (const sa of [-1, 1]) for (const sb of [-1, 1]) {
+      const point = (av: number, bv: number, cv: number): Point3 => {
+        const p: Point3 = [0, 0, 0];
+        p[a] = sa * av; p[b] = sb * bv; p[c] = cv;
+        return p;
+      };
+      // Choose a shade belonging to one of the adjoining faces.
+      const ivory = sa < 0;
+      panels.push(meshPanel([
+        point(HALF, inner, -inner), point(HALF, inner, inner),
+        point(inner, HALF, inner), point(inner, HALF, -inner),
+      ], ivory ? "#E4DED2" : "#06602F"));
+    }
+  }
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) {
+    panels.push(meshPanel([
+      [sx * HALF, sy * inner, sz * inner],
+      [sx * inner, sy * HALF, sz * inner],
+      [sx * inner, sy * inner, sz * HALF],
+    ], sx < 0 ? "#E4DED2" : "#06602F"));
+  }
+  return panels;
+})();
+
 const DieFace = memo(function DieFace({ n, transform }: { n: number; transform: string }) {
-  const isWhite = n % 2 === 1; // alternate white / green faces (opposites always contrast)
+  const isWhite = n % 2 === 1;
+  const base = isWhite ? "#F3EFE6" : "#0B7A3E";
+  const shade = isWhite ? "#E4DED2" : "#06602F";
+  const pip = isWhite ? "#C8102E" : "#F3EFE6";
+  const pipRing = isWhite ? "#790B1C" : "#A49C8F";
+  const clipId = `splash-die-face-${n}`;
   return (
-    <div
-      style={{
-        position: "absolute", inset: 0, transform, backfaceVisibility: "hidden",
-        borderRadius: 20,
-        background: isWhite
-          ? "linear-gradient(155deg, #F3EFE6 0%, #E4DED2 100%)"
-          : "linear-gradient(155deg, #0B7A3E 0%, #06602F 100%)",
-        border: "1.5px solid #0E2A1A",
-        boxShadow: "inset 0 2px 5px rgba(0,0,0,0.45), inset 0 -9px 20px rgba(0,0,0,0.55), 0 0 0 1px rgba(0,0,0,0.4)",
-        display: "grid", gridTemplateColumns: "repeat(3,1fr)", gridTemplateRows: "repeat(3,1fr)",
-        padding: 18,
-      }}
+    <svg
+      viewBox={`0 0 ${CUBE} ${CUBE}`}
+      aria-hidden="true"
+      style={{ position: "absolute", inset: 0, width: CUBE, height: CUBE, transform, backfaceVisibility: "hidden" }}
     >
-      {Array.from({ length: 9 }).map((_, idx) => {
-        const col = idx % 3, row = Math.floor(idx / 3);
-        const active = PIP_LAYOUTS[n].some(([c, r]) => c === col && r === row);
-        return (
-          <div key={idx} style={{ display: "flex", alignItems: "center", justifyContent: "center" }}>
-            {active && (
-              <div
-                style={{
-                  width: 13, height: 13, borderRadius: "50%",
-                  background: isWhite ? "#C8102E" : "#F3EFE6",
-                  boxShadow: "none",
-                }}
-              />
-            )}
-          </div>
-        );
-      })}
-    </div>
+      <defs><clipPath id={clipId}><path d={FACE_PATH} /></clipPath></defs>
+      <g clipPath={`url(#${clipId})`}>
+        <path d={FACE_PATH} fill={base} />
+        <path d={`M 0 ${CUBE - 23} L ${CUBE} ${CUBE - 35} V ${CUBE} H 0 Z`} fill={shade} />
+        <ellipse cx="27" cy="21" rx="13" ry="5" fill="#FFFFFF" opacity="0.35" transform="rotate(-24 27 21)" />
+        {n === 1 ? (
+          <g fill="#C8102E">
+            <path d="M 64 48 A 14 14 0 1 0 64 76 Q 50 62 64 48 Z" />
+            <polygon points="73,62 68.5,63.5 68.4,68.4 65.4,64.6 60.8,66 63.5,62 60.8,58 65.4,59.4 68.4,55.6 68.5,60.5" />
+          </g>
+        ) : PIP_LAYOUTS[n].map(([col, row]) => (
+          <g key={`${col}-${row}`}>
+            <circle cx={33 + col * 29} cy={33 + row * 29} r="8" fill={pip} />
+            <circle cx={33 + col * 29} cy={33 + row * 29} r="6" fill="none" stroke={pipRing} strokeWidth="1.2" />
+          </g>
+        ))}
+        {/* A 6px stroke clipped to the panel leaves a consistent 3px inner outline. */}
+        <path d={FACE_PATH} fill="none" stroke="#0E2A1A" strokeWidth="6" strokeLinejoin="round" />
+      </g>
+    </svg>
   );
 });
 
@@ -128,11 +191,17 @@ const TumblingDie = memo(function TumblingDie({ reduced }: { reduced: boolean })
 
   return (
     <div style={{ width: CUBE, height: CUBE, position: "relative", perspective: 900 }}>
+      <div aria-hidden="true" style={{ position: "absolute", left: 10, right: 10, bottom: 0, height: 16, borderRadius: "50%", background: "radial-gradient(ellipse, rgba(0,0,0,0.45), transparent 70%)", pointerEvents: "none" }} />
       <motion.div
         style={{ width: CUBE, height: CUBE, position: "relative", transformStyle: "preserve-3d", willChange: "transform" }}
         initial={{ rotateX: -60, rotateY: -40 }}
         animate={controls}
       >
+        {BEVEL_PANELS.map((panel, i) => (
+          <svg key={i} width={CUBE} height={CUBE} aria-hidden="true" style={{ position: "absolute", left: "50%", top: "50%", overflow: "visible", transformOrigin: "0 0", transform: panel.transform, backfaceVisibility: "hidden" }}>
+            <polygon points={panel.points} fill={panel.color} stroke={panel.color} strokeWidth="0.5" />
+          </svg>
+        ))}
         {FACES.map(f => <DieFace key={f.n} n={f.n} transform={f.transform} />)}
       </motion.div>
     </div>
