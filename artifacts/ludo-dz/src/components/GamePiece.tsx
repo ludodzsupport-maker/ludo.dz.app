@@ -1,5 +1,4 @@
 import { memo } from "react";
-import { motion } from "framer-motion";
 
 interface GamePieceProps {
   color?: string;
@@ -9,7 +8,7 @@ interface GamePieceProps {
 export const GamePiece = memo(function GamePiece({ color = "#DC143C", className = "" }: GamePieceProps) {
   const id = color.replace('#', '');
   return (
-    <motion.svg
+    <svg
       viewBox="0 0 100 160"
       className={className}
       fill="none"
@@ -118,6 +117,6 @@ export const GamePiece = memo(function GamePiece({ color = "#DC143C", className 
       <circle cx="60" cy="36" r="4.5" fill="white" opacity="0.58"/>
       {/* Micro rim glint */}
       <circle cx="22" cy="60" r="2.5" fill="white" opacity="0.45"/>
-    </motion.svg>
+    </svg>
   );
 });
