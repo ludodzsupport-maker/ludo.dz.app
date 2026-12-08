@@ -85,8 +85,8 @@ const DieFace = memo(function DieFace({ n, transform }: { n: number; transform: 
               <div
                 style={{
                   width: 13, height: 13, borderRadius: "50%",
-                  background: "radial-gradient(circle at 32% 28%, #FFF6D8 0%, #FFD700 52%, #B8860B 100%)",
-                  boxShadow: "0 0 8px 1px rgba(255,215,0,0.85), inset 0 1px 1px rgba(255,255,255,0.6)",
+                  background: "radial-gradient(circle at 32% 28%, #FFFFFF 0%, #FFFFFF 52%, #E8E8F0 100%)",
+                  boxShadow: "0 0 8px 1px rgba(255,255,255,0.55), inset 0 1px 1px rgba(255,255,255,0.6)",
                 }}
               />
             )}
@@ -348,7 +348,9 @@ export function SplashScreen({ lang, onDismiss }: SplashScreenProps) {
                 display      : "inline-block",
                 color        : gold ? "transparent" : "#F3EEFF",
                 background   : gold
-                  ? "linear-gradient(170deg, #FFF8DC 0%, #FFE55C 22%, #FFBC00 55%, #FF9500 82%, #C9861A 100%)"
+                  ? ch === "D"
+                    ? "linear-gradient(170deg, #1FA35C 0%, #1B9A55 22%, #148C4C 55%, #0F8143 82%, #0B7A3E 100%)"
+                    : "linear-gradient(170deg, #E3263F 0%, #DD213B 22%, #D41A36 55%, #CD1431 82%, #C8102E 100%)"
                   : undefined,
                 backgroundSize      : gold ? "220% 100%" : undefined,
                 WebkitBackgroundClip: gold ? "text" : undefined,
@@ -358,7 +360,9 @@ export function SplashScreen({ lang, onDismiss }: SplashScreenProps) {
                   : "0 0 34px rgba(168,130,255,0.40), 0 5px 14px rgba(0,0,0,0.65)",
                 letterSpacing: "0.14em",
                 filter       : gold
-                  ? "drop-shadow(0 3px 16px rgba(255,180,40,0.95)) drop-shadow(0 0 22px rgba(255,220,120,0.5))"
+                  ? ch === "D"
+                    ? "drop-shadow(0 3px 16px rgba(31,163,92,0.95)) drop-shadow(0 0 22px rgba(31,163,92,0.5))"
+                    : "drop-shadow(0 3px 16px rgba(227,38,63,0.95)) drop-shadow(0 0 22px rgba(227,38,63,0.5))"
                   : undefined,
                 animationName          : gold && !reduced ? "ludoSplashGoldShimmer" : undefined,
                 animationDuration      : gold && !reduced ? "3.2s" : undefined,
