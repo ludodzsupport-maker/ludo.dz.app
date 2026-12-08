@@ -1,11 +1,10 @@
-import { useState, useEffect, useCallback, useTransition } from 'react';
+import { Suspense, lazy, useState, useEffect, useCallback, useTransition } from 'react';
 import { tryUnlockBgm } from '@/lib/sound-manager';
 import { SplashScreen } from '@/components/SplashScreen';
 import { WelcomeScreen } from '@/components/WelcomeScreen';
 import { GameModeScreen } from '@/components/GameModeScreen';
 import { SettingsScreen } from '@/components/SettingsScreen';
 import { AboutScreen } from '@/components/AboutScreen';
-import { GameBoardScreen } from '@/components/GameBoardScreen';
 import { LoadingOverlay } from '@/components/LoadingOverlay';
 import { AnimatePresence } from 'framer-motion';
 import type { GameConfig } from '@/components/GameConfigOverlay';
@@ -21,6 +20,19 @@ export type BoardStyle = 'neon' | 'classic' | 'dz' | 'normal';
 const MIN_SPLASH_MS = 2700;
 const MAX_SPLASH_MS = 4200;
 const PREPARING_MATCH_MS = 800;
+
+// The board (6544 lines + four board skins + the victory screen) is the single
+// biggest module in the app and nothing before the "preparing match" curtain
+// can render it. Split it out of the boot chunk and warm it during the splash /
+// menu, so the actual switch at 800 ms is already operating on a loaded module.
+// Timing is untouched: the curtain still owns the transition, and a cold chunk
+// would simply show it a little longer instead of blocking the splash.
+const GameBoardScreen = lazy(() =>
+  import('@/components/GameBoardScreen').then((m) => ({ default: m.GameBoardScreen }))
+);
+// Fire-and-forget warm-up; identical specifier to the import above, so Vite
+// resolves it to the same chunk. Never awaited, never retried.
+void import('@/components/GameBoardScreen').catch(() => {});
 
 const SCREEN_LAYER_STYLE = {
   transform: 'translateZ(0)',
@@ -182,6 +194,7 @@ function AppContent() {
               label={lang === 'ar' ? 'جارٍ تحضير اللعبة' : 'Préparation de la partie'}
             />
           ) : screen === 'game' && gameConfig ? (
+            <Suspense fallback={<LoadingOverlay key="board-loading" boardStyle={boardStyle} lang={lang} variant="curtain" label={lang === 'ar' ? 'جارٍ تحضير اللعبة' : 'Préparation de la partie'} />}>
             <GameBoardScreen
               key="game"
               config={gameConfig}
@@ -193,6 +206,7 @@ function AppContent() {
                 navigate('mode-select');
               }}
             />
+            </Suspense>
           ) : null}
         </AnimatePresence>
       </div>
