@@ -2294,3 +2294,144 @@ if (typeof window !== "undefined") {
     if (document.visibilityState === "hidden") stopBgmImmediately();
   }, { capture: true });
 }
+
+// ─── Splash bubble pops ─────────────────────────────────────────────────────
+// Two tiny "bubble puff" cues, one per gold letter of the splash title: `pop_d`
+// for the "D", `pop_z` for the "Z" (the same cue a minor third higher), each
+// triggered from the letter's own CSS `animationstart` so the sound can never
+// drift from the inflate animation.
+//
+// Same mechanism as the BGM bed above — same module-scoped AudioContext, same
+// `BASE_URL`-relative `sounds/…` asset fetch, same `decodeAudioData` preload
+// into an AudioBuffer, same gesture-gated `resume()` and same master-gain
+// routing (`getSfxDestination`, the BGM bed's own output bus). No new audio
+// system, no timers, no dependencies.
+//
+// They are one-shots owned by a screen, not part of the "Sound Effects" cue
+// language: they are audible only while BGM is enabled (the "موسيقى الخلفية"
+// toggle in Settings), matching the bed they sit on, and they are loaded on
+// splash mount and fully released on splash unmount.
+
+const BUBBLE_POP_FILES = {
+  d: "sounds/pop-d.mp3",
+  z: "sounds/pop-z.mp3",
+} as const;
+
+export type BubblePopLetter = keyof typeof BUBBLE_POP_FILES;
+
+// 65 % of the BGM bed's own target level (BGM_TARGET_VOLUME * bgmVolume), i.e.
+// clearly audible but always underneath the music. The assets are already
+// peak-normalised, so this is the only level stage needed.
+const BUBBLE_POP_BGM_LEVEL_RATIO = 0.65;
+const BUBBLE_POP_MIN_LEVEL = 0.08;
+
+const bubblePopBuffers: Partial<Record<BubblePopLetter, AudioBuffer>> = {};
+const bubblePopLoads: Partial<Record<BubblePopLetter, Promise<AudioBuffer | null>>> = {};
+const bubblePopVoices: Partial<Record<BubblePopLetter, AudioBufferSourceNode>> = {};
+let bubblePopReleased = false;
+
+function loadBubblePopBuffer(
+  context: AudioContext,
+  letter: BubblePopLetter,
+): Promise<AudioBuffer | null> {
+  const cached = bubblePopBuffers[letter];
+  if (cached) return Promise.resolve(cached);
+  const inFlight = bubblePopLoads[letter];
+  if (inFlight) return inFlight;
+
+  const base = typeof import.meta !== "undefined" && import.meta.env?.BASE_URL ? import.meta.env.BASE_URL : "/";
+  const load = fetch(`${base}${BUBBLE_POP_FILES[letter]}`)
+    .then((response) => {
+      if (!response.ok) throw new Error(`bubble pop fetch failed: ${response.status}`);
+      return response.arrayBuffer();
+    })
+    .then((data) => context.decodeAudioData(data))
+    .then((buffer) => {
+      bubblePopBuffers[letter] = buffer;
+      return buffer;
+    })
+    .catch(() => {
+      // A missing/undecodable asset is silent, never an error the player sees.
+      delete bubblePopLoads[letter];
+      return null;
+    });
+
+  bubblePopLoads[letter] = load;
+  return load;
+}
+
+/**
+ * Fetches + decodes both pop cues once, on splash mount, so playback later
+ * starts with zero delay. Never awaited by the caller and never throws; a
+ * missing asset simply means the corresponding pop is skipped.
+ */
+export function preloadBubblePops(): void {
+  const context = getSynthAudioContext();
+  if (!context) return;
+  bubblePopReleased = false;
+  void loadBubblePopBuffer(context, "d");
+  void loadBubblePopBuffer(context, "z");
+}
+
+/**
+ * Plays one pop cue. Called from the inflate animation's own `animationstart`
+ * event. Silent (no error, no retry, no console output) when BGM is disabled,
+ * when the AudioContext isn't unlocked/running yet, when the buffer isn't
+ * decoded yet, or when the splash has already been released. A letter's cue
+ * can never stack on itself — any still-sounding voice for that same letter is
+ * stopped first — and the caller additionally gates on "once per splash".
+ */
+export function playBubblePop(letter: BubblePopLetter): void {
+  if (bubblePopReleased || !bgmEnabled) return;
+
+  const context = getSynthAudioContext();
+  const buffer = bubblePopBuffers[letter];
+  if (!context || !buffer || context.state !== "running") return;
+
+  try {
+    // One voice per letter: nothing can overlap or duplicate.
+    const previous = bubblePopVoices[letter];
+    if (previous) {
+      try { previous.stop(); } catch { /* already stopped */ }
+    }
+
+    const level = Math.max(
+      BUBBLE_POP_MIN_LEVEL,
+      BGM_TARGET_VOLUME * bgmVolume * BUBBLE_POP_BGM_LEVEL_RATIO,
+    );
+    const gain = context.createGain();
+    gain.gain.setValueAtTime(level, context.currentTime);
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    source.connect(gain).connect(getSfxDestination(context));
+    source.onended = () => {
+      if (bubblePopVoices[letter] === source) delete bubblePopVoices[letter];
+      try { source.disconnect(); } catch { /* already disconnected */ }
+      try { gain.disconnect(); } catch { /* already disconnected */ }
+    };
+    bubblePopVoices[letter] = source;
+    source.start(context.currentTime);
+  } catch {
+    // A failed cue must never disrupt the splash.
+  }
+}
+
+/**
+ * Stops and frees everything the pops hold: in-flight voices, the decoded
+ * buffers and any pending fetch. Called once when the splash screen unmounts,
+ * so nothing keeps playing or stays in memory afterwards. The next splash
+ * mount preloads again (see `preloadBubblePops`).
+ */
+export function releaseBubblePops(): void {
+  bubblePopReleased = true;
+  for (const letter of Object.keys(bubblePopVoices) as BubblePopLetter[]) {
+    try { bubblePopVoices[letter]?.stop(); } catch { /* already stopped */ }
+    delete bubblePopVoices[letter];
+  }
+  for (const letter of Object.keys(bubblePopBuffers) as BubblePopLetter[]) {
+    delete bubblePopBuffers[letter];
+  }
+  for (const letter of Object.keys(bubblePopLoads) as BubblePopLetter[]) {
+    delete bubblePopLoads[letter];
+  }
+}

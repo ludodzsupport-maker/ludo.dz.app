@@ -16,8 +16,9 @@
 
 import { memo } from "react";
 import { motion, useAnimationControls, useIsPresent, useReducedMotion } from "framer-motion";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
+import { preloadBubblePops, playBubblePop, releaseBubblePops } from "../lib/sound-manager";
 
 // ── Brand palette ──────────────────────────────────────────────────────
 const PC = {
@@ -276,6 +277,17 @@ interface SplashScreenProps { lang: "fr" | "ar"; onDismiss?: () => void; }
 // competes visually with the hero animation.
 const TAP_PROMPT_DELAY_MS = 1900;
 
+// The bubble inflation runs as a CSS animation (`ludoBubbleInflate`) on the two
+// gold letters. Its pop cue is fired from that animation's own `animationstart`
+// event (`onAnimationStart` below) rather than a timer, so sound and animation
+// can never drift apart; the name is matched so the other animations running on
+// the same element (shimmer, breathe, deflate) never trigger it.
+const BUBBLE_INFLATE_ANIMATION = "ludoBubbleInflate";
+
+// Maps a gold letter to its pop cue: the "D" gets the lower cue, the "Z" the
+// same cue three semitones up.
+const BUBBLE_POP_CUES: Record<string, "d" | "z"> = { D: "d", Z: "z" };
+
 export function SplashScreen({ lang, onDismiss }: SplashScreenProps) {
   const reduced    = useReducedMotion() ?? false;
   const isPresent  = useIsPresent();
@@ -286,11 +298,33 @@ export function SplashScreen({ lang, onDismiss }: SplashScreenProps) {
   const loadingTxt = lang === "fr" ? "Chargement en cours" : "جارٍ التحميل";
   const tapTxt     = lang === "fr" ? "Appuyez pour continuer" : "انقر للمتابعة";
   const [showTapPrompt, setShowTapPrompt] = useState(false);
+  // Which gold letters have already sounded their pop — the cue fires exactly
+  // once per letter per splash display, on the inflate animation's own start.
+  const poppedLetters = useRef<Set<number>>(new Set());
 
   useEffect(() => {
     const timer = setTimeout(() => setShowTapPrompt(true), TAP_PROMPT_DELAY_MS);
     return () => clearTimeout(timer);
   }, []);
+
+  // Preload both pop cues on mount (same fetch/decode + AudioBuffer route as
+  // the BGM bed) and release them on unmount, so nothing outlives the splash.
+  useEffect(() => {
+    preloadBubblePops();
+    return () => releaseBubblePops();
+  }, []);
+
+  const handleBubbleAnimationStart = useCallback(
+    (index: number, ch: string, animationName: string) => {
+      if (animationName !== BUBBLE_INFLATE_ANIMATION) return;
+      if (poppedLetters.current.has(index)) return;
+      const cue = BUBBLE_POP_CUES[ch];
+      if (!cue) return;
+      poppedLetters.current.add(index);
+      playBubblePop(cue);
+    },
+    [],
+  );
 
   // Snapshot each CSS transform once at exit, so even an interrupted inflation
   // deflates smoothly without changing the existing splash exit transition.
@@ -471,6 +505,7 @@ export function SplashScreen({ lang, onDismiss }: SplashScreenProps) {
                   data-closing={exitStyles !== null}
                 >
                   <span className="ludo-splash-dz-letter" data-letter={ch}
+                    onAnimationStart={(event) => handleBubbleAnimationStart(i, ch, event.animationName)}
                     ref={(node) => { letterRefs.current[i] = node; }} style={{
                     display: "inline-block",
                     position: "relative",
