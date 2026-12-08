@@ -1889,7 +1889,7 @@ export const BGM_TRACKS: readonly BgmTrackConfig[] = [
   { id: 3, nameKey: "musicTrack3", file: "sounds/bgm-chaabi-loop.mp3" },
   { id: 4, nameKey: "musicTrack4", file: "sounds/bgm-rai-oran-loop.mp3" },
   { id: 5, nameKey: "musicTrack5", file: "sounds/bgm-kabylie-loop.mp3" },
-  { id: 6, nameKey: "musicTrack6", file: "sounds/bgm-fete-dz-loop.mp3" },
+  { id: 6, nameKey: "musicTrack6", file: "sounds/bgm-chaoui-noces-loop.mp3" },
 ];
 
 const BGM_STORAGE_KEY = "ludo-dz:bgm-enabled";
