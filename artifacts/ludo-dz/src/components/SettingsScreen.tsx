@@ -1,4 +1,4 @@
-import { memo, useState, type ChangeEvent } from "react";
+import { memo, useEffect, useRef, useState, type ChangeEvent } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { ArrowLeft, Globe, Volume2, Vibrate, Info, ChevronRight, Check } from "lucide-react";
 import { GamePiece } from "./GamePiece";
@@ -202,6 +202,14 @@ export function SettingsScreen({ lang, setLang, boardStyle, setBoardStyle, onBac
   const [langOpen,   setLangOpen]   = useState(false);
   const [boardOpen,  setBoardOpen]  = useState(false);
   const [pendingStyle, setPendingStyle] = useState<BoardStyle | null>(null);
+  // Id of the 480 ms pendingStyle-clear timer (see handlePickBoardStyle).
+  const pendingStyleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (pendingStyleTimer.current !== null) {
+      clearTimeout(pendingStyleTimer.current);
+      pendingStyleTimer.current = null;
+    }
+  }, []);
 
   // Toggle click sounds are gated on the *current* Sound Effects setting
   // (checked before it changes), so flipping Sound Effects off is the last
@@ -252,8 +260,18 @@ export function SettingsScreen({ lang, setLang, boardStyle, setBoardStyle, onBac
     setBoardOpen(false);
     if (style === boardStyle) return;
     setPendingStyle(style);
+    // The 260 ms swap is deliberately NOT cancelled on unmount: it is the user's
+    // own pick, and dropping it would silently lose the choice if they leave
+    // Settings within that window (it lands before the 280 ms exit finishes).
     setTimeout(() => setBoardStyle(style), 260);
-    setTimeout(() => setPendingStyle(null), 480);
+    // The 480 ms timer only clears local `pendingStyle` (the flourish skeleton),
+    // which is meaningless once this screen is gone — so its id is kept and the
+    // pending update is cancelled on unmount instead of firing into a dead tree.
+    if (pendingStyleTimer.current !== null) clearTimeout(pendingStyleTimer.current);
+    pendingStyleTimer.current = setTimeout(() => {
+      pendingStyleTimer.current = null;
+      setPendingStyle(null);
+    }, 480);
   };
 
   const voiceVolumePercent = Math.round(voiceVolume * 100);

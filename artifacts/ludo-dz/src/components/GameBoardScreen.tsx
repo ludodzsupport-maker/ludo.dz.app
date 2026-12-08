@@ -1704,210 +1704,6 @@ const SpeakingIndicator = memo(function SpeakingIndicator({ color, active }: {
   );
 });
 
-// ─── Player chip (header bar — name + colour only, no dice) ───────────────────
-function PlayerChip({ game, player, isAI, lang, boardStyle }: {
-  game: E.GameState; player: number; isAI: boolean; lang: 'fr'|'ar'; boardStyle?: BoardStyle;
-}) {
-  const col       = E.PLAYER_COLORS[player];
-  const neon      = E.PLAYER_NEONS[player];
-  const isActive  = game.activePlayer === player && game.phase !== 'done';
-  const pieces    = game.pieces.filter(p => p.player === player);
-  const name      = lang === 'ar' ? E.PLAYER_NAMES_AR[player] : E.PLAYER_NAMES_FR[player];
-  const isClassic = boardStyle === 'classic';
-  const clSolid   = CL_SOLID[player as 0|1|2|3];
-  const clBorder  = CL_BORDER[player as 0|1|2|3];
-
-  return (
-    <motion.div
-      animate={{
-        scale: isActive ? 1.06 : 1,
-        boxShadow: isClassic
-          ? (isActive ? `0 3px 12px ${clSolid}55` : '0 1px 4px rgba(0,0,0,0.10)')
-          : (isActive
-            ? `0 0 12px ${neon}70, inset 0 0 6px ${col}18`
-            : '0 0 0px transparent'),
-      }}
-      transition={{ duration: 0.22 }}
-      style={isClassic ? {
-        background: isActive
-          ? `linear-gradient(150deg, ${clSolid} 0%, ${clBorder} 100%)`
-          : `linear-gradient(150deg, #FFFFFF 0%, #F4F4F4 100%)`,
-        border: `${isActive ? 2 : 1.5}px solid ${isActive ? clSolid : clSolid + 'AA'}`,
-        borderRadius: 12, padding: '5px 8px', minWidth: 52,
-        position: 'relative', overflow: 'hidden', flexShrink: 0,
-      } : {
-        background: `linear-gradient(135deg, ${col}18, ${col}08)`,
-        border: `1.5px solid ${isActive ? neon : col + '25'}`,
-        borderRadius: 12, padding: '5px 8px', minWidth: 52,
-        position: 'relative', overflow: 'hidden', flexShrink: 0,
-      }}>
-      {isActive && !isClassic && (
-        <motion.div style={{
-          position: 'absolute', top: 0, left: 0, right: 0, height: 2,
-          background: `linear-gradient(90deg, transparent, ${neon}, transparent)`,
-        }}
-          animate={{ opacity: [0.5, 1, 0.5] }}
-          transition={{ duration: 1.1, repeat: Infinity }}
-        />
-      )}
-      {isActive && isClassic && (
-        <div style={{
-          position: 'absolute', top: 0, left: 0, right: 0, height: 2,
-          background: `linear-gradient(90deg, transparent, rgba(255,255,255,0.65), transparent)`,
-        }}/>
-      )}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginBottom: 3 }}>
-        <div style={{
-          width: 7, height: 7, borderRadius: '50%',
-          background: isClassic ? (isActive ? '#FFFFFF' : clSolid) : col,
-          boxShadow: isClassic ? 'none' : `0 0 4px ${neon}80`,
-          flexShrink: 0,
-        }}/>
-        <span style={{
-          fontFamily: 'Rajdhani, sans-serif', fontWeight: 700, fontSize: 10,
-          color: isClassic
-            ? (isActive ? '#FFFFFF' : clSolid)
-            : (isActive ? '#fff' : 'rgba(255,255,255,0.50)'),
-          letterSpacing: '0.05em',
-        }}>
-          {name.slice(0,4).toUpperCase()}
-        </span>
-        {isAI && <Bot size={8} color={isClassic ? (isActive ? 'rgba(255,255,255,0.70)' : 'rgba(0,0,0,0.40)') : 'rgba(255,255,255,0.30)'}/>}
-      </div>
-      <div style={{ display: 'flex', gap: 2 }}>
-        {[0,1,2,3].map(i => {
-          const p  = pieces[i];
-          const st = !p ? 'none' : p.relPos === E.FINISHED_POS ? 'done' : p.relPos >= 0 ? 'on' : 'home';
-          return (
-            <div key={i} style={{
-              width: 5, height: 5, borderRadius: '50%',
-              background: isClassic
-                ? (st === 'done' ? (isActive ? '#FFFFFF' : clSolid) : st === 'on' ? (isActive ? '#FFFFFF' : clSolid) : (isActive ? 'rgba(255,255,255,0.30)' : `${clSolid}35`))
-                : (st === 'done' ? neon : st === 'on' ? col : `${col}40`),
-              border: isClassic
-                ? `0.5px solid ${isActive ? 'rgba(255,255,255,0.45)' : clSolid + '45'}`
-                : `0.5px solid ${col}30`,
-              boxShadow: (!isClassic && st === 'done') ? `0 0 4px ${neon}` : 'none',
-              transition: 'all 0.28s',
-            }}/>
-          );
-        })}
-      </div>
-    </motion.div>
-  );
-}
-
-// ─── Classic scoreboard strip (replaces PlayerChip row in Classic mode) ──────
-// One unified parchment ribbon — same ivory/gold vocabulary as the dice cards.
-// Divided into per-player sections by gilt vertical rules. The active player's
-// section carries a player-colour top bar that slides via layoutId as turns
-// change, a colour-saturated name, and a warm tint on the section background.
-// Inactive sections are muted parchment ink. Nothing loud, nothing accidental.
-function ClassicScoreStrip({ game, playerSlots, isComputer, lang }: {
-  game: E.GameState; playerSlots: number[]; isComputer: boolean; lang: 'fr'|'ar';
-}) {
-  return (
-    <div style={{
-      flex: 1, minWidth: 0,
-      position: 'relative',
-      borderRadius: 8,
-      border: '1.5px solid #a07820',
-      background: 'linear-gradient(170deg, #fefdf6 0%, #f0e4c6 100%)',
-      boxShadow: '0 2px 8px rgba(0,0,0,0.30), inset 0 1px 0 rgba(255,255,255,0.85)',
-      overflow: 'hidden',
-      display: 'flex', flexDirection: 'row',
-    }}>
-      {/* Full-width gilt accent line across the top */}
-      <div style={{
-        position: 'absolute', top: 0, left: 0, right: 0, height: 2, zIndex: 2,
-        background: 'linear-gradient(90deg, rgba(160,120,32,0.08) 0%, rgba(201,162,39,0.68) 22%, rgba(201,162,39,0.68) 78%, rgba(160,120,32,0.08) 100%)',
-        pointerEvents: 'none',
-      }}/>
-
-      {playerSlots.map((slot, idx) => {
-        const isActive = game.activePlayer === slot && game.phase !== 'done';
-        const pieces   = game.pieces.filter(p => p.player === slot);
-        const name     = lang === 'ar' ? E.PLAYER_NAMES_AR[slot] : E.PLAYER_NAMES_FR[slot];
-        const clSolid  = CL_SOLID[slot  as 0|1|2|3];
-        const clBorder = CL_BORDER[slot as 0|1|2|3];
-        const clArrow  = CL_ARROW[slot  as 0|1|2|3];
-        const isAI     = isComputer && slot !== 0;
-
-        return (
-          <div key={slot} style={{
-            flex: 1, minWidth: 0,
-            position: 'relative',
-            display: 'flex', flexDirection: 'column',
-            alignItems: 'center', justifyContent: 'center',
-            gap: 3,
-            padding: '8px 4px 6px',
-            borderLeft: idx === 0 ? 'none' : '0.5px solid rgba(160,120,32,0.30)',
-            background: isActive ? `${clSolid}10` : 'transparent',
-            transition: 'background 0.45s',
-          }}>
-            {/* Player-colour top bar — slides via layoutId as the active player changes */}
-            {isActive && (
-              <motion.div
-                layoutId="classic-active-bar"
-                style={{
-                  position: 'absolute', top: 0, left: 0, right: 0, height: 3,
-                  background: clSolid, zIndex: 1,
-                }}
-                transition={{ type: 'spring', stiffness: 420, damping: 36 }}
-              />
-            )}
-
-            {/* Name row: colour pip + abbreviated name + optional AI icon */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
-              <div style={{
-                width: 5, height: 5, borderRadius: '50%',
-                background: clSolid,
-                opacity: isActive ? 1 : 0.52,
-                boxShadow: isActive ? `0 0 0 1px rgba(160,120,32,0.42)` : 'none',
-                flexShrink: 0, transition: 'opacity 0.4s',
-              }}/>
-              <span style={{
-                fontFamily: 'Rajdhani, sans-serif', fontWeight: 700, fontSize: 10,
-                color: isActive ? clArrow : 'rgba(100,70,20,0.42)',
-                letterSpacing: '0.06em', textTransform: 'uppercase', lineHeight: 1,
-                transition: 'color 0.4s',
-              }}>
-                {name.slice(0,4)}
-              </span>
-              {isAI && (
-                <Bot size={7}
-                  color={isActive ? clArrow : 'rgba(100,70,20,0.28)'}
-                  style={{ flexShrink: 0 }}/>
-              )}
-            </div>
-
-            {/* Pawn status pips — same palette as CornerDice progress dots */}
-            <div style={{ display: 'flex', gap: 3 }}>
-              {[0,1,2,3].map(i => {
-                const p  = pieces[i];
-                const st = !p ? 'none'
-                         : p.relPos === E.FINISHED_POS ? 'done'
-                         : p.relPos >= 0 ? 'on' : 'home';
-                return (
-                  <div key={i} style={{
-                    width: 5, height: 5, borderRadius: '50%',
-                    background: st === 'done' ? clSolid
-                              : st === 'on'   ? `${clSolid}bb`
-                              : st === 'home' ? `${clSolid}50`
-                              : 'rgba(180,140,40,0.10)',
-                    border: `0.5px solid ${st !== 'none' ? `${clBorder}72` : 'rgba(160,120,32,0.24)'}`,
-                    transition: 'all 0.3s',
-                  }}/>
-                );
-              })}
-            </div>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
 // ─── Hop animation constants ─────────────────────────────────────────────────
 interface HopStep { x: number; y: number }
 // Premium cubic-bezier easing: snappy ease-out-quart for lateral movement
@@ -2973,64 +2769,6 @@ const DustPuffEffect = memo(function DustPuffEffect({
   );
 }, (prev, next) => prev.x === next.x && prev.y === next.y);
 
-// ─── DZ sparkle trail — RETIRED ──────────────────────────────────────────────
-// The per-hop 8-point star glint under DZ pawns was removed by design. The
-// component and its event plumbing are kept (never spawned: spawnDzSparkle is
-// no longer called) so the BoardSVG prop surface stays untouched.
-// This is intentionally compact and neutral: it echoes the board's najma stars
-// and gilt inlay without borrowing any player's colour, expanding ring, or
-// particle flight. It sits beneath the pawn and fades within one hop interval.
-const DzSparkleTrailEffect = memo(function DzSparkleTrailEffect({
-  x, y, onDone,
-}: { x: number; y: number; onDone: () => void }) {
-  useEffect(() => {
-    const t = setTimeout(onDone, 340);
-    return () => clearTimeout(t);
-  }, [onDone]);
-
-  const GLINTS = [
-    { dx: 0,     dy: -0.015, r: 0.155, inner: 0.045, opacity: 0.78, delay: 0 },
-    { dx: -0.22, dy: 0.12,   r: 0.065, inner: 0.022, opacity: 0.52, delay: 0.025 },
-    { dx: 0.19,  dy: 0.09,   r: 0.050, inner: 0.017, opacity: 0.42, delay: 0.05 },
-  ] as const;
-
-  return (
-    <g pointerEvents="none">
-      {/* Diffuse gilt bloom keeps the stars seated in the ivory tile. */}
-      <motion.circle
-        cx={x} cy={y} r={0.22}
-        fill={DZ.BORDER_GOLD}
-        style={{ transformOrigin: `${x}px ${y}px` }}
-        initial={{ scale: 0.60, opacity: 0.16 }}
-        animate={{ scale: 1.75, opacity: 0 }}
-        transition={{ duration: 0.30, ease: 'easeOut' }}
-      />
-      {GLINTS.map((glint, index) => {
-        const gx = x + glint.dx;
-        const gy = y + glint.dy;
-        return (
-          <motion.polygon
-            key={index}
-            points={starPoints(gx, gy, glint.r, glint.inner, 8)}
-            fill={index === 0 ? '#FFF6D5' : DZ.BORDER_GOLD}
-            stroke={index === 0 ? DZ.BORDER_GOLD : 'none'}
-            strokeWidth={index === 0 ? 0.012 : 0}
-            style={{ transformOrigin: `${gx}px ${gy}px` }}
-            initial={{ scale: 0.45, opacity: 0 }}
-            animate={{ scale: [0.45, 1.18, 1.34], opacity: [0, glint.opacity, 0] }}
-            transition={{
-              duration: 0.31,
-              delay: glint.delay,
-              ease: 'easeOut',
-              times: [0, 0.26, 1],
-            }}
-          />
-        );
-      })}
-    </g>
-  );
-}, (prev, next) => prev.x === next.x && prev.y === next.y);
-
 // ─── Neon exit-modal pause support ────────────────────────────────────────────
 // While the "Save before quit?" modal is open, the Neon board must be fully
 // still behind the modal's semi-transparent backdrop: its bright neon pulses
@@ -3058,9 +2796,6 @@ type HopBurstEvent = { x: number; y: number; neon: string; id: number };
 // Classic-only per-step dust puff (see DustPuffEffect) — one fires at every
 // cell a pawn vacates mid-move, not just the final destination.
 type DustPuffEvent = { x: number; y: number; id: number };
-// DZ-only per-step gilt glints (see DzSparkleTrailEffect) — one trails each
-// vacated hop cell, independent of pawn colour and game-state resolution.
-type DzSparkleEvent = { x: number; y: number; id: number };
 type PieceAnim = {
   steps: HopStep[] | 'defeat' | null;
   startX?: number;   // piece's visual X before the hop starts (for axis-diff)
@@ -3105,9 +2840,6 @@ interface BoardSVGProps {
   dustPuffs: DustPuffEvent[];
   onDustPuffDone: (id: number) => void;
   onDustStep: (x: number, y: number) => void;
-  // DZ-only per-step sparkle trail — list permits overlapping glints on long moves.
-  dzSparkles: DzSparkleEvent[];
-  onDzSparkleDone: (id: number) => void;
   onDzSparkleStep: (x: number, y: number) => void;
   boardStyle?: BoardStyle;
   // Neon exit-modal pause (see SETTLE_TRANSITION above): while the "save before quit?"
@@ -3130,7 +2862,7 @@ const BoardSVG = memo(function BoardSVG({
   homeImpact, homeFinishVFX, onHomeFinishDone,
   hopBursts, onHopBurstDone, onHopStepLand,
   dustPuffs, onDustPuffDone, onDustStep,
-  dzSparkles, onDzSparkleDone, onDzSparkleStep,
+  onDzSparkleStep,
   boardStyle, paused, captureSpeakPulse,
   escapeMarkers, onEscapeMarkerDone,
 }: BoardSVGProps) {
@@ -4890,7 +4622,14 @@ const BoardSVG = memo(function BoardSVG({
       )}
 
     </>
-  ), [activeNeon, boardStyle, game, homeImpact, isClassic, isDz, isNormal, movableHighlights, animatingHomeSlots, safeCellOccupancy, isPaused]);
+  // Perf: narrow deps. This memo reads ONLY these four fields off `game` — `pieces`,
+  // `playerSlots`, `activePlayer`, `phase`. Do NOT add `game` back and do NOT read any
+  // other `game.*` field inside the block without adding it here, or the board will
+  // silently go stale. `game.pieces` identity is a safe proxy for piece contents: the
+  // engine never mutates a piece in place on a committed move (`doMove` copies with
+  // `pieces.map(p => ({...p}))`, `ludo-engine.ts:434`) and `doRoll` keeps the array.
+  // When a piece moves, `pieces` is a new array, so the memo re-runs as it must.
+  ), [activeNeon, boardStyle, game.pieces, game.playerSlots, game.activePlayer, game.phase, homeImpact, isClassic, isDz, isNormal, movableHighlights, animatingHomeSlots, safeCellOccupancy, isPaused]);
 
   return (
     <svg viewBox="0 0 15 15"
@@ -5302,6 +5041,17 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   const [showSettings, setShowSettings] = useState(false);
   const [showExitConfirm, setShowExitConfirm] = useState(false);
   const [restartKey, setRestartKey] = useState(0);
+  // ── Background pause (T1-01) ────────────────────────────────────────────────
+  // True while the document is hidden. The five turn-driving effects below
+  // (auto-pass, AI roll, AI move, auto-move, idle reminder) early-return while
+  // this is set, so a backgrounded match cannot keep resolving turns, playing
+  // commentary or buzzing the phone. It gates the *scheduling of a new turn*
+  // only: an animation already in flight when the app is hidden is left to
+  // finish on its own (aborting one is exactly what would wedge `isAnimating`
+  // / `rolling`), and on return every effect simply re-arms from current state —
+  // each one re-checks phase/movable/winner before doing anything, so nothing
+  // is skipped and nothing fires twice.
+  const [appHidden, setAppHidden] = useState(false);
   // Which player's voice line is currently audible, and whether it is a primary
   // line or a reply — drives the speaking aura on that player's corner panel.
   // Managed by voice-line-manager.
@@ -5381,17 +5131,6 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   }, []);
   const removeDustPuff = useCallback((id: number) => {
     setDustPuffs(prev => prev.filter(p => p.id !== id));
-  }, []);
-  // DZ-only per-step sparkle trail — separate state prevents either Classic or
-  // Neon from receiving a new effect or a changed animation path.
-  const [dzSparkles, setDzSparkles] = useState<DzSparkleEvent[]>([]);
-  const dzSparkleIdRef = useRef(0);
-  const spawnDzSparkle = useCallback((x: number, y: number) => {
-    const id = ++dzSparkleIdRef.current;
-    setDzSparkles(prev => [...prev, { x, y, id }]);
-  }, []);
-  const removeDzSparkle = useCallback((id: number) => {
-    setDzSparkles(prev => prev.filter(sparkle => sparkle.id !== id));
   }, []);
   // الهروب relief puffs — one per escaping piece, each self-removing when its
   // single exhale finishes (EscapeReliefMarker). A list because one move can
@@ -6087,6 +5826,31 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     return () => { stopVoiceLines(); resumeBgmForMenu(); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // ── Background pause listener (T1-01) ─────────────────────────────────────
+  // `visibilitychange` is what every WebView fires on minimise / app-switch;
+  // `pagehide` covers the app being killed outright. BGM is already stopped by
+  // sound-manager on the same events — this is the game-turn half of it. Voice
+  // lines are silenced immediately on hide (audio the player cannot hear
+  // anyway); nothing else is torn down, so there is no resume protocol to get
+  // wrong: on return, `appHidden` simply flips back and the effects re-arm.
+  useEffect(() => {
+    if (typeof document === 'undefined') return undefined;
+    const onHide = () => {
+      setAppHidden(true);
+      stopVoiceLines();
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') onHide();
+      else setAppHidden(false);
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', onHide);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', onHide);
+    };
+  }, []);
+
   // ── Win haptic — fires exactly once, the moment game.winner is first set ─
   useEffect(() => {
     if (game.winner === null) return;
@@ -6109,7 +5873,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
 
   // ── Auto-pass when no valid moves — blocked while animation is in flight ─
   useEffect(() => {
-    if (showExitConfirm || game.phase !== 'selecting' || game.movable.length > 0 || game.winner || isAnimating) return;
+    if (appHidden || showExitConfirm || game.phase !== 'selecting' || game.movable.length > 0 || game.winner || isAnimating) return;
     // All still in home + not a 6: nothing can leave, so pass through faster.
     // Every other no-move case (pawns already on the track) keeps the 1080ms beat.
     const allHome = game.pieces
@@ -6118,26 +5882,26 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     const passMs = allHome && game.dice !== 6 ? 400 : 1080;
     const t = setTimeout(() => setGame(E.autoPassTurn), passMs);
     return () => clearTimeout(t);
-  }, [showExitConfirm, game.phase, game.movable.length, game.winner, isAnimating]);
+  }, [appHidden, showExitConfirm, game.phase, game.movable.length, game.winner, isAnimating]);
 
   // ── AI roll ───────────────────────────────────────────────────────────────
   useEffect(() => {
-    if (showExitConfirm || !isComputer || game.activePlayer === humanPlayer) return;
+    if (appHidden || showExitConfirm || !isComputer || game.activePlayer === humanPlayer) return;
     if (game.phase !== 'rolling' || rolling || game.winner) return;
     playVoiceLine('ai_thinking', { speaker: game.activePlayer });
     const t = setTimeout(handleRoll, 620 + Math.random() * 320);
     return () => clearTimeout(t);
-  }, [showExitConfirm, isComputer, game.activePlayer, game.phase, rolling, game.winner, handleRoll]);
+  }, [appHidden, showExitConfirm, isComputer, game.activePlayer, game.phase, rolling, game.winner, handleRoll]);
 
   // ── AI move — blocked while animation is in flight ────────────────────────
   useEffect(() => {
-    if (showExitConfirm || !isComputer || game.activePlayer === humanPlayer) return;
+    if (appHidden || showExitConfirm || !isComputer || game.activePlayer === humanPlayer) return;
     if (game.phase !== 'selecting' || !game.movable.length || game.winner || isAnimating) return;
     const pid = E.aiPickMove(game);
     if (!pid) return;
     const t = setTimeout(() => triggerMove(pid), 480);
     return () => clearTimeout(t);
-  }, [showExitConfirm, isComputer, game.activePlayer, game.phase, game.movable.length, game.winner, isAnimating, triggerMove]);
+  }, [appHidden, showExitConfirm, isComputer, game.activePlayer, game.phase, game.movable.length, game.winner, isAnimating, triggerMove]);
 
   // ── Auto-move: single actionable choice ──────────────────────────────────
   // Human turns only. When the roll's legal moves collapse to one real option
@@ -6148,20 +5912,20 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   // the no-move auto-pass effect above: that one only fires when movable is
   // empty, this one only when it is not — the two can never conflict.
   useEffect(() => {
-    if (showExitConfirm || !isHumanTurn || game.phase !== 'selecting' || game.winner || isAnimating) return;
+    if (appHidden || showExitConfirm || !isHumanTurn || game.phase !== 'selecting' || game.winner || isAnimating) return;
     const pid = E.getAutoMovePawn(game);
     if (!pid) return;
     const t = setTimeout(() => triggerMove(pid), 480);
     return () => clearTimeout(t);
-  }, [showExitConfirm, isHumanTurn, game.activePlayer, game.phase, game.movable.length, game.winner, isAnimating, triggerMove]);
+  }, [appHidden, showExitConfirm, isHumanTurn, game.activePlayer, game.phase, game.movable.length, game.winner, isAnimating, triggerMove]);
 
   // ── Human idle reminder: 10s without rolling or moving ──────────────────
   useEffect(() => {
-    if (showExitConfirm || !isHumanTurn || game.winner || rolling || isAnimating) return;
+    if (appHidden || showExitConfirm || !isHumanTurn || game.winner || rolling || isAnimating) return;
     if (game.phase !== 'rolling' && game.phase !== 'selecting') return;
     const t = setTimeout(() => playVoiceLine('turn_reminder', { speaker: humanPlayer }), TURN_REMINDER_IDLE_MS);
     return () => clearTimeout(t);
-  }, [showExitConfirm, isHumanTurn, game.activePlayer, game.phase, game.diceRolled, game.movable.length, game.winner, rolling, isAnimating]);
+  }, [appHidden, showExitConfirm, isHumanTurn, game.activePlayer, game.phase, game.diceRolled, game.movable.length, game.winner, rolling, isAnimating]);
 
   // ── Cleanup ───────────────────────────────────────────────────────────────
   useEffect(() => () => {
@@ -6409,8 +6173,6 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
               dustPuffs={dustPuffs}
               onDustPuffDone={removeDustPuff}
               onDustStep={handleClassicDustStep}
-              dzSparkles={dzSparkles}
-              onDzSparkleDone={removeDzSparkle}
               onDzSparkleStep={handleDzSparkleStep}
               boardStyle={boardStyle}
               paused={exitPause}

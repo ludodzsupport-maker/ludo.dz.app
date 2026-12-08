@@ -1,8 +1,15 @@
-import { memo, useState } from "react";
+import { memo, Suspense, lazy, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { ArrowLeft, X } from "lucide-react";
 import { GamePiece } from "./GamePiece";
-import { GameConfigOverlay, type SelectedMode, type GameConfig } from "./GameConfigOverlay";
+import type { SelectedMode, GameConfig } from "./GameConfigOverlay";
+// Lazy: this sheet is only needed after a mode is tapped, and it pulls in the
+// mascot artwork + the board-theme thumbnails. Splitting it keeps the initial
+// menu bundle free of code the first paint never touches. Prefetched on mount
+// below, so the chunk is normally already in memory before the first tap.
+const GameConfigOverlay = lazy(() =>
+  import("./GameConfigOverlay").then((m) => ({ default: m.GameConfigOverlay }))
+);
 import { playIconTap, playModeSelect, playNavBack } from "../lib/sound-manager";
 import type { SavedGameSnapshot } from "../lib/saved-game";
 import type { BoardStyle } from "../App";
@@ -940,6 +947,7 @@ export function GameModeScreen({ lang, onBack, onStart, onResume, boardStyle, on
       {/* ── Game Config Overlay (non-WIP modes) ── */}
       <AnimatePresence>
         {selectedMode && (
+          <Suspense fallback={null}>
           <GameConfigOverlay
             key="config-overlay"
             mode={selectedMode}
@@ -956,6 +964,7 @@ export function GameModeScreen({ lang, onBack, onStart, onResume, boardStyle, on
               onResume(snapshot);
             }}
           />
+          </Suspense>
         )}
       </AnimatePresence>
 

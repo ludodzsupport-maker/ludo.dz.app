@@ -31,12 +31,10 @@ export function readStoredBoardStyle(): BoardStyle | null {
     const raw = window.localStorage.getItem(BOARD_STYLE_STORAGE_KEY);
     if (!raw) return null;
     if (!isBoardStyle(raw)) {
-      console.warn('[board-style] invalid stored value discarded', { key: BOARD_STYLE_STORAGE_KEY, raw });
       return null;
     }
     return raw;
   } catch (error) {
-    console.warn('[board-style] read failed', { key: BOARD_STYLE_STORAGE_KEY, error });
     return null;
   }
 }
@@ -47,6 +45,5 @@ export function writeStoredBoardStyle(style: BoardStyle): void {
   try {
     window.localStorage.setItem(BOARD_STYLE_STORAGE_KEY, style);
   } catch (error) {
-    console.warn('[board-style] write failed', { key: BOARD_STYLE_STORAGE_KEY, style, error });
   }
 }
