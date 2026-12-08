@@ -1874,11 +1874,11 @@ export const playModeSelect = playSelection;
 // material's own edges.
 
 /** Which background-music track the player has selected. 1 is the default. */
-export type BgmTrackId = 1 | 2 | 3 | 4 | 5 | 6;
+export type BgmTrackId = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
 export interface BgmTrackConfig {
   id: BgmTrackId;
-  nameKey: "musicTrack1" | "musicTrack2" | "musicTrack3" | "musicTrack4" | "musicTrack5" | "musicTrack6";
+  nameKey: "musicTrack1" | "musicTrack2" | "musicTrack3" | "musicTrack4" | "musicTrack5" | "musicTrack6" | "musicTrack7";
   file: string;
 }
 
@@ -1890,6 +1890,7 @@ export const BGM_TRACKS: readonly BgmTrackConfig[] = [
   { id: 4, nameKey: "musicTrack4", file: "sounds/bgm-rai-oran-loop.mp3" },
   { id: 5, nameKey: "musicTrack5", file: "sounds/bgm-kabylie-loop.mp3" },
   { id: 6, nameKey: "musicTrack6", file: "sounds/bgm-chaoui-noces-loop.mp3" },
+  { id: 7, nameKey: "musicTrack7", file: "sounds/bgm-fierte-dz-loop.mp3" },
 ];
 
 const BGM_STORAGE_KEY = "ludo-dz:bgm-enabled";
@@ -1902,6 +1903,7 @@ const BGM_TRACK_URLS: Record<BgmTrackId, string> = {
   4: BGM_TRACKS[3].file,
   5: BGM_TRACKS[4].file,
   6: BGM_TRACKS[5].file,
+  7: BGM_TRACKS[6].file,
 };
 const DEFAULT_BGM_TRACK: BgmTrackId = 1;
 const BGM_TARGET_VOLUME = 0.20;      // balanced, non-distracting bed level per spec (~0.20)
