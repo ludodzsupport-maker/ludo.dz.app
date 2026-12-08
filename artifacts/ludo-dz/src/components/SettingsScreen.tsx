@@ -13,6 +13,10 @@ import {
   setBgmEnabled,
   getBgmVolume,
   setBgmVolume,
+  getBgmTrack,
+  setBgmTrack,
+  BGM_TRACKS,
+  type BgmTrackId,
   playLanguageChange,
   playNavBack,
   playSelection,
@@ -56,6 +60,9 @@ const T = {
     music:       "Musique de Fond",
     musicSub:    "Ambiance sonore pendant le jeu",
     musicVolume: "Volume musique",
+    musicTrack1: "Classique",
+    musicTrack2: "Nuits du désert",
+    musicTrack3: "Chaâbi DZ",
     vibration:   "Vibrations",
     vibrationSub:"Retour haptique lors des actions",
 
@@ -94,6 +101,9 @@ const T = {
     music:       "موسيقى الخلفية",
     musicSub:    "الأجواء الصوتية أثناء اللعب",
     musicVolume: "مستوى الموسيقى",
+    musicTrack1: "كلاسيكية",
+    musicTrack2: "ليالي الصحراء",
+    musicTrack3: "شعبي DZ",
     vibration:   "الاهتزاز",
     vibrationSub:"اهتزاز الجهاز عند كل حركة",
 
@@ -198,6 +208,7 @@ export function SettingsScreen({ lang, setLang, boardStyle, setBoardStyle, onBac
   const [voiceVolume, setVoiceVolume] = useState(getVoiceLineVolume());
   const [music,      setMusic]      = useState(isBgmEnabled());
   const [musicVolume, setMusicVolume] = useState(getBgmVolume());
+  const [bgmTrack,   setBgmTrackState] = useState<BgmTrackId>(() => getBgmTrack());
   const [vibration,  setVibration]  = useState(isHapticsEnabled());
   const [langOpen,   setLangOpen]   = useState(false);
   const [boardOpen,  setBoardOpen]  = useState(false);
@@ -244,6 +255,12 @@ export function SettingsScreen({ lang, setLang, boardStyle, setBoardStyle, onBac
     const next = Number.isFinite(raw) ? Math.min(1, Math.max(0, raw / 100)) : musicVolume;
     setBgmVolume(next);
     setMusicVolume(next);
+  };
+  const handleBgmTrackChange = (track: BgmTrackId) => {
+    if (!music || track === bgmTrack) return;
+    playSelection();
+    setBgmTrackState(track);
+    setBgmTrack(track);
   };
   // Vibrations is fully independent from Sound Effects / Music: its own
   // storage key and gate inside the haptics manager, same pattern as BGM.
@@ -601,6 +618,75 @@ export function SettingsScreen({ lang, setLang, boardStyle, setBoardStyle, onBac
                 className="min-w-0 flex-1 accent-[#B44FFF] disabled:opacity-40"
               />
               <span className="w-10 text-end text-[10px] font-heading font-bold text-white/55 flex-shrink-0">{musicVolumePercent}%</span>
+            </div>
+            <div
+              role="radiogroup"
+              aria-label={t.music}
+              className="mt-3 flex flex-col gap-1 rounded-xl p-1.5"
+              style={{
+                background: "rgba(6, 2, 16, 0.65)",
+                border: "1px solid rgba(180,79,255,0.18)",
+              }}
+            >
+              <style>{`@keyframes bgmEqBar{0%,100%{transform:scaleY(0.35)}50%{transform:scaleY(1)}}`}</style>
+              {BGM_TRACKS.map((track) => {
+                const selected = bgmTrack === track.id;
+                return (
+                  <button
+                    key={track.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    disabled={!music}
+                    onClick={() => handleBgmTrackChange(track.id)}
+                    className="flex items-center gap-3 rounded-lg px-2.5 py-2 text-start transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                    style={
+                      selected
+                        ? {
+                            background: "rgba(180,79,255,0.22)",
+                            color: "#ffffff",
+                            border: "1px solid rgba(180,79,255,0.50)",
+                            boxShadow: "0 0 12px rgba(180,79,255,0.18)",
+                          }
+                        : {
+                            background: "transparent",
+                            color: "rgba(255,255,255,0.60)",
+                            border: "1px solid transparent",
+                          }
+                    }
+                  >
+                    <span
+                      className="w-4 text-center text-[11px] font-heading font-bold flex-shrink-0"
+                      style={{ color: selected ? "#D58CFF" : "rgba(255,255,255,0.35)" }}
+                    >
+                      {track.id}
+                    </span>
+                    <span className="flex-1 min-w-0 truncate text-[12px] font-heading font-bold">
+                      {t[track.nameKey]}
+                    </span>
+                    {selected && (
+                      <span
+                        aria-hidden="true"
+                        className="flex items-end gap-[2px] h-3 flex-shrink-0"
+                      >
+                        {[0, 0.2, 0.4].map((delay, idx) => (
+                          <span
+                            key={idx}
+                            className="w-[2.5px] h-full rounded-full origin-bottom"
+                            style={{
+                              background: "#B44FFF",
+                              transform: music ? undefined : "scaleY(0.45)",
+                              animation: music
+                                ? `bgmEqBar 0.85s ease-in-out ${delay}s infinite`
+                                : "none",
+                            }}
+                          />
+                        ))}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
           </motion.div>
 

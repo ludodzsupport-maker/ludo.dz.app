@@ -1852,11 +1852,18 @@ export const playStartPress = playPrimaryAction;
 export const playModeSelect = playSelection;
 
 // ─── Background Music (BGM) ────────────────────────────────────────────────
-// A single seamless ambient loop, completely independent from the "Sound
-// Effects" system above: its own localStorage key, its own enabled flag, and
-// its own playback lifecycle. Bound to the "موسيقى الخلفية" (Background
-// Music) toggle in Settings — nothing else starts or stops it, and it never
-// checks `soundEnabled`.
+// Seamless ambient loops, completely independent from the "Sound Effects"
+// system above: their own localStorage keys, their own enabled flag, and
+// their own playback lifecycle. Bound to the "موسيقى الخلفية" (Background
+// Music) toggle in Settings — nothing else starts or stops them, and they
+// never check `soundEnabled`.
+//
+// Two tracks share one playback engine: Track 1 (`bgm-ambient-loop.mp3`,
+// the original ambient bed) and Track 2 (`bgm-algerian-loop.mp3`, a Hijaz /
+// chaabi sibling at the same tempo and loudness). Only the selected track
+// is ever fetched, decoded, or held in memory — switching evicts the old
+// buffer, so the two tracks are never resident at once. Track 1 remains
+// the default; existing players hear no change unless they pick Track 2.
 //
 // Loop technique: native `loop = true` playback is only gapless if the
 // source file's own start/end samples line up exactly, which a generated
@@ -1866,13 +1873,36 @@ export const playModeSelect = playSelection;
 // seamless loop (no gap, no click, no pop) regardless of the source
 // material's own edges.
 
+/** Which background-music track the player has selected. 1 is the default. */
+export type BgmTrackId = 1 | 2 | 3;
+
+export interface BgmTrackConfig {
+  id: BgmTrackId;
+  nameKey: "musicTrack1" | "musicTrack2" | "musicTrack3";
+  file: string;
+}
+
+/** Single source of truth for all background-music tracks. */
+export const BGM_TRACKS: readonly BgmTrackConfig[] = [
+  { id: 1, nameKey: "musicTrack1", file: "sounds/bgm-ambient-loop.mp3" },
+  { id: 2, nameKey: "musicTrack2", file: "sounds/bgm-algerian-loop.mp3" },
+  { id: 3, nameKey: "musicTrack3", file: "sounds/bgm-chaabi-loop.mp3" },
+];
+
 const BGM_STORAGE_KEY = "ludo-dz:bgm-enabled";
 const BGM_VOLUME_STORAGE_KEY = "ludo-dz:bgm-volume";
-const BGM_URL = "sounds/bgm-ambient-loop.mp3";
+const BGM_TRACK_STORAGE_KEY = "ludo-dz:bgm-track";
+const BGM_TRACK_URLS: Record<BgmTrackId, string> = {
+  1: BGM_TRACKS[0].file,
+  2: BGM_TRACKS[1].file,
+  3: BGM_TRACKS[2].file,
+};
+const DEFAULT_BGM_TRACK: BgmTrackId = 1;
 const BGM_TARGET_VOLUME = 0.20;      // balanced, non-distracting bed level per spec (~0.20)
 const DEFAULT_BGM_VOLUME = 1.0;      // slider default (100 % of BGM_TARGET_VOLUME)
 const BGM_FADE_IN_SEC = 1.2;
 const BGM_FADE_OUT_SEC = 1.0;
+const BGM_TRACK_CROSSFADE_SEC = 0.6; // overlap window when switching tracks mid-playback
 const BGM_LOOP_CROSSFADE_SEC = 1.6;  // overlap window that hides any seam at the loop boundary
 const BGM_SCHEDULE_LOOKAHEAD_SEC = 3; // JS-timer lead time before each pass's actual start
 
@@ -1901,10 +1931,41 @@ function readStoredBgmVolume(): number {
   }
 }
 
+function readStoredBgmTrack(): BgmTrackId {
+  if (typeof window === "undefined") return DEFAULT_BGM_TRACK;
+  try {
+    const raw = window.localStorage.getItem(BGM_TRACK_STORAGE_KEY);
+    if (raw === "2") return 2;
+    if (raw === "3") return 3;
+    return DEFAULT_BGM_TRACK;
+  } catch {
+    return DEFAULT_BGM_TRACK;
+  }
+}
+
+function persistBgmTrack(track: BgmTrackId): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(BGM_TRACK_STORAGE_KEY, String(track));
+  } catch {
+    // ignore storage failures (e.g. private browsing)
+  }
+}
+
 let bgmEnabled = readStoredBgmPreference();
 let bgmVolume = readStoredBgmVolume();
+let bgmTrack = readStoredBgmTrack();
+// Decoded buffer for the *selected* track only. The other track is never
+// fetched or held, so at most one track's audio is ever in memory.
 let bgmBuffer: AudioBuffer | null = null;
+let bgmBufferTrack: BgmTrackId | null = null;
 let bgmLoadPromise: Promise<AudioBuffer | null> | null = null;
+let bgmLoadTrack: BgmTrackId | null = null;
+// Buffer the running session is looping. Captured at `startBgm` so that a
+// track switch loading the next buffer can never retarget a session that is
+// still playing the previous track (see `setBgmTrack`).
+let bgmSessionBuffer: AudioBuffer | null = null;
+let bgmSessionTrack: BgmTrackId | null = null;
 let bgmMasterGain: GainNode | null = null;
 let bgmActiveSources: AudioBufferSourceNode[] = [];
 let bgmSchedulerTimer: ReturnType<typeof setTimeout> | null = null;
@@ -1918,6 +1979,11 @@ export function isBgmEnabled(): boolean {
 /** Current BGM volume level (0–1), persisted independently of the on/off toggle. */
 export function getBgmVolume(): number {
   return bgmVolume;
+}
+
+/** Currently selected background-music track (1 or 2), persisted across reloads. Defaults to 1. */
+export function getBgmTrack(): BgmTrackId {
+  return bgmTrack;
 }
 
 /**
@@ -1944,42 +2010,62 @@ export function setBgmVolume(volume: number): void {
   }
 }
 
-function loadBgmBuffer(context: AudioContext): Promise<AudioBuffer | null> {
-  if (bgmBuffer) return Promise.resolve(bgmBuffer);
-  if (bgmLoadPromise) return bgmLoadPromise;
+/**
+ * Fetches + decodes the requested track's buffer. Lazy by design: only the
+ * track passed in is ever loaded, and the decoded buffer is cached only
+ * while that track is still the selected one — a load that finishes after
+ * the player switched away is discarded instead of being kept, so the two
+ * tracks are never resident at once. A failed fetch/decode resolves to
+ * `null` (never throws) and clears the in-flight promise so a later attempt
+ * (e.g. the next toggle-on) can retry.
+ */
+function loadBgmBuffer(context: AudioContext, track: BgmTrackId): Promise<AudioBuffer | null> {
+  if (bgmBuffer && bgmBufferTrack === track) return Promise.resolve(bgmBuffer);
+  if (bgmLoadPromise && bgmLoadTrack === track) return bgmLoadPromise;
 
   const base = typeof import.meta !== "undefined" && import.meta.env?.BASE_URL ? import.meta.env.BASE_URL : "/";
-  bgmLoadPromise = fetch(`${base}${BGM_URL}`)
+  const promise = fetch(`${base}${BGM_TRACK_URLS[track]}`)
     .then((response) => {
       if (!response.ok) throw new Error(`bgm fetch failed: ${response.status}`);
       return response.arrayBuffer();
     })
     .then((data) => context.decodeAudioData(data))
     .then((buffer) => {
-      bgmBuffer = buffer;
+      // Cache only if this track is still selected; otherwise discard the
+      // decoded audio so the unselected track is never held in memory.
+      if (track === bgmTrack) {
+        bgmBuffer = buffer;
+        bgmBufferTrack = track;
+      }
       return buffer;
     })
-    .catch(() => {
-      // A failed fetch/decode must never crash the game. Clear the promise so
-      // a later attempt (e.g. the next toggle-on) can retry.
-      bgmLoadPromise = null;
-      return null;
-    });
+    .catch(() => null);
 
-  return bgmLoadPromise;
+  bgmLoadPromise = promise;
+  bgmLoadTrack = track;
+  void promise.then(() => {
+    if (bgmLoadPromise === promise) {
+      bgmLoadPromise = null;
+      bgmLoadTrack = null;
+    }
+  });
+
+  return promise;
 }
 
-// Warm-load the BGM bed, but only once the page is idle. The 801 KB bed used
-// to be fetched+decoded at module import, i.e. it competed with the splash
-// screen's first paint. Nothing can hear it before a user gesture anyway: the
-// AudioContext is suspended until then, and `startBgm` (called from that same
-// gesture) re-requests the buffer itself and resumes once the load settles —
-// so deferring costs a fade-in, never a missing bed. Falls back to a timer on
-// browsers without requestIdleCallback.
+// Warm-load the selected BGM bed, but only once the page is idle. The 801 KB
+// bed used to be fetched+decoded at module import, i.e. it competed with the
+// splash screen's first paint. Nothing can hear it before a user gesture
+// anyway: the AudioContext is suspended until then, and `startBgm` (called
+// from that same gesture) re-requests the buffer itself and resumes once the
+// load settles — so deferring costs a fade-in, never a missing bed. Only the
+// selected track warms: Track 2 is never fetched at startup unless the
+// player has actually chosen it. Falls back to a timer on browsers without
+// requestIdleCallback.
 if (typeof window !== "undefined") {
   const warmBgm = () => {
     const warmBgmContext = getSynthAudioContext();
-    if (warmBgmContext) void loadBgmBuffer(warmBgmContext);
+    if (warmBgmContext) void loadBgmBuffer(warmBgmContext, bgmTrack);
   };
   const idle = (window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number }).requestIdleCallback;
   if (typeof idle === "function") idle(warmBgm, { timeout: 4000 });
@@ -1995,7 +2081,10 @@ if (typeof window !== "undefined") {
  * whether the source file's raw start/end samples actually match.
  */
 function scheduleBgmLoopIteration(context: AudioContext, startTime: number): void {
-  const buffer = bgmBuffer;
+  // Loop the session's own buffer, not the cache: during a track switch the
+  // cache may already hold the next track while this session must keep
+  // looping the previous one until the crossfade hands over.
+  const buffer = bgmSessionBuffer;
   if (!buffer || !bgmMasterGain) return;
 
   const duration = buffer.duration;
@@ -2040,15 +2129,17 @@ function scheduleBgmLoopIteration(context: AudioContext, startTime: number): voi
  * No-op if already running or currently disabled. Must be called during/
  * after a real user gesture so `context.resume()` (called by the caller)
  * satisfies autoplay policy — see `setBgmEnabled` and the first-interaction
- * listener below.
+ * listener below. `fadeInSec` defaults to the normal fade-in; a track
+ * switch passes the shorter crossfade window so the new track rises over
+ * the old track's fade-out instead of from silence.
  */
-function startBgm(context: AudioContext): void {
+function startBgm(context: AudioContext, fadeInSec: number = BGM_FADE_IN_SEC): void {
   if (bgmIsRunning || !bgmEnabled) return;
 
-  const buffer = bgmBuffer;
+  const buffer = bgmBuffer && bgmBufferTrack === bgmTrack ? bgmBuffer : null;
   if (!buffer) {
     // Not decoded yet — retry once the load settles, if still wanted.
-    void loadBgmBuffer(context).then((loaded) => {
+    void loadBgmBuffer(context, bgmTrack).then((loaded) => {
       if (loaded && bgmEnabled && !bgmIsRunning) startBgm(context);
     });
     return;
@@ -2057,7 +2148,7 @@ function startBgm(context: AudioContext): void {
   const masterGain = context.createGain();
   const targetLevel = BGM_TARGET_VOLUME * bgmVolume;
   masterGain.gain.setValueAtTime(0.0001, context.currentTime);
-  masterGain.gain.linearRampToValueAtTime(targetLevel, context.currentTime + BGM_FADE_IN_SEC);
+  masterGain.gain.linearRampToValueAtTime(targetLevel, context.currentTime + fadeInSec);
 
   // Gentle high-shelf cut carves out the mid-high range so pawn taps and
   // dice rolls stay clearly audible on top of the bed instead of getting
@@ -2071,25 +2162,31 @@ function startBgm(context: AudioContext): void {
 
   masterGain.connect(toneFilter).connect(getSfxDestination(context));
   bgmMasterGain = masterGain;
+  bgmSessionBuffer = buffer;
+  bgmSessionTrack = bgmTrack;
   bgmActiveSources = [];
   bgmIsRunning = true;
   scheduleBgmLoopIteration(context, context.currentTime);
 }
 
 /**
- * Fades BGM out over `BGM_FADE_OUT_SEC`, then stops and releases every
- * active source. No-op if BGM isn't running. Captures the fading gain node
- * and sources in local closures before resetting the module's live state, so
- * a quick toggle-off-then-on-again starts a clean new session instead of
- * racing with this fade-out's cleanup.
+ * Fades BGM out over `fadeOutSec` (default `BGM_FADE_OUT_SEC`), then stops
+ * and releases every active source. No-op if BGM isn't running. Captures
+ * the fading gain node and sources in local closures before resetting the
+ * module's live state, so a quick toggle-off-then-on-again starts a clean
+ * new session instead of racing with this fade-out's cleanup. A track
+ * switch passes the shorter crossfade window so the old track ducks under
+ * the new track's fade-in.
  */
-function stopBgm(context: AudioContext): void {
+function stopBgm(context: AudioContext, fadeOutSec: number = BGM_FADE_OUT_SEC): void {
   if (!bgmIsRunning) return;
   bgmIsRunning = false;
 
   const fadingGain = bgmMasterGain;
   const fadingSources = bgmActiveSources;
   bgmMasterGain = null;
+  bgmSessionBuffer = null;
+  bgmSessionTrack = null;
   bgmActiveSources = [];
   if (bgmSchedulerTimer !== null) {
     clearTimeout(bgmSchedulerTimer);
@@ -2101,7 +2198,7 @@ function stopBgm(context: AudioContext): void {
     const current = fadingGain.gain.value;
     fadingGain.gain.cancelScheduledValues(now);
     fadingGain.gain.setValueAtTime(current, now);
-    fadingGain.gain.linearRampToValueAtTime(0.0001, now + BGM_FADE_OUT_SEC);
+    fadingGain.gain.linearRampToValueAtTime(0.0001, now + fadeOutSec);
   }
 
   setTimeout(() => {
@@ -2111,7 +2208,7 @@ function stopBgm(context: AudioContext): void {
     if (fadingGain) {
       try { fadingGain.disconnect(); } catch { /* already disconnected */ }
     }
-  }, BGM_FADE_OUT_SEC * 1000 + 60);
+  }, fadeOutSec * 1000 + 60);
 }
 
 let bgmFirstGestureBound = false;
@@ -2206,6 +2303,40 @@ export function setBgmEnabled(enabled: boolean): void {
   } else {
     stopBgm(context);
   }
+}
+
+/**
+ * Switch between Track 1 and Track 2. Persists to localStorage, evicts the
+ * previously cached track buffer so the two tracks are never held in memory
+ * at once, and — if BGM is currently playing — lazy-loads the newly
+ * selected track and crossfades (~600ms) with no gap or double playback.
+ */
+export function setBgmTrack(track: BgmTrackId): void {
+  if (track === bgmTrack) return;
+  bgmTrack = track;
+  persistBgmTrack(track);
+
+  // Release the unused track's decoded buffer immediately.
+  if (bgmBufferTrack !== track) {
+    bgmBuffer = null;
+    bgmBufferTrack = null;
+  }
+  if (bgmLoadTrack !== track) {
+    bgmLoadPromise = null;
+    bgmLoadTrack = null;
+  }
+
+  if (!bgmEnabled || !bgmIsRunning) return;
+  const context = getSynthAudioContext();
+  if (!context) return;
+
+  void context.resume().then(() => loadBgmBuffer(context, track)).then((loaded) => {
+    if (!loaded || bgmTrack !== track || !bgmEnabled) return;
+    if (bgmIsRunning) {
+      stopBgm(context, BGM_TRACK_CROSSFADE_SEC);
+    }
+    startBgm(context, BGM_TRACK_CROSSFADE_SEC);
+  }).catch(() => {});
 }
 
 /**
