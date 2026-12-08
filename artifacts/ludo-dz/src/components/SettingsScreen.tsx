@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState, type ChangeEvent } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { ArrowLeft, Globe, Volume2, Vibrate, Info, ChevronRight, Check } from "lucide-react";
+import { ArrowLeft, Globe, Volume2, Vibrate, Info, ChevronRight, ChevronDown, Check } from "lucide-react";
 import { GamePiece } from "./GamePiece";
 import { LoadingOverlay } from "./LoadingOverlay";
 
@@ -176,6 +176,103 @@ function NeonToggle({ value, onChange, neon }: { value: boolean; onChange: (v: b
         }}
       />
     </motion.button>
+  );
+}
+
+function BgmTrackPicker({
+  music,
+  selectedTrack,
+  translations,
+  onSelect,
+}: {
+  music: boolean;
+  selectedTrack: BgmTrackId;
+  translations: (typeof T)[keyof typeof T];
+  onSelect: (track: BgmTrackId) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const collapseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (collapseTimer.current !== null) clearTimeout(collapseTimer.current);
+  }, []);
+
+  const selected = BGM_TRACKS.find((track) => track.id === selectedTrack) ?? BGM_TRACKS[0];
+  const scheduleCollapse = (track: BgmTrackId) => {
+    onSelect(track);
+    if (collapseTimer.current !== null) clearTimeout(collapseTimer.current);
+    collapseTimer.current = setTimeout(() => {
+      setOpen(false);
+      collapseTimer.current = null;
+    }, 250);
+  };
+  const equalizer = (
+    <span aria-hidden="true" className="flex items-end gap-[2px] h-3 flex-shrink-0">
+      {[0, 0.2, 0.4].map((delay, idx) => (
+        <span
+          key={idx}
+          className="w-[2.5px] h-full rounded-full origin-bottom"
+          style={{
+            background: "#B44FFF",
+            transform: music ? undefined : "scaleY(0.45)",
+            animation: music ? `bgmEqBar 0.85s ease-in-out ${delay}s infinite` : "none",
+          }}
+        />
+      ))}
+    </span>
+  );
+
+  return (
+    <div className="mt-3 rounded-xl p-1.5" style={{ background: "rgba(6, 2, 16, 0.65)", border: "1px solid rgba(180,79,255,0.18)" }}>
+      <style>{`@keyframes bgmEqBar{0%,100%{transform:scaleY(0.35)}50%{transform:scaleY(1)}}`}</style>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-label={translations.music}
+        disabled={!music}
+        onClick={() => setOpen((value) => !value)}
+        className="flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-start transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+        style={{ background: "rgba(180,79,255,0.22)", color: "#ffffff", border: "1px solid rgba(180,79,255,0.50)", boxShadow: "0 0 12px rgba(180,79,255,0.18)" }}
+      >
+        <span className="w-4 text-center text-[11px] font-heading font-bold flex-shrink-0" style={{ color: "#D58CFF" }}>{selected.id}</span>
+        <span className="flex-1 min-w-0 truncate text-[12px] font-heading font-bold">{translations[selected.nameKey]}</span>
+        {equalizer}
+        <ChevronDown aria-hidden="true" className="h-4 w-4 flex-shrink-0" style={{ transform: open ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 250ms ease" }} />
+      </button>
+      <div
+        aria-hidden={!open}
+        className="grid"
+        style={{ gridTemplateRows: open ? "1fr" : "0fr", transition: "grid-template-rows 250ms ease" }}
+      >
+        <div className="min-h-0 overflow-hidden">
+          <div role="radiogroup" aria-label={translations.music} className="mt-1 flex flex-col gap-1">
+            {BGM_TRACKS.map((track) => {
+              const isSelected = selectedTrack === track.id;
+              return (
+                <button
+                  key={track.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={isSelected}
+                  tabIndex={open ? 0 : -1}
+                  disabled={!music}
+                  onClick={() => scheduleCollapse(track.id)}
+                  className="flex items-center gap-3 rounded-lg px-2.5 py-2 text-start transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                  style={isSelected ? {
+                    background: "rgba(180,79,255,0.22)", color: "#ffffff", border: "1px solid rgba(180,79,255,0.50)", boxShadow: "0 0 12px rgba(180,79,255,0.18)",
+                  } : {
+                    background: "transparent", color: "rgba(255,255,255,0.60)", border: "1px solid transparent",
+                  }}
+                >
+                  <span className="w-4 text-center text-[11px] font-heading font-bold flex-shrink-0" style={{ color: isSelected ? "#D58CFF" : "rgba(255,255,255,0.35)" }}>{track.id}</span>
+                  <span className="flex-1 min-w-0 truncate text-[12px] font-heading font-bold">{translations[track.nameKey]}</span>
+                  {isSelected && equalizer}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -627,75 +724,12 @@ export function SettingsScreen({ lang, setLang, boardStyle, setBoardStyle, onBac
               />
               <span className="w-10 text-end text-[10px] font-heading font-bold text-white/55 flex-shrink-0">{musicVolumePercent}%</span>
             </div>
-            <div
-              role="radiogroup"
-              aria-label={t.music}
-              className="mt-3 flex flex-col gap-1 rounded-xl p-1.5"
-              style={{
-                background: "rgba(6, 2, 16, 0.65)",
-                border: "1px solid rgba(180,79,255,0.18)",
-              }}
-            >
-              <style>{`@keyframes bgmEqBar{0%,100%{transform:scaleY(0.35)}50%{transform:scaleY(1)}}`}</style>
-              {BGM_TRACKS.map((track) => {
-                const selected = bgmTrack === track.id;
-                return (
-                  <button
-                    key={track.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={selected}
-                    disabled={!music}
-                    onClick={() => handleBgmTrackChange(track.id)}
-                    className="flex items-center gap-3 rounded-lg px-2.5 py-2 text-start transition-all disabled:opacity-40 disabled:cursor-not-allowed"
-                    style={
-                      selected
-                        ? {
-                            background: "rgba(180,79,255,0.22)",
-                            color: "#ffffff",
-                            border: "1px solid rgba(180,79,255,0.50)",
-                            boxShadow: "0 0 12px rgba(180,79,255,0.18)",
-                          }
-                        : {
-                            background: "transparent",
-                            color: "rgba(255,255,255,0.60)",
-                            border: "1px solid transparent",
-                          }
-                    }
-                  >
-                    <span
-                      className="w-4 text-center text-[11px] font-heading font-bold flex-shrink-0"
-                      style={{ color: selected ? "#D58CFF" : "rgba(255,255,255,0.35)" }}
-                    >
-                      {track.id}
-                    </span>
-                    <span className="flex-1 min-w-0 truncate text-[12px] font-heading font-bold">
-                      {t[track.nameKey]}
-                    </span>
-                    {selected && (
-                      <span
-                        aria-hidden="true"
-                        className="flex items-end gap-[2px] h-3 flex-shrink-0"
-                      >
-                        {[0, 0.2, 0.4].map((delay, idx) => (
-                          <span
-                            key={idx}
-                            className="w-[2.5px] h-full rounded-full origin-bottom"
-                            style={{
-                              background: "#B44FFF",
-                              transform: music ? undefined : "scaleY(0.45)",
-                              animation: music
-                                ? `bgmEqBar 0.85s ease-in-out ${delay}s infinite`
-                                : "none",
-                            }}
-                          />
-                        ))}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
+            <BgmTrackPicker
+              music={music}
+              selectedTrack={bgmTrack}
+              translations={t}
+              onSelect={handleBgmTrackChange}
+            />
           </motion.div>
 
           {/* Vibration */}
