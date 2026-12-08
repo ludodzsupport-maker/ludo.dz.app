@@ -1874,14 +1874,28 @@ export const playModeSelect = playSelection;
 // material's own edges.
 
 /** Which background-music track the player has selected. 1 is the default. */
-export type BgmTrackId = 1 | 2;
+export type BgmTrackId = 1 | 2 | 3;
+
+export interface BgmTrackConfig {
+  id: BgmTrackId;
+  nameKey: "musicTrack1" | "musicTrack2" | "musicTrack3";
+  file: string;
+}
+
+/** Single source of truth for all background-music tracks. */
+export const BGM_TRACKS: readonly BgmTrackConfig[] = [
+  { id: 1, nameKey: "musicTrack1", file: "sounds/bgm-ambient-loop.mp3" },
+  { id: 2, nameKey: "musicTrack2", file: "sounds/bgm-algerian-loop.mp3" },
+  { id: 3, nameKey: "musicTrack3", file: "sounds/bgm-chaabi-loop.mp3" },
+];
 
 const BGM_STORAGE_KEY = "ludo-dz:bgm-enabled";
 const BGM_VOLUME_STORAGE_KEY = "ludo-dz:bgm-volume";
 const BGM_TRACK_STORAGE_KEY = "ludo-dz:bgm-track";
 const BGM_TRACK_URLS: Record<BgmTrackId, string> = {
-  1: "sounds/bgm-ambient-loop.mp3",
-  2: "sounds/bgm-algerian-loop.mp3",
+  1: BGM_TRACKS[0].file,
+  2: BGM_TRACKS[1].file,
+  3: BGM_TRACKS[2].file,
 };
 const DEFAULT_BGM_TRACK: BgmTrackId = 1;
 const BGM_TARGET_VOLUME = 0.20;      // balanced, non-distracting bed level per spec (~0.20)
@@ -1921,7 +1935,9 @@ function readStoredBgmTrack(): BgmTrackId {
   if (typeof window === "undefined") return DEFAULT_BGM_TRACK;
   try {
     const raw = window.localStorage.getItem(BGM_TRACK_STORAGE_KEY);
-    return raw === "2" ? 2 : DEFAULT_BGM_TRACK;
+    if (raw === "2") return 2;
+    if (raw === "3") return 3;
+    return DEFAULT_BGM_TRACK;
   } catch {
     return DEFAULT_BGM_TRACK;
   }
