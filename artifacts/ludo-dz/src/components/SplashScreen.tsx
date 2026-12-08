@@ -15,8 +15,8 @@
  */
 
 import { memo } from "react";
-import { motion, useAnimationControls, useReducedMotion } from "framer-motion";
-import { useEffect, useState } from "react";
+import { motion, useAnimationControls, useIsPresent, useReducedMotion } from "framer-motion";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 
 // ── Brand palette ──────────────────────────────────────────────────────
@@ -278,6 +278,10 @@ const TAP_PROMPT_DELAY_MS = 1900;
 
 export function SplashScreen({ lang, onDismiss }: SplashScreenProps) {
   const reduced    = useReducedMotion() ?? false;
+  const isPresent  = useIsPresent();
+  const [inflatedLetters, setInflatedLetters] = useState<number[]>([]);
+  const [exitStyles, setExitStyles] = useState<Record<number, { transform: string; shine: string; depth: string }> | null>(null);
+  const letterRefs = useRef<Record<number, HTMLSpanElement | null>>({});
   const subtitle   = lang === "fr" ? "Le Ludo Algérien"    : "لودو جزائري";
   const loadingTxt = lang === "fr" ? "Chargement en cours" : "جارٍ التحميل";
   const tapTxt     = lang === "fr" ? "Appuyez pour continuer" : "انقر للمتابعة";
@@ -287,6 +291,22 @@ export function SplashScreen({ lang, onDismiss }: SplashScreenProps) {
     const timer = setTimeout(() => setShowTapPrompt(true), TAP_PROMPT_DELAY_MS);
     return () => clearTimeout(timer);
   }, []);
+
+  // Snapshot each CSS transform once at exit, so even an interrupted inflation
+  // deflates smoothly without changing the existing splash exit transition.
+  useLayoutEffect(() => {
+    if (isPresent || reduced) return;
+    const styles: Record<number, { transform: string; shine: string; depth: string }> = {};
+    for (const [index, letter] of Object.entries(letterRefs.current)) {
+      if (!letter) continue;
+      styles[Number(index)] = {
+        transform: getComputedStyle(letter).transform,
+        shine: getComputedStyle(letter, "::after").opacity,
+        depth: getComputedStyle(letter, "::before").opacity,
+      };
+    }
+    setExitStyles(styles);
+  }, [isPresent, reduced]);
 
   return (
     <motion.div
@@ -336,22 +356,90 @@ export function SplashScreen({ lang, onDismiss }: SplashScreenProps) {
                 0%   { background-position: 0% 50%; }
                 100% { background-position: 200% 50%; }
               }
-              /* The first 550ms of each 3.5s cycle is the pop; the rest is a pause. */
-              @keyframes ludoSplashLetterPop {
+              @keyframes ludoBubbleInflate {
                 0% { transform: scale(1); }
-                5.5% { transform: scale(1.28); }
-                9.428571% { transform: scale(0.92); }
-                12.571429% { transform: scale(1.06); }
-                15.714286%, 100% { transform: scale(1); }
+                30% { transform: scaleX(1.30) scaleY(1.18) rotateX(8deg); }
+                55% { transform: scaleX(1.12) scaleY(1.26) rotateX(-4deg); }
+                75% { transform: scaleX(1.20) scaleY(1.14) rotateX(0deg); }
+                100% { transform: scale(1.16); }
+              }
+              @keyframes ludoBubbleBreathe {
+                0%, 100% { transform: scale(1.16); }
+                25% { transform: scale(1.1774); }
+                75% { transform: scale(1.1426); }
+              }
+              @keyframes ludoBubbleDeflate {
+                0% { transform: var(--bubble-exit-transform); }
+                70% { transform: scale(0.94); }
+                100% { transform: scale(1); }
+              }
+              @keyframes ludoBubbleShine {
+                0% { opacity: 0; background-position: 100% 0%; }
+                40% { opacity: 0.5; }
+                100% { opacity: 0.32; background-position: 0% 0%; }
+              }
+              @keyframes ludoBubbleDepth {
+                from { opacity: 0; }
+                to { opacity: 1; }
+              }
+              @keyframes ludoBubbleShineFade {
+                from { opacity: var(--bubble-exit-shine); }
+                to { opacity: 0; }
+              }
+              @keyframes ludoBubbleDepthFade {
+                from { opacity: var(--bubble-exit-depth); }
+                to { opacity: 0; }
+              }
+              .ludo-bubble-shell {
+                display: inline-block;
+                perspective: 600px;
+              }
+              .ludo-splash-dz-letter::before, .ludo-splash-dz-letter::after {
+                content: attr(data-letter);
+                position: absolute;
+                inset: 0;
+                pointer-events: none;
+                color: transparent;
+                opacity: 0;
+              }
+              .ludo-splash-dz-letter::before {
+                text-shadow: 0 4px 7px var(--bubble-shadow);
+              }
+              .ludo-splash-dz-letter::after {
+                background: radial-gradient(ellipse at 12% 12%, rgba(255,255,255,0.9), transparent 32%);
+                background-size: 220% 220%;
+                background-position: 0% 0%;
+                -webkit-background-clip: text;
+                background-clip: text;
+              }
+              .ludo-bubble-shell[data-inflated="true"] .ludo-splash-dz-letter::before {
+                animation: ludoBubbleDepth 650ms ease-out forwards;
+              }
+              .ludo-bubble-shell[data-inflated="true"] .ludo-splash-dz-letter::after {
+                animation: ludoBubbleShine 650ms ease-out forwards;
+              }
+              .ludo-bubble-shell[data-inflated="true"][data-closing="true"] .ludo-splash-dz-letter::before {
+                animation: ludoBubbleDepthFade 280ms ease-out forwards;
+              }
+              .ludo-bubble-shell[data-inflated="true"][data-closing="true"] .ludo-splash-dz-letter::after {
+                animation: ludoBubbleShineFade 280ms ease-out forwards;
               }
               @media (prefers-reduced-motion: reduce) {
-                .ludo-splash-dz-letter { animation-name: none !important; }
+                .ludo-bubble-shell, .ludo-splash-dz-letter,
+                .ludo-splash-dz-letter::before, .ludo-splash-dz-letter::after {
+                  animation: none !important;
+                }
               }
             `}</style>
           )}
           {TITLE.map(({ ch, gold }, i) => (
             <motion.span
               key={i}
+              onAnimationComplete={gold && !reduced && isPresent ? (definition) => {
+                if (definition === "visible") {
+                  setInflatedLetters((letters) => letters.includes(i) ? letters : [...letters, i]);
+                }
+              } : undefined}
               style={{
                 fontFamily   : "'Rajdhani', 'Cairo', sans-serif",
                 fontWeight   : 700,
@@ -377,24 +465,39 @@ export function SplashScreen({ lang, onDismiss }: SplashScreenProps) {
               }
             >
               {gold ? (
-                <span className="ludo-splash-dz-letter" style={{
-                  display: "inline-block",
-                  transformOrigin: "center bottom",
-                  background: ch === "D"
-                    ? "linear-gradient(170deg, #2BB86A 0%, #26AF63 22%, #1EA258 55%, #18974F 82%, #14904B 100%)"
-                    : "linear-gradient(170deg, #E3263F 0%, #DD213B 22%, #D41A36 55%, #CD1431 82%, #C8102E 100%)",
-                  backgroundSize: "220% 100%",
-                  WebkitBackgroundClip: "text",
-                  backgroundClip: "text",
-                  filter: ch === "D"
-                    ? "drop-shadow(0 3px 16px rgba(43,184,106,0.95)) drop-shadow(0 0 22px rgba(43,184,106,0.5))"
-                    : "drop-shadow(0 3px 16px rgba(227,38,63,0.95)) drop-shadow(0 0 22px rgba(227,38,63,0.5))",
-                  animationName: !reduced ? "ludoSplashGoldShimmer, ludoSplashLetterPop" : undefined,
-                  animationDuration: !reduced ? "3.2s, 3.5s" : undefined,
-                  animationDelay: !reduced ? (ch === "D" ? "0s, 2.2s" : "0s, 2.38s") : undefined,
-                  animationIterationCount: !reduced ? "infinite, infinite" : undefined,
-                  animationTimingFunction: !reduced ? "ease-in-out, cubic-bezier(0.34, 1.56, 0.64, 1)" : undefined,
-                } as CSSProperties}>{ch}</span>
+                <span
+                  className="ludo-bubble-shell"
+                  data-inflated={inflatedLetters.includes(i)}
+                  data-closing={exitStyles !== null}
+                >
+                  <span className="ludo-splash-dz-letter" data-letter={ch}
+                    ref={(node) => { letterRefs.current[i] = node; }} style={{
+                    display: "inline-block",
+                    position: "relative",
+                    transformOrigin: "center bottom",
+                    "--bubble-shadow": ch === "D" ? "rgba(43,184,106,0.22)" : "rgba(227,38,63,0.22)",
+                    "--bubble-exit-transform": exitStyles?.[i]?.transform === "none" ? "scale(1)" : exitStyles?.[i]?.transform,
+                    "--bubble-exit-shine": exitStyles?.[i]?.shine,
+                    "--bubble-exit-depth": exitStyles?.[i]?.depth,
+                    background: ch === "D"
+                      ? "linear-gradient(170deg, #2BB86A 0%, #26AF63 22%, #1EA258 55%, #18974F 82%, #14904B 100%)"
+                      : "linear-gradient(170deg, #E3263F 0%, #DD213B 22%, #D41A36 55%, #CD1431 82%, #C8102E 100%)",
+                    backgroundSize: "220% 100%",
+                    WebkitBackgroundClip: "text",
+                    backgroundClip: "text",
+                    filter: ch === "D"
+                      ? "drop-shadow(0 3px 16px rgba(43,184,106,0.95)) drop-shadow(0 0 22px rgba(43,184,106,0.5))"
+                      : "drop-shadow(0 3px 16px rgba(227,38,63,0.95)) drop-shadow(0 0 22px rgba(227,38,63,0.5))",
+                    animationName: !reduced ? (inflatedLetters.includes(i)
+                      ? (exitStyles ? "ludoSplashGoldShimmer, ludoBubbleDeflate" : "ludoSplashGoldShimmer, ludoBubbleInflate, ludoBubbleBreathe")
+                      : "ludoSplashGoldShimmer") : undefined,
+                    animationDuration: !reduced ? (exitStyles ? "3.2s, 280ms" : "3.2s, 650ms, 2.4s") : undefined,
+                    animationDelay: !reduced ? (exitStyles ? "0s, 0s" : "0s, 0s, 650ms") : undefined,
+                    animationIterationCount: !reduced ? (exitStyles ? "infinite, 1" : "infinite, 1, infinite") : undefined,
+                    animationTimingFunction: !reduced ? (exitStyles ? "ease-in-out, ease-in-out" : "ease-in-out, cubic-bezier(0.34, 1.56, 0.64, 1), ease-in-out") : undefined,
+                    animationFillMode: !reduced ? "none, forwards, none" : undefined,
+                  } as CSSProperties}>{ch}</span>
+                </span>
               ) : ch}
             </motion.span>
           ))}
