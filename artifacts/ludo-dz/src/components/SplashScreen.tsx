@@ -64,13 +64,16 @@ const FACES: Array<{ n: number; transform: string }> = [
 ];
 
 const DieFace = memo(function DieFace({ n, transform }: { n: number; transform: string }) {
+  const isWhite = n % 2 === 1; // alternate white / green faces (opposites always contrast)
   return (
     <div
       style={{
         position: "absolute", inset: 0, transform, backfaceVisibility: "hidden",
         borderRadius: 20,
-        background: "linear-gradient(155deg, rgba(74,60,106,0.95) 0%, rgba(30,22,46,0.97) 55%, rgba(9,6,15,0.98) 100%)",
-        border: "1.5px solid rgba(255,213,128,0.38)",
+        background: isWhite
+          ? "linear-gradient(155deg, #FFFFFF 0%, #F1F3F5 55%, #E8EBEE 100%)"
+          : "linear-gradient(155deg, #1A8A4F 0%, #006233 55%, #00401F 100%)",
+        border: "1.5px solid #00401F",
         boxShadow: "inset 0 2px 5px rgba(255,255,255,0.22), inset 0 -9px 20px rgba(0,0,0,0.55), 0 0 0 1px rgba(0,0,0,0.4)",
         display: "grid", gridTemplateColumns: "repeat(3,1fr)", gridTemplateRows: "repeat(3,1fr)",
         padding: 18,
@@ -85,8 +88,12 @@ const DieFace = memo(function DieFace({ n, transform }: { n: number; transform: 
               <div
                 style={{
                   width: 13, height: 13, borderRadius: "50%",
-                  background: "radial-gradient(circle at 32% 28%, #FFF6D8 0%, #FFD700 52%, #B8860B 100%)",
-                  boxShadow: "0 0 8px 1px rgba(255,215,0,0.85), inset 0 1px 1px rgba(255,255,255,0.6)",
+                  background: isWhite
+                    ? "radial-gradient(circle at 32% 28%, #FF5C73 0%, #D21034 52%, #9E0C28 100%)"
+                    : "radial-gradient(circle at 32% 28%, #FFFFFF 0%, #F1F3F5 52%, #D9DEE3 100%)",
+                  boxShadow: isWhite
+                    ? "0 0 8px 1px rgba(210,16,52,0.60), inset 0 1px 1px rgba(255,255,255,0.6)"
+                    : "0 0 8px 1px rgba(255,255,255,0.60), inset 0 1px 1px rgba(255,255,255,0.6)",
                 }}
               />
             )}
