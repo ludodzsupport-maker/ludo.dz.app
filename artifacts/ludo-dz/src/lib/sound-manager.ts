@@ -1969,12 +1969,21 @@ function loadBgmBuffer(context: AudioContext): Promise<AudioBuffer | null> {
   return bgmLoadPromise;
 }
 
-// Kick off the fetch/decode the moment this module is first imported — same
-// warm-load pattern as the Classic dice sample above — so playback can start
-// with zero latency the instant it's actually allowed to (first gesture).
+// Warm-load the BGM bed, but only once the page is idle. The 801 KB bed used
+// to be fetched+decoded at module import, i.e. it competed with the splash
+// screen's first paint. Nothing can hear it before a user gesture anyway: the
+// AudioContext is suspended until then, and `startBgm` (called from that same
+// gesture) re-requests the buffer itself and resumes once the load settles —
+// so deferring costs a fade-in, never a missing bed. Falls back to a timer on
+// browsers without requestIdleCallback.
 if (typeof window !== "undefined") {
-  const warmBgmContext = getSynthAudioContext();
-  if (warmBgmContext) void loadBgmBuffer(warmBgmContext);
+  const warmBgm = () => {
+    const warmBgmContext = getSynthAudioContext();
+    if (warmBgmContext) void loadBgmBuffer(warmBgmContext);
+  };
+  const idle = (window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number }).requestIdleCallback;
+  if (typeof idle === "function") idle(warmBgm, { timeout: 4000 });
+  else window.setTimeout(warmBgm, 1500);
 }
 
 /**
