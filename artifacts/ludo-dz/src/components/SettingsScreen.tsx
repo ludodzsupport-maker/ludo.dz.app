@@ -64,6 +64,7 @@ const T = {
     musicTrack2: "Nuits du désert",
     musicTrack3: "Chaâbi DZ",
     musicTrack4: "Raï Oran",
+    musicTrack5: "Kabylie",
     vibration:   "Vibrations",
     vibrationSub:"Retour haptique lors des actions",
 
@@ -106,6 +107,7 @@ const T = {
     musicTrack2: "ليالي الصحراء",
     musicTrack3: "شعبي DZ",
     musicTrack4: "راي وهران",
+    musicTrack5: "قبائلي",
     vibration:   "الاهتزاز",
     vibrationSub:"اهتزاز الجهاز عند كل حركة",
 
