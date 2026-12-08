@@ -4890,7 +4890,14 @@ const BoardSVG = memo(function BoardSVG({
       )}
 
     </>
-  ), [activeNeon, boardStyle, game, homeImpact, isClassic, isDz, isNormal, movableHighlights, animatingHomeSlots, safeCellOccupancy, isPaused]);
+  // Perf: narrow deps. This memo reads ONLY these four fields off `game` — `pieces`,
+  // `playerSlots`, `activePlayer`, `phase`. Do NOT add `game` back and do NOT read any
+  // other `game.*` field inside the block without adding it here, or the board will
+  // silently go stale. `game.pieces` identity is a safe proxy for piece contents: the
+  // engine never mutates a piece in place on a committed move (`doMove` copies with
+  // `pieces.map(p => ({...p}))`, `ludo-engine.ts:434`) and `doRoll` keeps the array.
+  // When a piece moves, `pieces` is a new array, so the memo re-runs as it must.
+  ), [activeNeon, boardStyle, game.pieces, game.playerSlots, game.activePlayer, game.phase, homeImpact, isClassic, isDz, isNormal, movableHighlights, animatingHomeSlots, safeCellOccupancy, isPaused]);
 
   return (
     <svg viewBox="0 0 15 15"
