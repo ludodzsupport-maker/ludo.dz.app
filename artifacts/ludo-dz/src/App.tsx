@@ -1,5 +1,4 @@
 import { useState, useEffect, useCallback, useTransition } from 'react';
-import { TooltipProvider } from '@/components/ui/tooltip';
 import { tryUnlockBgm } from '@/lib/sound-manager';
 import { SplashScreen } from '@/components/SplashScreen';
 import { WelcomeScreen } from '@/components/WelcomeScreen';
