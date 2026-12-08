@@ -18,4 +18,11 @@ The category-to-file mapping is centrally maintained in `src/lib/sound-manager.t
 
 ## Splash bubble pops
 
-`public/sounds/pop-d.mp3` and `public/sounds/pop-z.mp3` are original tones generated offline for this project on 2026-12-08 with a small sine pitch-sweep + exponential-fade script (no third-party recordings or samples). Mono, 44.1 kHz, MP3 at 128 kbps, 220 ms, ~3.7 KB each. `pop-z` is `pop-d` transposed up 3 semitones. Both are peak-normalised and land at 65 % of the background music's level at playback time. They fire from the inflate animation's own `animationstart` on the splash title's "D" and "Z" (see `src/lib/sound-manager.ts` and `src/components/SplashScreen.tsx`).
+`public/sounds/pop-d.wav` and `public/sounds/pop-z.wav` are original tones synthesised offline for this project on 2026-12-08 with a small numpy script (no third-party recordings or samples). Both are mono, 44.1 kHz, 16-bit PCM WAV, with 5 ms fade-in/out, no leading silence and a peak of -3 dBFS.
+
+- `pop-d.wav` (280 ms, 24 KB) — "rubber balloon inflating": sine + 20 % triangle, pitch sweeping 180 → 520 Hz on an ease-out curve, 7 Hz / ±2 % vibrato, 8 ms attack with a smooth exponential release, low-passed at 2.5 kHz.
+- `pop-z.wav` (320 ms, 28 KB) — "bubble pop + tiny sparkle": sine body gliding 900 → 300 Hz in 60 ms, an 8 ms band-passed noise snap at the onset, and two soft bell sines (1568 / 2093 Hz) 30 ms in with a 200 ms exponential decay.
+
+The background music is MP3; these cues use WAV because the available MP3 encoder writes no gapless (LAME) header, so every MP3 decode here gains ~25 ms of leading silence — which would break "sound starts at sample 0". WAV keeps both files under 40 KB and sample-exact.
+
+`pop-d` fires from the D's inflate `animationstart` at 55 % of the background music's level; `pop-z` fires at that animation's peak (start + the 30 % keyframe of its 650 ms run) at 70 %, fading any still-sounding `pop-d` out over 80 ms first. See `src/lib/sound-manager.ts` and `src/components/SplashScreen.tsx`.

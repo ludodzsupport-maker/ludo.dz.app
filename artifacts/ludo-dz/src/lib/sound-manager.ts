@@ -2296,10 +2296,11 @@ if (typeof window !== "undefined") {
 }
 
 // ─── Splash bubble pops ─────────────────────────────────────────────────────
-// Two tiny "bubble puff" cues, one per gold letter of the splash title: `pop_d`
-// for the "D", `pop_z` for the "Z" (the same cue a minor third higher), each
-// triggered from the letter's own CSS `animationstart` so the sound can never
-// drift from the inflate animation.
+// Two cartoon cues for the gold letters of the splash title: `pop_d` is a
+// rubber-balloon inflate under the "D" as it swells, `pop_z` is a bubble pop +
+// sparkle at the peak of the "Z" inflation. Both are triggered from the letter's
+// own CSS `animationstart` — never a free-running timer — so the sound can never
+// drift from the animation.
 //
 // Same mechanism as the BGM bed above — same module-scoped AudioContext, same
 // `BASE_URL`-relative `sounds/…` asset fetch, same `decodeAudioData` preload
@@ -2313,21 +2314,25 @@ if (typeof window !== "undefined") {
 // splash mount and fully released on splash unmount.
 
 const BUBBLE_POP_FILES = {
-  d: "sounds/pop-d.mp3",
-  z: "sounds/pop-z.mp3",
+  d: "sounds/pop-d.wav",
+  z: "sounds/pop-z.wav",
 } as const;
 
 export type BubblePopLetter = keyof typeof BUBBLE_POP_FILES;
 
-// 65 % of the BGM bed's own target level (BGM_TARGET_VOLUME * bgmVolume), i.e.
-// clearly audible but always underneath the music. The assets are already
-// peak-normalised, so this is the only level stage needed.
-const BUBBLE_POP_BGM_LEVEL_RATIO = 0.65;
+// Per-cue level, relative to the BGM bed's own volume (BGM_TARGET_VOLUME *
+// bgmVolume): the balloon inflate sits at 55 %, the pop at the Z's peak at 70 %,
+// so the pair is clearly audible but always underneath the music. The assets are
+// already peak-normalised to -3 dBFS, so this is the only level stage needed.
+const BUBBLE_POP_BGM_LEVEL_RATIOS: Record<BubblePopLetter, number> = { d: 0.55, z: 0.7 };
 const BUBBLE_POP_MIN_LEVEL = 0.08;
+// When the Z's pop lands while the D's inflate is still sounding, the leftover
+// tail is faded out over this window instead of being cut (or left to overlap).
+const BUBBLE_POP_HANDOFF_FADE_SEC = 0.08;
 
 const bubblePopBuffers: Partial<Record<BubblePopLetter, AudioBuffer>> = {};
 const bubblePopLoads: Partial<Record<BubblePopLetter, Promise<AudioBuffer | null>>> = {};
-const bubblePopVoices: Partial<Record<BubblePopLetter, AudioBufferSourceNode>> = {};
+const bubblePopVoices: Partial<Record<BubblePopLetter, { source: AudioBufferSourceNode; gain: GainNode }>> = {};
 let bubblePopReleased = false;
 
 function loadBubblePopBuffer(
@@ -2379,7 +2384,9 @@ export function preloadBubblePops(): void {
  * when the AudioContext isn't unlocked/running yet, when the buffer isn't
  * decoded yet, or when the splash has already been released. A letter's cue
  * can never stack on itself — any still-sounding voice for that same letter is
- * stopped first — and the caller additionally gates on "once per splash".
+ * stopped first — the other letter's tail is faded out over
+ * `BUBBLE_POP_HANDOFF_FADE_SEC` rather than overlapping it, and the caller
+ * additionally gates on "once per splash".
  */
 export function playBubblePop(letter: BubblePopLetter): void {
   if (bubblePopReleased || !bgmEnabled) return;
@@ -2389,28 +2396,46 @@ export function playBubblePop(letter: BubblePopLetter): void {
   if (!context || !buffer || context.state !== "running") return;
 
   try {
-    // One voice per letter: nothing can overlap or duplicate.
-    const previous = bubblePopVoices[letter];
-    if (previous) {
-      try { previous.stop(); } catch { /* already stopped */ }
+    const now = context.currentTime;
+
+    // Cross-cue hand-off: whichever other cue is still sounding (the D's
+    // balloon under the Z's pop) is faded out quickly, not cut and not left
+    // to overlap. Same-letter voices are simply stopped — one voice per letter.
+    for (const other of Object.keys(bubblePopVoices) as BubblePopLetter[]) {
+      const voice = bubblePopVoices[other];
+      if (!voice) continue;
+      delete bubblePopVoices[other];
+      if (other === letter) {
+        try { voice.source.stop(); } catch { /* already stopped */ }
+        continue;
+      }
+      try {
+        const current = voice.gain.gain.value;
+        voice.gain.gain.cancelScheduledValues(now);
+        voice.gain.gain.setValueAtTime(current, now);
+        voice.gain.gain.linearRampToValueAtTime(0.0001, now + BUBBLE_POP_HANDOFF_FADE_SEC);
+        voice.source.stop(now + BUBBLE_POP_HANDOFF_FADE_SEC);
+      } catch {
+        // A voice that can't be faded is still released by its own onended.
+      }
     }
 
     const level = Math.max(
       BUBBLE_POP_MIN_LEVEL,
-      BGM_TARGET_VOLUME * bgmVolume * BUBBLE_POP_BGM_LEVEL_RATIO,
+      BGM_TARGET_VOLUME * bgmVolume * BUBBLE_POP_BGM_LEVEL_RATIOS[letter],
     );
     const gain = context.createGain();
-    gain.gain.setValueAtTime(level, context.currentTime);
+    gain.gain.setValueAtTime(level, now);
     const source = context.createBufferSource();
     source.buffer = buffer;
     source.connect(gain).connect(getSfxDestination(context));
     source.onended = () => {
-      if (bubblePopVoices[letter] === source) delete bubblePopVoices[letter];
+      if (bubblePopVoices[letter]?.source === source) delete bubblePopVoices[letter];
       try { source.disconnect(); } catch { /* already disconnected */ }
       try { gain.disconnect(); } catch { /* already disconnected */ }
     };
-    bubblePopVoices[letter] = source;
-    source.start(context.currentTime);
+    bubblePopVoices[letter] = { source, gain };
+    source.start(now);
   } catch {
     // A failed cue must never disrupt the splash.
   }
@@ -2425,7 +2450,9 @@ export function playBubblePop(letter: BubblePopLetter): void {
 export function releaseBubblePops(): void {
   bubblePopReleased = true;
   for (const letter of Object.keys(bubblePopVoices) as BubblePopLetter[]) {
-    try { bubblePopVoices[letter]?.stop(); } catch { /* already stopped */ }
+    const voice = bubblePopVoices[letter];
+    try { voice?.source.stop(); } catch { /* already stopped */ }
+    try { voice?.gain.disconnect(); } catch { /* already disconnected */ }
     delete bubblePopVoices[letter];
   }
   for (const letter of Object.keys(bubblePopBuffers) as BubblePopLetter[]) {

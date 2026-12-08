@@ -279,14 +279,25 @@ const TAP_PROMPT_DELAY_MS = 1900;
 
 // The bubble inflation runs as a CSS animation (`ludoBubbleInflate`) on the two
 // gold letters. Its pop cue is fired from that animation's own `animationstart`
-// event (`onAnimationStart` below) rather than a timer, so sound and animation
-// can never drift apart; the name is matched so the other animations running on
-// the same element (shimmer, breathe, deflate) never trigger it.
+// event (`onAnimationStart` below) rather than a free-running timer, so sound
+// and animation can never drift apart; the name is matched so the other
+// animations running on the same element (shimmer, breathe, deflate) never
+// trigger it.
 const BUBBLE_INFLATE_ANIMATION = "ludoBubbleInflate";
 
-// Maps a gold letter to its pop cue: the "D" gets the lower cue, the "Z" the
-// same cue three semitones up.
+// Maps a gold letter to its pop cue: the "D" gets the balloon-inflate cue, the
+// "Z" the bubble pop + sparkle.
 const BUBBLE_POP_CUES: Record<string, "d" | "z"> = { D: "d", Z: "z" };
+
+// `ludoBubbleInflate` keyframes: 0% scale(1) → 30% scaleX(1.30) → 55% → 75%
+// → 100% scale(1.16). The largest point of the inflation is the 30 % keyframe,
+// so the "Z" cue is offset by that fraction of the animation's own duration
+// rather than by an independent constant. Both numbers are read off the
+// keyframes in the <style> block below (650 ms inflation, as set by
+// `animationDuration`) so the two can't silently disagree.
+const BUBBLE_INFLATE_PEAK_KEYFRAME = 0.3;
+const BUBBLE_INFLATE_MS = 650;
+const BUBBLE_POP_Z_PEAK_DELAY_MS = BUBBLE_INFLATE_MS * BUBBLE_INFLATE_PEAK_KEYFRAME;
 
 export function SplashScreen({ lang, onDismiss }: SplashScreenProps) {
   const reduced    = useReducedMotion() ?? false;
@@ -298,9 +309,12 @@ export function SplashScreen({ lang, onDismiss }: SplashScreenProps) {
   const loadingTxt = lang === "fr" ? "Chargement en cours" : "جارٍ التحميل";
   const tapTxt     = lang === "fr" ? "Appuyez pour continuer" : "انقر للمتابعة";
   const [showTapPrompt, setShowTapPrompt] = useState(false);
-  // Which gold letters have already sounded their pop — the cue fires exactly
-  // once per letter per splash display, on the inflate animation's own start.
+  // Which gold letters have already had their cue scheduled/fired — each fires
+  // exactly once per splash display, from the inflate animation's own start.
   const poppedLetters = useRef<Set<number>>(new Set());
+  // Pending "Z" peak cue (animationstart + the keyframe offset). Tracked so it
+  // can be cleared when the splash closes before the peak arrives.
+  const peakCueTimers = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
 
   useEffect(() => {
     const timer = setTimeout(() => setShowTapPrompt(true), TAP_PROMPT_DELAY_MS);
@@ -311,7 +325,13 @@ export function SplashScreen({ lang, onDismiss }: SplashScreenProps) {
   // the BGM bed) and release them on unmount, so nothing outlives the splash.
   useEffect(() => {
     preloadBubblePops();
-    return () => releaseBubblePops();
+    return () => {
+      // The splash is closing: drop any peak cue that hasn't fired yet, then
+      // release the decoded buffers and any live voice.
+      for (const timer of peakCueTimers.current) clearTimeout(timer);
+      peakCueTimers.current.clear();
+      releaseBubblePops();
+    };
   }, []);
 
   const handleBubbleAnimationStart = useCallback(
@@ -321,7 +341,19 @@ export function SplashScreen({ lang, onDismiss }: SplashScreenProps) {
       const cue = BUBBLE_POP_CUES[ch];
       if (!cue) return;
       poppedLetters.current.add(index);
-      playBubblePop(cue);
+
+      // The D sounds the moment its inflation begins; the Z sounds at the
+      // biggest point of its own inflation — the animation's start plus that
+      // keyframe's offset, measured from this animation's real duration.
+      if (cue === "d") {
+        playBubblePop("d");
+        return;
+      }
+      const timer = setTimeout(() => {
+        peakCueTimers.current.delete(timer);
+        playBubblePop("z");
+      }, BUBBLE_POP_Z_PEAK_DELAY_MS);
+      peakCueTimers.current.add(timer);
     },
     [],
   );
