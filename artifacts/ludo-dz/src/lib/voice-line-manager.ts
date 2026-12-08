@@ -658,10 +658,27 @@ function clearWatchdog(): void {
   activeWatchdog = null;
 }
 
+/**
+ * Release a finished/cancelled clip's media resource. Each line gets its own
+ * `HTMLAudioElement` (or a one-shot preload for the reserved reply) and nothing
+ * ever replays one — a line always builds a fresh element — so once a clip is
+ * over we can drop the source and let the decoder free the track instead of
+ * waiting for GC to notice a paused element. Never touches scheduling, volume
+ * or clip selection; guarded because release can throw on some browsers.
+ */
+function releaseAudio(audio: HTMLAudioElement): void {
+  try {
+    audio.removeAttribute('src');
+    audio.load();
+  } catch { /* release is best-effort */ }
+}
+
 function clearPendingReply(): void {
   if (!pendingReply) return;
-  try { pendingReply.audio.pause(); } catch { /* nothing to pause */ }
+  const audio = pendingReply.audio;
   pendingReply = null;
+  try { audio.pause(); } catch { /* nothing to pause */ }
+  releaseAudio(audio);
 }
 
 function clearReplyGap(): void {
@@ -685,6 +702,7 @@ function stopActiveLineImmediate(): void {
   activeLineInfo = null;
   clearWatchdog();
   try { audio.pause(); } catch { /* nothing to pause */ }
+  releaseAudio(audio);
   notifySpeaking(null);
 }
 
@@ -1178,7 +1196,10 @@ function playClip(line: QueuedLine, clip: VoiceClip, preloaded?: HTMLAudioElemen
     activeAudio = null;
     activeLineInfo = null;
     notifySpeaking(null);
+    // Hand the element to finishLine first (it may still be consulted there),
+    // then release its media resource.
     finishLine(audio);
+    releaseAudio(audio);
   };
   audio.addEventListener('ended', finish, { once: true });
   audio.addEventListener('error', finish, { once: true });
@@ -1659,6 +1680,7 @@ export function stopVoiceLines(): void {
     // the element's own handlers.
     activeAudio = null;
     audio.pause();
+    releaseAudio(audio);
   }
   setSfxDucking(false);
   notifySpeaking(null);
