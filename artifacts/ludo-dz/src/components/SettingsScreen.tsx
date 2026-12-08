@@ -13,6 +13,9 @@ import {
   setBgmEnabled,
   getBgmVolume,
   setBgmVolume,
+  getBgmTrack,
+  setBgmTrack,
+  type BgmTrackId,
   playLanguageChange,
   playNavBack,
   playSelection,
@@ -56,6 +59,8 @@ const T = {
     music:       "Musique de Fond",
     musicSub:    "Ambiance sonore pendant le jeu",
     musicVolume: "Volume musique",
+    musicTrack1: "Musique 1",
+    musicTrack2: "Musique 2",
     vibration:   "Vibrations",
     vibrationSub:"Retour haptique lors des actions",
 
@@ -94,6 +99,8 @@ const T = {
     music:       "موسيقى الخلفية",
     musicSub:    "الأجواء الصوتية أثناء اللعب",
     musicVolume: "مستوى الموسيقى",
+    musicTrack1: "الموسيقى 1",
+    musicTrack2: "الموسيقى 2",
     vibration:   "الاهتزاز",
     vibrationSub:"اهتزاز الجهاز عند كل حركة",
 
@@ -198,6 +205,7 @@ export function SettingsScreen({ lang, setLang, boardStyle, setBoardStyle, onBac
   const [voiceVolume, setVoiceVolume] = useState(getVoiceLineVolume());
   const [music,      setMusic]      = useState(isBgmEnabled());
   const [musicVolume, setMusicVolume] = useState(getBgmVolume());
+  const [bgmTrack,   setBgmTrackState] = useState<BgmTrackId>(() => getBgmTrack());
   const [vibration,  setVibration]  = useState(isHapticsEnabled());
   const [langOpen,   setLangOpen]   = useState(false);
   const [boardOpen,  setBoardOpen]  = useState(false);
@@ -244,6 +252,12 @@ export function SettingsScreen({ lang, setLang, boardStyle, setBoardStyle, onBac
     const next = Number.isFinite(raw) ? Math.min(1, Math.max(0, raw / 100)) : musicVolume;
     setBgmVolume(next);
     setMusicVolume(next);
+  };
+  const handleBgmTrackChange = (track: BgmTrackId) => {
+    if (!music || track === bgmTrack) return;
+    playSelection();
+    setBgmTrackState(track);
+    setBgmTrack(track);
   };
   // Vibrations is fully independent from Sound Effects / Music: its own
   // storage key and gate inside the haptics manager, same pattern as BGM.
@@ -601,6 +615,49 @@ export function SettingsScreen({ lang, setLang, boardStyle, setBoardStyle, onBac
                 className="min-w-0 flex-1 accent-[#B44FFF] disabled:opacity-40"
               />
               <span className="w-10 text-end text-[10px] font-heading font-bold text-white/55 flex-shrink-0">{musicVolumePercent}%</span>
+            </div>
+            <div
+              role="radiogroup"
+              aria-label={t.music}
+              className="mt-3 grid grid-cols-2 gap-1.5 rounded-xl p-1"
+              style={{
+                background: "rgba(6, 2, 16, 0.65)",
+                border: "1px solid rgba(180,79,255,0.18)",
+              }}
+            >
+              {([
+                { id: 1 as BgmTrackId, label: t.musicTrack1 },
+                { id: 2 as BgmTrackId, label: t.musicTrack2 },
+              ]).map((option) => {
+                const selected = bgmTrack === option.id;
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    disabled={!music}
+                    onClick={() => handleBgmTrackChange(option.id)}
+                    className="rounded-lg py-1.5 px-2 text-[11px] font-heading font-bold transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                    style={
+                      selected
+                        ? {
+                            background: "rgba(180,79,255,0.28)",
+                            color: "#ffffff",
+                            border: "1px solid rgba(180,79,255,0.55)",
+                            boxShadow: "0 0 12px rgba(180,79,255,0.25)",
+                          }
+                        : {
+                            background: "transparent",
+                            color: "rgba(255,255,255,0.55)",
+                            border: "1px solid transparent",
+                          }
+                    }
+                  >
+                    {option.label}
+                  </button>
+                );
+              })}
             </div>
           </motion.div>
 
