@@ -2769,64 +2769,6 @@ const DustPuffEffect = memo(function DustPuffEffect({
   );
 }, (prev, next) => prev.x === next.x && prev.y === next.y);
 
-// ─── DZ sparkle trail — RETIRED ──────────────────────────────────────────────
-// The per-hop 8-point star glint under DZ pawns was removed by design. The
-// component and its event plumbing are kept (never spawned: spawnDzSparkle is
-// no longer called) so the BoardSVG prop surface stays untouched.
-// This is intentionally compact and neutral: it echoes the board's najma stars
-// and gilt inlay without borrowing any player's colour, expanding ring, or
-// particle flight. It sits beneath the pawn and fades within one hop interval.
-const DzSparkleTrailEffect = memo(function DzSparkleTrailEffect({
-  x, y, onDone,
-}: { x: number; y: number; onDone: () => void }) {
-  useEffect(() => {
-    const t = setTimeout(onDone, 340);
-    return () => clearTimeout(t);
-  }, [onDone]);
-
-  const GLINTS = [
-    { dx: 0,     dy: -0.015, r: 0.155, inner: 0.045, opacity: 0.78, delay: 0 },
-    { dx: -0.22, dy: 0.12,   r: 0.065, inner: 0.022, opacity: 0.52, delay: 0.025 },
-    { dx: 0.19,  dy: 0.09,   r: 0.050, inner: 0.017, opacity: 0.42, delay: 0.05 },
-  ] as const;
-
-  return (
-    <g pointerEvents="none">
-      {/* Diffuse gilt bloom keeps the stars seated in the ivory tile. */}
-      <motion.circle
-        cx={x} cy={y} r={0.22}
-        fill={DZ.BORDER_GOLD}
-        style={{ transformOrigin: `${x}px ${y}px` }}
-        initial={{ scale: 0.60, opacity: 0.16 }}
-        animate={{ scale: 1.75, opacity: 0 }}
-        transition={{ duration: 0.30, ease: 'easeOut' }}
-      />
-      {GLINTS.map((glint, index) => {
-        const gx = x + glint.dx;
-        const gy = y + glint.dy;
-        return (
-          <motion.polygon
-            key={index}
-            points={starPoints(gx, gy, glint.r, glint.inner, 8)}
-            fill={index === 0 ? '#FFF6D5' : DZ.BORDER_GOLD}
-            stroke={index === 0 ? DZ.BORDER_GOLD : 'none'}
-            strokeWidth={index === 0 ? 0.012 : 0}
-            style={{ transformOrigin: `${gx}px ${gy}px` }}
-            initial={{ scale: 0.45, opacity: 0 }}
-            animate={{ scale: [0.45, 1.18, 1.34], opacity: [0, glint.opacity, 0] }}
-            transition={{
-              duration: 0.31,
-              delay: glint.delay,
-              ease: 'easeOut',
-              times: [0, 0.26, 1],
-            }}
-          />
-        );
-      })}
-    </g>
-  );
-}, (prev, next) => prev.x === next.x && prev.y === next.y);
-
 // ─── Neon exit-modal pause support ────────────────────────────────────────────
 // While the "Save before quit?" modal is open, the Neon board must be fully
 // still behind the modal's semi-transparent backdrop: its bright neon pulses
@@ -2854,9 +2796,6 @@ type HopBurstEvent = { x: number; y: number; neon: string; id: number };
 // Classic-only per-step dust puff (see DustPuffEffect) — one fires at every
 // cell a pawn vacates mid-move, not just the final destination.
 type DustPuffEvent = { x: number; y: number; id: number };
-// DZ-only per-step gilt glints (see DzSparkleTrailEffect) — one trails each
-// vacated hop cell, independent of pawn colour and game-state resolution.
-type DzSparkleEvent = { x: number; y: number; id: number };
 type PieceAnim = {
   steps: HopStep[] | 'defeat' | null;
   startX?: number;   // piece's visual X before the hop starts (for axis-diff)
@@ -2901,9 +2840,6 @@ interface BoardSVGProps {
   dustPuffs: DustPuffEvent[];
   onDustPuffDone: (id: number) => void;
   onDustStep: (x: number, y: number) => void;
-  // DZ-only per-step sparkle trail — list permits overlapping glints on long moves.
-  dzSparkles: DzSparkleEvent[];
-  onDzSparkleDone: (id: number) => void;
   onDzSparkleStep: (x: number, y: number) => void;
   boardStyle?: BoardStyle;
   // Neon exit-modal pause (see SETTLE_TRANSITION above): while the "save before quit?"
@@ -2926,7 +2862,7 @@ const BoardSVG = memo(function BoardSVG({
   homeImpact, homeFinishVFX, onHomeFinishDone,
   hopBursts, onHopBurstDone, onHopStepLand,
   dustPuffs, onDustPuffDone, onDustStep,
-  dzSparkles, onDzSparkleDone, onDzSparkleStep,
+  onDzSparkleStep,
   boardStyle, paused, captureSpeakPulse,
   escapeMarkers, onEscapeMarkerDone,
 }: BoardSVGProps) {
@@ -5185,17 +5121,6 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   const removeDustPuff = useCallback((id: number) => {
     setDustPuffs(prev => prev.filter(p => p.id !== id));
   }, []);
-  // DZ-only per-step sparkle trail — separate state prevents either Classic or
-  // Neon from receiving a new effect or a changed animation path.
-  const [dzSparkles, setDzSparkles] = useState<DzSparkleEvent[]>([]);
-  const dzSparkleIdRef = useRef(0);
-  const spawnDzSparkle = useCallback((x: number, y: number) => {
-    const id = ++dzSparkleIdRef.current;
-    setDzSparkles(prev => [...prev, { x, y, id }]);
-  }, []);
-  const removeDzSparkle = useCallback((id: number) => {
-    setDzSparkles(prev => prev.filter(sparkle => sparkle.id !== id));
-  }, []);
   // الهروب relief puffs — one per escaping piece, each self-removing when its
   // single exhale finishes (EscapeReliefMarker). A list because one move can
   // resolve the threats of several pieces at once.
@@ -6212,8 +6137,6 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
               dustPuffs={dustPuffs}
               onDustPuffDone={removeDustPuff}
               onDustStep={handleClassicDustStep}
-              dzSparkles={dzSparkles}
-              onDzSparkleDone={removeDzSparkle}
               onDzSparkleStep={handleDzSparkleStep}
               boardStyle={boardStyle}
               paused={exitPause}
