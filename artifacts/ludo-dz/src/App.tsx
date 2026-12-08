@@ -1,5 +1,4 @@
 import { useState, useEffect, useCallback, useTransition } from 'react';
-import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { tryUnlockBgm } from '@/lib/sound-manager';
 import { SplashScreen } from '@/components/SplashScreen';
@@ -204,7 +203,7 @@ function AppContent() {
 
 function App() {
   return (
-    <TooltipProvider>
+    <>
       {/*
         The game is a single-screen state machine. Previously AppContent was
         behind a wouter <Route path="/"> with a catch-all NotFound route. Any
@@ -214,8 +213,7 @@ function App() {
         app shell directly so boot is not gated by the browser pathname.
       */}
       <AppContent />
-      <Toaster />
-    </TooltipProvider>
+    </>
   );
 }
 
