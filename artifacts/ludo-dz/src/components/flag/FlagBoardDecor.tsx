@@ -7,22 +7,6 @@ import { FlagEmblem, FlagEmblemMicro } from './FlagEmblem';
 // Static, flat SVG helpers for the Flag board theme (no filters/blur/gradients).
 // Every crescent-and-star in the theme comes from FlagEmblem / FlagEmblemMicro.
 
-// Small per-player marker shape (color-blind aid) drawn at (cx,cy).
-function PlayerMarker({ player, cx, cy, size = 0.11, opacity = 0.55 }: { player: number; cx: number; cy: number; size?: number; opacity?: number }) {
-  const ink = FLAG.MARKER_INKS[player as 0 | 1 | 2 | 3];
-  const s = size;
-  switch (player) {
-    case 0: // circle
-      return <circle cx={cx} cy={cy} r={s} fill="none" stroke={ink} strokeWidth="0.032" opacity={opacity} />;
-    case 1: // diamond
-      return <polygon points={`${cx.toFixed(3)},${(cy - s).toFixed(3)} ${(cx + s).toFixed(3)},${cy.toFixed(3)} ${cx.toFixed(3)},${(cy + s).toFixed(3)} ${(cx - s).toFixed(3)},${cy.toFixed(3)}`} fill="none" stroke={ink} strokeWidth="0.032" opacity={opacity} />;
-    case 2: // triangle
-      return <polygon points={`${cx.toFixed(3)},${(cy - s).toFixed(3)} ${(cx + s * 1.05).toFixed(3)},${(cy + s * 0.75).toFixed(3)} ${(cx - s * 1.05).toFixed(3)},${(cy + s * 0.75).toFixed(3)}`} fill="none" stroke={ink} strokeWidth="0.032" opacity={opacity} />;
-    default: // square
-      return <rect x={cx - s * 0.85} y={cy - s * 0.85} width={s * 1.7} height={s * 1.7} rx={0.02} fill="none" stroke={ink} strokeWidth="0.032" opacity={opacity} />;
-  }
-}
-
 interface FlagHomeBaseProps {
   player: number;
   zc: number; // zone col origin
@@ -74,14 +58,6 @@ export const FlagHomeBase = memo(function FlagHomeBase({ player, zc, zr, isCurre
   const iw  = tw - F * 2;           // 4.76
   const iR  = Math.max(0.10, R - F * 0.55);
 
-  // Marker near the quadrant's outer corner, same place as before.
-  const markerPos = (
-    player === 0 ? [zc + 0.72, zr + 0.72]
-    : player === 1 ? [zc + 5.28, zr + 0.72]
-    : player === 2 ? [zc + 5.28, zr + 5.28]
-    : [zc + 0.72, zr + 5.28]
-  ) as [number, number];
-
   // Corner rosettes, just inside the coloured frame.
   const ro = 0.115, ri = 0.048;
   const rx0 = tx + 0.30, rx1 = tx + tw - 0.30;
@@ -126,9 +102,6 @@ export const FlagHomeBase = memo(function FlagHomeBase({ player, zc, zr, isCurre
         <polygon key={`ro-${i}`} points={rosettePoints(px, py, ro, ri)}
           fill={FLAG.TRAY_ROSETTE_INK} fillOpacity="0.85" />
       ))}
-
-      {/* Distinct per-player marker (colour-blind aid) — same position as before */}
-      <PlayerMarker player={player} cx={markerPos[0]} cy={markerPos[1]} size={0.14} opacity={exists ? 0.85 : 0.45} />
 
       {/* Four pawn slots — exact engine centres and radius, unchanged */}
       {E.HOME_BASES[player].map(([br, bc], si) => (
