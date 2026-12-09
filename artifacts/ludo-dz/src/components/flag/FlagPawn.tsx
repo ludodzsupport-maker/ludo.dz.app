@@ -1,6 +1,7 @@
 import { memo } from 'react';
 import { motion } from 'framer-motion';
 import * as FLAG from '../../lib/board-theme-flag';
+import { FlagEmblemMicro } from './FlagEmblem';
 
 // ─── Flag pawn — premium Algerian-flag badge pawn ────────────────────────────
 // Same coordinate space / footprint / anchor as the existing pawns (centered at
@@ -11,32 +12,6 @@ interface FlagPawnProps {
   isMovable: boolean;
   isPaused: boolean;
   reducedMotion: boolean;
-}
-
-// 5-pointed star polygon points (SVG).
-function starPoints(cx: number, cy: number, rOuter: number, rInner: number, points: number): string {
-  const out: string[] = [];
-  const step = Math.PI / points;
-  for (let i = 0; i < points * 2; i++) {
-    const r = i % 2 === 0 ? rOuter : rInner;
-    const a = -Math.PI / 2 + i * step;
-    out.push(`${(cx + r * Math.cos(a)).toFixed(3)},${(cy + r * Math.sin(a)).toFixed(3)}`);
-  }
-  return out.join(' ');
-}
-
-// Crescent as two arcs (evenodd fill). Outer circle centered at (cx,cy) radius ro,
-// inner "cut" circle centered at (cx+dx,cy+dy) radius ri.
-function crescentD(cx: number, cy: number, ro: number, ri: number, dx: number, dy: number): string {
-  const ox = cx + dx;
-  const oy = cy + dy;
-  // outer circle (clockwise)
-  const o1 = `${(cx).toFixed(3)},${(cy - ro).toFixed(3)}`;
-  const o2 = `${(cx).toFixed(3)},${(cy + ro).toFixed(3)}`;
-  // inner circle (counter-clockwise) to cut
-  const i1 = `${(ox).toFixed(3)},${(oy + ri).toFixed(3)}`;
-  const i2 = `${(ox).toFixed(3)},${(oy - ri).toFixed(3)}`;
-  return `M ${o1} A ${ro} ${ro} 0 1 1 ${o2} A ${ro} ${ro} 0 1 1 ${o1} M ${i1} A ${ri} ${ri} 0 1 0 ${i2} A ${ri} ${ri} 0 1 0 ${i1} Z`;
 }
 
 export const FlagPawn = memo(function FlagPawn({ player, isMovable, isPaused, reducedMotion }: FlagPawnProps) {
@@ -58,11 +33,12 @@ export const FlagPawn = memo(function FlagPawn({ player, isMovable, isPaused, re
   const ay = (headCY + dy).toFixed(3);
   const bodyD = `M 0,${tipY.toFixed(3)} L ${lx},${ay} A ${headR} ${headR} 0 1 1 ${rx},${ay} Z`;
 
-  // Emblem placement (crescent + star) inside the head, slightly above center.
-  const ex = 0;
-  const ey = headCY - 0.01;
-  const crescent = crescentD(ex - 0.025, ey, 0.125, 0.100, 0.045, 0);
-  const star = starPoints(ex + 0.085, ey - 0.01, 0.052, 0.021, 5);
+  // Emblem placement inside the head, slightly above centre. Same outer radius as
+  // before (0.125); the emblem is centred on its own extent (-1..+0.92 Rc) so the
+  // crescent and the star inside its mouth sit symmetrically in the white disc.
+  const emblemR = 0.125;
+  const emblemCX = (1 - 0.92) * emblemR / 2;
+  const emblemCY = headCY - 0.01;
 
   // Player marker shape at bottom of head (color-blind aid), small.
   const markerY = headCY + 0.145;
@@ -105,9 +81,8 @@ export const FlagPawn = memo(function FlagPawn({ player, isMovable, isPaused, re
       {/* White inner disc (flag white field) */}
       <circle cx={0} cy={headCY} r={0.165} fill={FLAG.FLAG_WHITE} stroke="rgba(0,77,38,0.18)" strokeWidth="0.012" />
 
-      {/* Algerian crescent + star (red) */}
-      <path d={crescent} fill={FLAG.FLAG_RED} fillRule="evenodd" />
-      <polygon points={star} fill={FLAG.FLAG_RED} />
+      {/* Algerian crescent + star (red) — shared emblem, micro silhouette */}
+      <FlagEmblemMicro cx={emblemCX} cy={emblemCY} scale={emblemR} fill={FLAG.FLAG_RED} />
 
       {/* Small player-shape marker (color-blind aid) */}
       {marker}

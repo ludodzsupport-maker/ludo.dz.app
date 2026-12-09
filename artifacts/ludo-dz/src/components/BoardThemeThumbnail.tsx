@@ -3,6 +3,7 @@ import type { BoardStyle } from '../App';
 import * as DZ from '../lib/board-theme-dz';
 import * as NM from '../lib/board-theme-normal';
 import * as FLAG from '../lib/board-theme-flag';
+import { FlagEmblem } from './flag/FlagEmblem';
 
 // ─── Shared mini-board thumbnails ─────────────────────────────────────────────
 // One 60×60 mini-board SVG per BoardStyle, rendered at any size. This is the
@@ -218,9 +219,8 @@ const FlagBoardArt = memo(function FlagBoardArt() {
       <polygon points="37,23 37,37 30,30" fill={FLAG.HOME_COLORS[2]} opacity="0.85"/>
       <polygon points="37,37 23,37 30,30" fill={FLAG.HOME_COLORS[3]} opacity="0.85"/>
       <polygon points="23,37 23,23 30,30" fill={FLAG.HOME_COLORS[0]} opacity="0.85"/>
-      {/* Crescent + star emblem */}
-      <path d="M 29.2 25.8 A 3.2 3.2 0 1 0 29.2 34.2 A 2.6 2.6 0 1 1 29.2 25.8 Z" fill={FLAG.FLAG_RED}/>
-      <polygon points="32.8,28.2 33.3,29.5 34.7,29.5 33.6,30.4 34.0,31.7 32.8,30.9 31.6,31.7 32.0,30.4 30.9,29.5 32.3,29.5" fill={FLAG.FLAG_RED}/>
+      {/* Crescent + star emblem — shared official-construction flag emblem */}
+      <FlagEmblem cx={29.2} cy={30} scale={3.2} fill={FLAG.FLAG_RED}/>
       {/* Grid hairlines */}
       <line x1="23" y1="0" x2="23" y2="60" stroke={FLAG.PATH_HAIRLINE} strokeWidth="0.7"/>
       <line x1="37" y1="0" x2="37" y2="60" stroke={FLAG.PATH_HAIRLINE} strokeWidth="0.7"/>

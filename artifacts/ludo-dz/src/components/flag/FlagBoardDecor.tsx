@@ -2,29 +2,10 @@ import { memo } from 'react';
 import { motion } from 'framer-motion';
 import * as E from '../../lib/ludo-engine';
 import * as FLAG from '../../lib/board-theme-flag';
+import { FlagEmblem, FlagEmblemMicro } from './FlagEmblem';
 
 // Static, flat SVG helpers for the Flag board theme (no filters/blur/gradients).
-
-export function flagStarPoints(cx: number, cy: number, rOuter: number, rInner: number, points: number): string {
-  const out: string[] = [];
-  const step = Math.PI / points;
-  for (let i = 0; i < points * 2; i++) {
-    const r = i % 2 === 0 ? rOuter : rInner;
-    const a = -Math.PI / 2 + i * step;
-    out.push(`${(cx + r * Math.cos(a)).toFixed(3)},${(cy + r * Math.sin(a)).toFixed(3)}`);
-  }
-  return out.join(' ');
-}
-
-export function flagCrescentD(cx: number, cy: number, ro: number, ri: number, dx: number, dy: number): string {
-  const ox = cx + dx;
-  const oy = cy + dy;
-  const o1 = `${cx.toFixed(3)},${(cy - ro).toFixed(3)}`;
-  const o2 = `${cx.toFixed(3)},${(cy + ro).toFixed(3)}`;
-  const i1 = `${ox.toFixed(3)},${(oy + ri).toFixed(3)}`;
-  const i2 = `${ox.toFixed(3)},${(oy - ri).toFixed(3)}`;
-  return `M ${o1} A ${ro} ${ro} 0 1 1 ${o2} A ${ro} ${ro} 0 1 1 ${o1} M ${i1} A ${ri} ${ri} 0 1 0 ${i2} A ${ri} ${ri} 0 1 0 ${i1} Z`;
-}
+// Every crescent-and-star in the theme comes from FlagEmblem / FlagEmblemMicro.
 
 // Small per-player marker shape (color-blind aid) drawn at (cx,cy).
 function PlayerMarker({ player, cx, cy, size = 0.11, opacity = 0.55 }: { player: number; cx: number; cy: number; size?: number; opacity?: number }) {
@@ -112,8 +93,7 @@ export function FlagSafeStar({ cx, cy, occupied }: { cx: number; cy: number; occ
   return (
     <g>
       <circle cx={mx - 0.06} cy={my} r={0.22} fill="none" stroke={FLAG.STAR_GREEN} strokeWidth="0.030" opacity={0.75} />
-      <path d={flagCrescentD(mx - 0.06, my, 0.18, 0.145, 0.055, 0)} fill={FLAG.STAR_RED} fillRule="evenodd" opacity={0.9} />
-      <polygon points={flagStarPoints(mx + 0.22, my - 0.01, 0.085, 0.035, 5)} fill={FLAG.STAR_RED} opacity={0.9} />
+      <FlagEmblemMicro cx={mx - 0.06} cy={my} scale={0.18} fill={FLAG.STAR_RED} opacity={0.9} />
       {occupied && (
         <rect x={cx + 0.045} y={cy + 0.045} width="0.91" height="0.91" rx="0.09"
           fill="none" stroke="rgba(0,77,38,0.35)" strokeWidth="0.045" />
@@ -136,8 +116,7 @@ export function FlagStartCell({ cx, cy, player, exitRotDeg }: { cx: number; cy: 
           d={`M ${cx + 0.32},${cy + 0.28} L ${cx + 0.56},${cy + 0.50} L ${cx + 0.32},${cy + 0.72}`}
           fill="none" stroke={arrow} strokeWidth="0.078" strokeLinecap="round" strokeLinejoin="round" strokeOpacity={0.95}
         />
-        <path d={flagCrescentD(cx + 0.72, cy + 0.72, 0.075, 0.060, 0.028, 0)} fill={accent} fillRule="evenodd" opacity={0.85} />
-        <polygon points={flagStarPoints(cx + 0.86, cy + 0.72, 0.038, 0.016, 5)} fill={accent} opacity={0.85} />
+        <FlagEmblemMicro cx={cx + 0.7704} cy={cy + 0.72} scale={0.075} fill={accent} opacity={0.85} />
       </g>
     </g>
   );
@@ -149,8 +128,7 @@ export function FlagCenterMedallion() {
     <g>
       <circle cx="7.5" cy="7.5" r="0.95" fill="none" stroke={FLAG.BORDER_ACCENT} strokeWidth="0.035" opacity={0.55} />
       <circle cx="7.5" cy="7.5" r="0.78" fill={FLAG.FLAG_WHITE} stroke={FLAG.BORDER_DEEP} strokeWidth="0.030" opacity="0.95" />
-      <path d={flagCrescentD(7.42, 7.5, 0.34, 0.27, 0.10, 0)} fill={FLAG.FLAG_RED} fillRule="evenodd" />
-      <polygon points={flagStarPoints(7.82, 7.47, 0.13, 0.055, 5)} fill={FLAG.FLAG_RED} />
+      <FlagEmblem cx={7.42} cy={7.5} scale={0.34} fill={FLAG.FLAG_RED} />
     </g>
   );
 }
