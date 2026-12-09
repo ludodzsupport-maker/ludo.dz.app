@@ -1,5 +1,6 @@
 // ─── Ludo Engine ─────────────────────────────────────────────────────────────
 // Pure game logic: state, moves, AI. No React/DOM dependencies.
+import type { MagicDiePlacement } from './magic/magic-dice';
 
 export const MAIN_PATH_SIZE = 52; // physical length of MAIN_PATH (used for abs modulo)
 export const TRACK_SIZE    = 51; // home-entry threshold: relPos 51+ → HOME_COLS
@@ -100,6 +101,8 @@ export interface GameState {
    * write path defaults it to [].
    */
   finishOrder?:    readonly number[];
+  /** Static Magic Mode markers. Absent in normal games and older saves. */
+  magicDice?:      readonly MagicDiePlacement[];
   phase:           'rolling' | 'selecting' | 'done';
   movable:         string[];
   consecutiveSixes: number;
