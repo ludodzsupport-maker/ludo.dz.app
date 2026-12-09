@@ -60,6 +60,10 @@ export const FlagBaseGround = memo(function FlagBaseGround() {
 export const FlagEmblemPlate = memo(function FlagEmblemPlate() {
   return (
     <g pointerEvents="none">
+      <rect x="6" y="6" width="1" height="1" fill={FLAG.PATH_CELL_TINT} fillOpacity={FLAG.PATH_CELL_TINT_OPACITY} pointerEvents="none" />
+      <rect x="8" y="6" width="1" height="1" fill={FLAG.PATH_CELL_TINT} fillOpacity={FLAG.PATH_CELL_TINT_OPACITY} pointerEvents="none" />
+      <rect x="6" y="8" width="1" height="1" fill={FLAG.PATH_CELL_TINT} fillOpacity={FLAG.PATH_CELL_TINT_OPACITY} pointerEvents="none" />
+      <rect x="8" y="8" width="1" height="1" fill={FLAG.PATH_CELL_TINT} fillOpacity={FLAG.PATH_CELL_TINT_OPACITY} pointerEvents="none" />
       {/* Ivory shield disc + hairline rim */}
       <circle cx={SEAM} cy={SEAM} r={SHIELD_R} fill={FLAG.EMBLEM_SHIELD_FILL} />
       {/* Full official emblem, centred on the seam */}
