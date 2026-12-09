@@ -12,6 +12,10 @@ import { VictoryScreen } from './VictoryScreen';
 import * as E from '../lib/ludo-engine';
 import * as DZ from '../lib/board-theme-dz';
 import * as NM from '../lib/board-theme-normal';
+import * as FLAG from '../lib/board-theme-flag';
+import { FlagPawn } from './flag/FlagPawn';
+import { FlagHomeBase, FlagSafeStar, FlagStartCell, FlagCenterMedallion } from './flag/FlagBoardDecor';
+import { FlagBaseGround, FlagEmblemPlate } from './flag/FlagBase';
 import type { GameConfig } from './GameConfigOverlay';
 import { supportsDvh } from '../lib/utils';
 import {
@@ -443,10 +447,10 @@ function cubeFaceTransform(fv: number, half: number): string {
 }
 
 function DieFace({
-  value, neon, col, size, rolling, justLanded, dim, classic, dz, normal, paused,
+  value, neon, col, size, rolling, justLanded, dim, classic, dz, normal, flag, paused,
 }: {
   value: number; neon: string; col: string; size: number;
-  rolling?: boolean; justLanded?: boolean; dim?: boolean; classic?: boolean; dz?: boolean; normal?: boolean;
+  rolling?: boolean; justLanded?: boolean; dim?: boolean; classic?: boolean; dz?: boolean; normal?: boolean; flag?: boolean;
   paused?: boolean; // Neon exit-modal pause: freeze the tumble. Always false for Classic/DZ.
 }) {
   const opacity = dim ? 0.82 : 1;
@@ -530,22 +534,24 @@ function DieFace({
                 ? `radial-gradient(ellipse at 38% 32%, #FFFCF2 0%, ${DZ.PATH_CREAM} 58%, #E4CE9C 100%)`
                 : normal
                 ? '#FFFFFF'
+                : flag
+                ? FLAG.DICE_PANEL
                 : `radial-gradient(circle at 36% 28%, rgba(255,255,255,0.26), ${neon}28 42%, ${col}cc)`,
-              border: `${Math.max(1, Math.round(size * 0.038))}px solid ${classic ? '#a87820' : dz ? DZ.BORDER_GOLD : normal ? NM.DICE_INK : neon}`,
+              border: `${Math.max(1, Math.round(size * 0.038))}px solid ${classic ? '#a87820' : dz ? DZ.BORDER_GOLD : normal ? NM.DICE_INK : flag ? FLAG.DICE_INK : neon}`,
               borderRadius: `${size * 0.14}px`,
               overflow: 'hidden',
             }}>
               <svg width={size} height={size} viewBox="-3 -3 6 6"
                 style={{ display: 'block', position: 'absolute', top: 0, left: 0 }}>
                 {/* Glass sheen — neon only */}
-                {!classic && !dz && !normal && (
+                {!classic && !dz && !normal && !flag && (
                   <rect x="-2.6" y="-2.7" width="2.1" height="0.76" rx="0.30"
                     fill="white" opacity="0.20"/>
                 )}
                 {/* Dots — classic: dark on cream; DZ: deep green on cream with fine gold ring (zellige tile edge) */}
                 {d.map(([dx, dy], i) => (
                   <circle key={i} cx={dx} cy={dy} r="0.52"
-                    fill={classic ? '#1e0e00' : dz ? DZ.BORDER_DEEP : normal ? NM.DICE_INK : neon}
+                    fill={classic ? '#1e0e00' : dz ? DZ.BORDER_DEEP : normal ? NM.DICE_INK : flag ? FLAG.DICE_INK : neon}
                     stroke={dz ? DZ.BORDER_GOLD : 'none'}
                     strokeWidth={dz ? '0.14' : '0'}
                     strokeOpacity={dz ? 0.72 : 0}/>
@@ -630,17 +636,19 @@ const CornerDice = memo(function CornerDice({
   const isDz        = boardStyle === 'dz';
   const isNeon      = boardStyle === 'neon';
   const isNormal    = boardStyle === 'normal';
+  const isFlag      = boardStyle === 'flag';
   const clSolid     = CL_SOLID[player as 0|1|2|3];
   const clLight     = CL_LIGHT[player as 0|1|2|3];
   const clBorder    = CL_BORDER[player as 0|1|2|3];
   const dzColor     = DZ.HOME_COLORS[player as 0|1|2|3];
   const nmColor     = NM.HOME_COLORS[player as 0|1|2|3];
+  const flagColor   = FLAG.HOME_COLORS[player as 0|1|2|3];
   // Speaking-indicator accent — follows each theme's "active" vocabulary so the
   // cue reads as native rather than bolted on (Classic: player solid, DZ: gold,
   // Neon: neon, Normal: flat player colour). The aura pairs it with the player's
   // own colour for the halo so the corner is still identifiable in every theme.
-  const speechColor = isClassic ? clSolid : isDz ? DZ.BORDER_GOLD : isNormal ? nmColor : neon;
-  const speechBloom = isClassic ? clSolid : isDz ? dzColor : isNormal ? nmColor : col;
+  const speechColor = isClassic ? clSolid : isDz ? DZ.BORDER_GOLD : isNormal ? nmColor : isFlag ? flagColor : neon;
+  const speechBloom = isClassic ? clSolid : isDz ? dzColor : isNormal ? nmColor : isFlag ? flagColor : col;
   // Panel geometry shared by the card itself and its speaking aura, so the two
   // scale and round identically instead of drifting apart.
   const panelScale  = isActive ? 1.08 : 0.88;
@@ -677,17 +685,17 @@ const CornerDice = memo(function CornerDice({
           width: 0, height: 0,
           borderLeft: `${TAIL_W}px solid transparent`,
           borderRight: `${TAIL_W}px solid transparent`,
-          [tailBorderSide]: `${TAIL_H}px solid ${isClassic ? 'rgba(160,120,32,0.28)' : isDz ? 'rgba(201,162,39,0.22)' : isNormal ? 'rgba(46,93,184,0.35)' : 'rgba(255,255,255,0.05)'}`,
+          [tailBorderSide]: `${TAIL_H}px solid ${isClassic ? 'rgba(160,120,32,0.28)' : isDz ? 'rgba(201,162,39,0.22)' : isNormal ? 'rgba(46,93,184,0.35)' : isFlag ? 'rgba(3,69,37,0.45)' : 'rgba(255,255,255,0.05)'}`,
         }}/>
         <div style={{
           width: '100%', height: '100%',
           borderRadius: isClassic ? 10 : 16,
-          background: isClassic ? 'rgba(240,228,190,0.45)' : isDz ? 'rgba(0,58,29,0.40)' : isNormal ? 'rgba(217,167,181,0.40)' : 'rgba(3,10,22,0.40)',
-          border: `1px solid ${isClassic ? 'rgba(160,120,32,0.32)' : isDz ? 'rgba(201,162,39,0.28)' : isNormal ? 'rgba(46,93,184,0.40)' : 'rgba(255,255,255,0.04)'}`,
+          background: isClassic ? 'rgba(240,228,190,0.45)' : isDz ? 'rgba(0,58,29,0.40)' : isNormal ? 'rgba(217,167,181,0.40)' : isFlag ? 'rgba(248,245,238,0.45)' : 'rgba(3,10,22,0.40)',
+          border: `1px solid ${isClassic ? 'rgba(160,120,32,0.32)' : isDz ? 'rgba(201,162,39,0.28)' : isNormal ? 'rgba(46,93,184,0.40)' : isFlag ? 'rgba(3,69,37,0.35)' : 'rgba(255,255,255,0.04)'}`,
           opacity: 0.5,
           display: 'flex', alignItems: 'center', justifyContent: 'center',
         }}>
-          <div style={{ width: 8, height: 8, borderRadius: '50%', background: isClassic ? 'rgba(160,120,32,0.18)' : isDz ? 'rgba(201,162,39,0.22)' : isNormal ? 'rgba(46,93,184,0.30)' : '#1a2a40' }}/>
+          <div style={{ width: 8, height: 8, borderRadius: '50%', background: isClassic ? 'rgba(160,120,32,0.18)' : isDz ? 'rgba(201,162,39,0.22)' : isNormal ? 'rgba(46,93,184,0.30)' : isFlag ? 'rgba(3,69,37,0.25)' : '#1a2a40' }}/>
         </div>
       </div>
     );
@@ -713,8 +721,8 @@ const CornerDice = memo(function CornerDice({
         width: 0, height: 0,
         borderLeft: `${TAIL_W}px solid transparent`,
         borderRight: `${TAIL_W}px solid transparent`,
-        [tailBorderSide]: `${TAIL_H}px solid ${isClassic ? (isActive ? '#a07820' : 'rgba(160,120,32,0.32)') : isDz ? (isActive ? DZ.BORDER_GOLD : 'rgba(201,162,39,0.35)') : isNormal ? (isActive ? NM.DICE_FRAME : 'rgba(46,93,184,0.45)') : (isActive ? neon : col + '55')}`,
-        filter: isClassic ? 'none' : isDz ? (isActive ? `drop-shadow(0 0 3px ${DZ.BORDER_GOLD}90)` : 'none') : isNormal ? 'none' : (isActive ? `drop-shadow(0 0 3px ${neon})` : 'none'),
+        [tailBorderSide]: `${TAIL_H}px solid ${isClassic ? (isActive ? '#a07820' : 'rgba(160,120,32,0.32)') : isDz ? (isActive ? DZ.BORDER_GOLD : 'rgba(201,162,39,0.35)') : isNormal ? (isActive ? NM.DICE_FRAME : 'rgba(46,93,184,0.45)') : isFlag ? (isActive ? FLAG.DICE_FRAME : 'rgba(3,69,37,0.45)') : (isActive ? neon : col + '55')}`,
+        filter: isClassic ? 'none' : isDz ? (isActive ? `drop-shadow(0 0 3px ${DZ.BORDER_GOLD}90)` : 'none') : isNormal ? 'none' : isFlag ? 'none' : (isActive ? `drop-shadow(0 0 3px ${neon})` : 'none'),
         transition: 'border-color 0.4s',
         pointerEvents: 'none',
       }}/>
@@ -753,6 +761,12 @@ const CornerDice = memo(function CornerDice({
         boxShadow: isActive
           ? `0 5px 14px rgba(0,0,0,0.35)`
           : `0 2px 8px rgba(0,0,0,0.22)`,
+      } : isFlag ? {
+        scale: panelScale,
+        opacity: isActive ? 1 : 0.78,
+        boxShadow: isActive
+          ? `0 5px 14px rgba(0,0,0,0.35)`
+          : `0 2px 8px rgba(0,0,0,0.22)`,
       } : {
         scale: panelScale,
         opacity: isActive ? 1 : 0.68,
@@ -772,7 +786,7 @@ const CornerDice = memo(function CornerDice({
             opacity:   { duration: 0.38, ease: 'easeOut' },
             boxShadow: SETTLE_TRANSITION,
           }
-        : isNormal
+        : (isNormal || isFlag)
           ? {
               scale:     { type: 'spring', stiffness: 260, damping: 28 },
               opacity:   { duration: 0.38, ease: 'easeOut' },
@@ -807,6 +821,8 @@ const CornerDice = memo(function CornerDice({
             : `linear-gradient(160deg, #002814 0%, #00110a 55%, ${dzColor}10 100%)`)
           : isNormal
           ? NM.DICE_FRAME
+          : isFlag
+          ? FLAG.DICE_FRAME
           : (isActive
             ? `linear-gradient(145deg, ${col}38 0%, ${col}12 100%)`
             : `linear-gradient(145deg, ${col}26 0%, ${col}0e 100%)`),
@@ -816,9 +832,11 @@ const CornerDice = memo(function CornerDice({
           ? `2px solid ${isActive ? DZ.BORDER_GOLD : DZ.BORDER_GOLD + '65'}`
           : isNormal
           ? 'none'
+          : isFlag
+          ? 'none'
           : `1.5px solid ${isActive ? neon : col + '55'}`,
-        backdropFilter: (isClassic || isDz || isNormal) ? 'none' : 'blur(10px)',
-        WebkitBackdropFilter: (isClassic || isDz || isNormal) ? 'none' : 'blur(10px)',
+        backdropFilter: (isClassic || isDz || isNormal || isFlag) ? 'none' : 'blur(10px)',
+        WebkitBackdropFilter: (isClassic || isDz || isNormal || isFlag) ? 'none' : 'blur(10px)',
         transition: 'background 0.4s, border-color 0.4s',
         overflow: 'hidden',
         userSelect: 'none',
@@ -838,6 +856,12 @@ const CornerDice = memo(function CornerDice({
         <div style={{
           position: 'absolute', inset: 5, borderRadius: 7,
           background: NM.DICE_PANEL, zIndex: -1, pointerEvents: 'none',
+        }}/>
+      )}
+      {isFlag && (
+        <div style={{
+          position: 'absolute', inset: 5, borderRadius: 7,
+          background: FLAG.DICE_PANEL, zIndex: -1, pointerEvents: 'none',
         }}/>
       )}
       {/* DZ — zellige diamond lattice texture + corner najma rivets */}
@@ -865,7 +889,7 @@ const CornerDice = memo(function CornerDice({
         </svg>
       )}
       {/* Active edge shimmer — neon only */}
-      {isActive && !isClassic && !isDz && !isNormal && (
+      {isActive && !isClassic && !isDz && !isNormal && !isFlag && (
         <motion.div style={{
           position: 'absolute',
           top: 0, left: 0, right: 0, height: 1.5,
@@ -967,7 +991,7 @@ const CornerDice = memo(function CornerDice({
           </svg>
         ) : (
           <motion.div
-            animate={(isClassic || isNormal) ? {} : (isActive
+            animate={(isClassic || isNormal || isFlag) ? {} : (isActive
               ? (paused
                   ? { boxShadow: `0 0 3px ${neon}80` }
                   : { boxShadow: [`0 0 3px ${neon}80`, `0 0 10px ${neon}`, `0 0 3px ${neon}80`] })
@@ -975,10 +999,10 @@ const CornerDice = memo(function CornerDice({
             transition={paused ? SETTLE_TRANSITION : { duration: 1.4, repeat: Infinity }}
             style={{
               width: 6, height: 6, borderRadius: '50%',
-              background: isClassic ? clSolid : isNormal ? nmColor : col,
+              background: isClassic ? clSolid : isNormal ? nmColor : isFlag ? flagColor : col,
               flexShrink: 0,
-              boxShadow: isClassic ? `0 0 0 1px rgba(160,120,32,0.42)` : isNormal ? `0 0 0 1px rgba(58,58,58,0.28)` : undefined,
-              opacity: isActive ? 1 : (isClassic ? 0.60 : isNormal ? 0.70 : 0.50),
+              boxShadow: isClassic ? `0 0 0 1px rgba(160,120,32,0.42)` : isNormal ? `0 0 0 1px rgba(58,58,58,0.28)` : isFlag ? `0 0 0 1px rgba(3,69,37,0.30)` : undefined,
+              opacity: isActive ? 1 : (isClassic ? 0.60 : isNormal ? 0.70 : isFlag ? 0.70 : 0.50),
             }}
           />
         )}
@@ -990,6 +1014,8 @@ const CornerDice = memo(function CornerDice({
             ? (isActive ? DZ.BORDER_GOLD : dzColor + 'B0')
             : isNormal
             ? (isActive ? NM.DICE_INK : 'rgba(58,58,58,0.55)')
+            : isFlag
+            ? (isActive ? FLAG.DICE_INK : 'rgba(31,74,46,0.55)')
             : (isActive ? neon : col + '90'),
           letterSpacing: '0.06em', textTransform: 'uppercase',
           lineHeight: 1,
@@ -998,7 +1024,7 @@ const CornerDice = memo(function CornerDice({
           {isDz && lang === 'fr' ? name : name.slice(0, 4)}
         </span>
         <SpeakingIndicator color={speechColor} active={!!speaking}/>
-        {isAI && <Bot size={8} color={isClassic ? 'rgba(80,50,10,0.42)' : isDz ? 'rgba(201,162,39,0.60)' : isNormal ? 'rgba(58,58,58,0.45)' : 'rgba(255,255,255,0.30)'} style={{ flexShrink: 0 }}/>}
+        {isAI && <Bot size={8} color={isClassic ? 'rgba(80,50,10,0.42)' : isDz ? 'rgba(201,162,39,0.60)' : isNormal ? 'rgba(58,58,58,0.45)' : isFlag ? 'rgba(31,74,46,0.50)' : 'rgba(255,255,255,0.30)'} style={{ flexShrink: 0 }}/>}
       </div>
 
       {/* Die face with pulse ring — perspective establishes the 3D rendering context */}
@@ -1006,7 +1032,7 @@ const CornerDice = memo(function CornerDice({
         {canTap && !rolling && (
           <motion.div style={{
             position: 'absolute', inset: -6, borderRadius: 10,
-            border: `1.5px solid ${isClassic ? clBorder : isDz ? DZ.BORDER_GOLD : isNormal ? NM.DICE_INK : neon}`,
+            border: `1.5px solid ${isClassic ? clBorder : isDz ? DZ.BORDER_GOLD : isNormal ? NM.DICE_INK : isFlag ? FLAG.DICE_INK : neon}`,
             pointerEvents: 'none',
           }}
             animate={paused ? { scale: 1, opacity: 0.80 } : { scale: [1, 1.22, 1], opacity: [0.80, 0, 0.80] }}
@@ -1022,6 +1048,7 @@ const CornerDice = memo(function CornerDice({
           classic={isClassic}
           dz={isDz}
           normal={isNormal}
+          flag={isFlag}
           paused={paused}
         />
       </div>
@@ -1035,15 +1062,15 @@ const CornerDice = memo(function CornerDice({
               exit={{ opacity: 0, y: -2 }}
               style={{
                 fontFamily: isDz ? 'Cairo, sans-serif' : 'Rajdhani, sans-serif', fontSize: 9, fontWeight: 700,
-                color: isClassic ? CL_ARROW[player as 0|1|2|3] : isDz ? DZ.BORDER_GOLD : isNormal ? NM.DICE_INK : neon, letterSpacing: '0.08em',
-                textShadow: isClassic || isNormal ? 'none' : isDz ? `0 0 4px ${DZ.BORDER_GOLD}66` : `0 0 7px ${neon}`,
+                color: isClassic ? CL_ARROW[player as 0|1|2|3] : isDz ? DZ.BORDER_GOLD : isNormal ? NM.DICE_INK : isFlag ? FLAG.DICE_INK : neon, letterSpacing: '0.08em',
+                textShadow: isClassic || isNormal || isFlag ? 'none' : isDz ? `0 0 4px ${DZ.BORDER_GOLD}66` : `0 0 7px ${neon}`,
               }}>
               {lang === 'ar' ? 'ارمِ' : 'TAP'}
             </motion.span>
           ) : isRollingMe ? (
             <motion.span key="roll"
               initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-              style={{ fontFamily: isDz ? 'Cairo, sans-serif' : 'Rajdhani, sans-serif', fontSize: 9, color: isClassic ? 'rgba(100,70,20,0.38)' : isDz ? 'rgba(220,200,150,0.42)' : isNormal ? 'rgba(58,58,58,0.45)' : 'rgba(255,255,255,0.40)' }}>
+              style={{ fontFamily: isDz ? 'Cairo, sans-serif' : 'Rajdhani, sans-serif', fontSize: 9, color: isClassic ? 'rgba(100,70,20,0.38)' : isDz ? 'rgba(220,200,150,0.42)' : isNormal ? 'rgba(58,58,58,0.45)' : isFlag ? 'rgba(31,74,46,0.45)' : 'rgba(255,255,255,0.40)' }}>
               …
             </motion.span>
           ) : null}
@@ -1067,9 +1094,11 @@ const CornerDice = memo(function CornerDice({
                 ? (st === 'done' ? DZ.BORDER_GOLD : st === 'on' ? dzColor : st === 'home' ? `${dzColor}55` : 'rgba(201,162,39,0.12)')
                 : isNormal
                 ? (st === 'done' ? nmColor : st === 'on' ? nmColor : st === 'home' ? `${nmColor}50` : 'rgba(58,58,58,0.15)')
+                : isFlag
+                ? (st === 'done' ? flagColor : st === 'on' ? flagColor : st === 'home' ? `${flagColor}50` : 'rgba(3,69,37,0.15)')
                 : (st === 'done' ? neon : st === 'on' ? col : `${col}35`),
-              border: `0.5px solid ${isClassic ? (st !== 'none' ? `${clBorder}72` : 'rgba(160,120,32,0.26)') : isDz ? (st !== 'none' ? `${DZ.BORDER_GOLD}80` : 'rgba(201,162,39,0.25)') : isNormal ? (st !== 'none' ? 'rgba(58,58,58,0.40)' : 'rgba(58,58,58,0.18)') : col + '45'}`,
-              boxShadow: (isClassic || isDz || isNormal)
+              border: `0.5px solid ${isClassic ? (st !== 'none' ? `${clBorder}72` : 'rgba(160,120,32,0.26)') : isDz ? (st !== 'none' ? `${DZ.BORDER_GOLD}80` : 'rgba(201,162,39,0.25)') : isNormal ? (st !== 'none' ? 'rgba(58,58,58,0.40)' : 'rgba(58,58,58,0.18)') : isFlag ? (st !== 'none' ? 'rgba(3,69,37,0.35)' : 'rgba(3,69,37,0.15)') : col + '45'}`,
+              boxShadow: (isClassic || isDz || isNormal || isFlag)
                 ? 'none'
                 : (st === 'done' ? `0 0 5px ${neon}` : 'none'),
               transition: 'all 0.3s',
@@ -1794,7 +1823,7 @@ function buildHopPath(
 // 45% of step duration, then descends and snaps to canonical stacking position.
 const PawnToken = memo(function PawnToken({
   pid, player, finalX, finalY, startX, startY, hopSteps, hopMs, springCfg, isMovable, onPieceClick,
-  onLastHopLand, onDefeatArrived, isClassic, isDz, isNormal, onStepLand, onDustStep, onDzSparkleStep,
+  onLastHopLand, onDefeatArrived, isClassic, isDz, isNormal, isFlag, onStepLand, onDustStep, onDzSparkleStep,
   stackScale, showSafeStar, paused, speakPulse, threatRole, escapeMarkerId, onEscapeMarkerDone,
 }: {
   pid: string; player: number;
@@ -1811,6 +1840,7 @@ const PawnToken = memo(function PawnToken({
   isClassic?: boolean; // Classic Board theme only — swaps hex/neon body for a 3D dome token
   isDz?: boolean; // DZ Board theme only — swaps hex/neon body for an onion-dome lantern token
   isNormal?: boolean; // Normal Board theme only — swaps hex/neon body for a flat white map-pin token
+  isFlag?: boolean; // Flag Board theme only — swaps hex/neon body for a flat flag badge pawn
   onStepLand?: (x: number, y: number, neon: string) => void; // Neon-only: fires at every hop-step landing (see HopBurstEffect)
   onDustStep?: (x: number, y: number) => void; // Classic-only: fires at every hop-step's vacated cell (see DustPuffEffect)
   onDzSparkleStep?: (x: number, y: number) => void; // DZ-only: gold glint left at every vacated hop cell
@@ -1827,8 +1857,8 @@ const PawnToken = memo(function PawnToken({
   const scaleCtrl = useAnimationControls();
   const liftCtrl  = useAnimationControls();
   const stackScaleVal = stackScale ?? 1;
-  // "Ready lift" — Classic / DZ / Neon only. Normal keeps its own indicator.
-  const ready     = !!isMovable && !isNormal;
+  // "Ready lift" — Classic / DZ / Neon only. Normal/Flag keep their own indicator.
+  const ready     = !!isMovable && !isNormal && !isFlag;
 
   // Capture speaking echo (see SpeakingPawnPulse): holds still under reduced
   // motion exactly like the corner aura treats its own `paused`.
@@ -2180,15 +2210,15 @@ const PawnToken = memo(function PawnToken({
             rx={DZ_PLINTH_RX * 1.02} ry={DZ_PLINTH_RY * 0.95}
             fill="rgba(20,14,4,0.36)" filter="url(#dz-pawn-shadow)" pointerEvents="none"/>
         ) : (
-        <motion.ellipse cx={isNormal ? 0.02 : 0.04} cy={isNormal ? 0.33 : HR*0.90}
+        <motion.ellipse cx={(isNormal || isFlag) ? 0.02 : 0.04} cy={(isNormal || isFlag) ? 0.33 : HR*0.90}
           initial={false}
           animate={{
-            rx: (isNormal ? 0.30 : HR*0.70) * (ready ? READY_SHADOW_LIFT : 1),
-            ry: (isNormal ? 0.075 : HR*0.18) * (ready ? READY_SHADOW_LIFT : 1),
+            rx: ((isNormal || isFlag) ? 0.30 : HR*0.70) * (ready ? READY_SHADOW_LIFT : 1),
+            ry: ((isNormal || isFlag) ? 0.075 : HR*0.18) * (ready ? READY_SHADOW_LIFT : 1),
             opacity: ready ? READY_SHADOW_FADE : 1,
           }}
           transition={READY_RING_IN}
-          fill={isClassic ? 'rgba(30,20,8,0.38)' : isNormal ? 'rgba(0,0,0,0.28)' : 'rgba(0,0,0,0.62)'}
+          fill={isClassic ? 'rgba(30,20,8,0.38)' : (isNormal || isFlag) ? 'rgba(0,0,0,0.28)' : 'rgba(0,0,0,0.62)'}
           filter={isClassic ? 'url(#cl-pawn-shadow)' : undefined}/>
         )}
 
@@ -2310,7 +2340,9 @@ const PawnToken = memo(function PawnToken({
 
         <motion.g animate={liftCtrl} initial={{ y: 0, scale: 1 }} style={{ willChange: 'transform' }}>
 
-        {isClassic ? (
+        {isFlag ? (
+          <FlagPawn player={player} isMovable={isMovable} isPaused={!!paused} reducedMotion={!!pulseReduced} />
+        ) : isClassic ? (
           <>
             {/* Ambient warm halo — mirrors the neon bloom's radius so tap/click
                 hit-area stays identical between themes (pointer-events follow
@@ -2871,6 +2903,7 @@ const BoardSVG = memo(function BoardSVG({
   const isClassic   = boardStyle === 'classic';
   const isDz        = boardStyle === 'dz';
   const isNormal    = boardStyle === 'normal';
+  const isFlag      = boardStyle === 'flag';
   // Neon exit-modal pause — always false for Classic/DZ (see BoardSVGProps).
   const isPaused = paused === true;
   // Classic palette: uses module-level CL_SOLID / CL_LIGHT / CL_BORDER / CL_ARROW
@@ -2953,12 +2986,12 @@ const BoardSVG = memo(function BoardSVG({
     return next;
   }, [pieces, pieceAnims]);
 
-  // Normal-only now. Classic, DZ and Neon mark the *piece* instead of the cell
+  // Normal/Flag only. Classic, DZ and Neon mark the *piece* instead of the cell
   // (see the "Ready lift" indicator in PawnToken), so they no longer paint the
   // per-cell wash; keeping this empty for them also keeps the blurred
   // `tile-glow` rects and their raster cost out of those three themes.
   const movableHighlights = useMemo(() => {
-    if (!isNormal) return [];
+    if (!isNormal && !isFlag) return [];
     if (game.phase !== 'selecting' || !game.movable.length) return [];
     return game.movable.flatMap(pid => {
       const [ps, is] = pid.split(':').map(Number);
@@ -2966,9 +2999,9 @@ const BoardSVG = memo(function BoardSVG({
       if (!piece || piece.relPos < 0) return [];
       const gp = E.getGridPos(piece.player, piece.relPos);
       if (!gp) return [];
-      return [{ col: gp[1], row: gp[0], neon: E.PLAYER_NEONS[piece.player] }];
+      return [{ col: gp[1], row: gp[0], neon: isFlag ? FLAG.HOME_COLORS[piece.player as 0|1|2|3] : E.PLAYER_NEONS[piece.player] }];
     });
-  }, [game.movable, game.phase, pieces, isNormal]);
+  }, [game.movable, game.phase, pieces, isNormal, isFlag]);
 
   const boardStatic = useMemo(() => (
     <>
@@ -3349,7 +3382,10 @@ const BoardSVG = memo(function BoardSVG({
       </defs>
 
       {/* ── Background ── */}
-      <rect width="15" height="15" fill={isClassic ? '#EEE9DF' : isDz ? DZ.BOARD_BG : isNormal ? NM.PATH_WHITE : '#030b16'}/>
+      <rect width="15" height="15" fill={isClassic ? '#EEE9DF' : isDz ? DZ.BOARD_BG : isNormal ? NM.PATH_WHITE : isFlag ? FLAG.BOARD_BG : '#030b16'}/>
+      {/* ── Flag theme, layer 1: the flag itself — under the trays, the path
+            cells and the centre hub, so the whole play surface sits ON it. ── */}
+      {isFlag && <FlagBaseGround />}
       {/* Classic: linen cross-hatch paper grain — the feel of a premium printed board */}
       {isClassic && <rect width="15" height="15" fill="url(#cl-linen)"/>}
       {/* Classic: very soft warm golden spotlight — light from above hitting the centre */}
@@ -3800,6 +3836,20 @@ const BoardSVG = memo(function BoardSVG({
           );
         }
 
+        if (isFlag) {
+          return (
+            <FlagHomeBase
+              key={`hz-${player}`}
+              player={player}
+              zc={zc}
+              zr={zr}
+              isCurrent={isCurrent}
+              exists={exists}
+              homeImpact={homeImpact}
+            />
+          );
+        }
+
         return (
           <g key={`hz-${player}`}>
 
@@ -3996,9 +4046,12 @@ const BoardSVG = memo(function BoardSVG({
 
         // Visual rule: ONLY homecol (middle lane) cells get player color.
         // Strip and path cells stay neutral/dark for clean contrast.
-        let fill    = isClassic ? '#FDF8E6' : isDz ? DZ.PATH_CREAM : isNormal ? NM.PATH_WHITE : '#0d1f38';
-        let fillOp  = 1;
-        let stroke  = isClassic ? 'rgba(110,68,10,0.34)' : isDz ? DZ.PATH_HAIRLINE : isNormal ? NM.PATH_HAIRLINE : 'rgba(255,255,255,0.06)';
+        // Flag: path cells are a partly translucent ivory wash (fill-opacity only,
+        // no filters) so the flag base reads through them, while the hairline
+        // grid still separates every square.
+        let fill    = isClassic ? '#FDF8E6' : isDz ? DZ.PATH_CREAM : isNormal ? NM.PATH_WHITE : isFlag ? FLAG.PATH_CELL_TINT : '#0d1f38';
+        let fillOp  = isFlag ? FLAG.PATH_CELL_TINT_OPACITY : 1;
+        let stroke  = isClassic ? 'rgba(110,68,10,0.34)' : isDz ? DZ.PATH_HAIRLINE : isNormal ? NM.PATH_HAIRLINE : isFlag ? FLAG.PATH_CELL_TINT_HAIRLINE : 'rgba(255,255,255,0.06)';
         let useGlow = false;
 
         if (cell.kind === 'homecol') {
@@ -4007,14 +4060,15 @@ const BoardSVG = memo(function BoardSVG({
             ? (player === 0 ? c - 1 : 13 - c)   // horizontal arms
             : (player === 1 ? r - 1 : 13 - r);   // vertical arms
           const t = Math.max(0, Math.min(1, depth / 5));
-          fill    = isClassic ? CL_SOLID[player as 0|1|2|3] : isDz ? DZ.STRIP_COLORS[player as 0|1|2|3] : isNormal ? NM.STRIP_COLORS[player as 0|1|2|3] : E.PLAYER_COLORS[player];
+          fill    = isClassic ? CL_SOLID[player as 0|1|2|3] : isDz ? DZ.STRIP_COLORS[player as 0|1|2|3] : isNormal ? NM.STRIP_COLORS[player as 0|1|2|3] : isFlag ? FLAG.STRIP_COLORS[player as 0|1|2|3] : E.PLAYER_COLORS[player];
           fillOp  = game.playerSlots.includes(player)
-            ? (isClassic || isDz ? 0.88 + t * 0.10 : isNormal ? 1 : 0.18 + t * 0.52)
-            : (isClassic || isDz || isNormal ? 0.18 : 0.04);
+            ? (isClassic || isDz ? 0.88 + t * 0.10 : (isNormal || isFlag) ? 1 : 0.18 + t * 0.52)
+            : (isClassic || isDz || isNormal || isFlag ? 0.18 : 0.04);
+          // Flag lanes are solid player colour (never tinted by the wash).
           stroke  = game.playerSlots.includes(player)
-            ? (isClassic ? CL_BORDER[player as 0|1|2|3] : isDz ? DZ.BORDER_DEEP : isNormal ? NM.BORDER_DARK : E.PLAYER_NEONS[player])
+            ? (isClassic ? CL_BORDER[player as 0|1|2|3] : isDz ? DZ.BORDER_DEEP : isNormal ? NM.BORDER_DARK : isFlag ? FLAG.BORDER_DEEP : E.PLAYER_NEONS[player])
             : 'transparent';
-          useGlow = !isClassic && !isDz && !isNormal && game.playerSlots.includes(player) && t > 0.5;
+          useGlow = !isClassic && !isDz && !isNormal && !isFlag && game.playerSlots.includes(player) && t > 0.5;
         }
         // strip + path → remain the neutral dark fill defined above,
         // EXCEPT the 4 exit squares (below), which get their house tint.
@@ -4064,7 +4118,7 @@ const BoardSVG = memo(function BoardSVG({
                 fill="rgba(140,90,20,0.045)" pointerEvents="none"/>
             )}
             {/* Subtle glass sheen — neon mode only */}
-            {!isClassic && !isDz && !isNormal && (
+            {!isClassic && !isDz && !isNormal && !isFlag && (
               <rect x={c+0.04} y={r+0.04} width="0.28" height="0.13" rx="0.05"
                 fill="rgba(255,255,255,0.07)"/>
             )}
@@ -4135,6 +4189,8 @@ const BoardSVG = memo(function BoardSVG({
                       />
                     </g>
                   </>
+                ) : isFlag ? (
+                  <FlagStartCell cx={c} cy={r} player={player >= 0 ? player : exitPlayerIdx} exitRotDeg={exitRotDeg} />
                 ) : (
                   <>
                     {/* House-coloured neon fill for the exit square */}
@@ -4307,6 +4363,13 @@ const BoardSVG = memo(function BoardSVG({
                   </g>
                 );
               }
+              if (isFlag) {
+                return (
+                  <g transform={T}>
+                    <FlagSafeStar cx={0} cy={0} occupied={occCount > 0} />
+                  </g>
+                );
+              }
               return (
                 // NOTE: static translate must live on a plain <g> ancestor — see
                 // the comment above about Framer Motion overriding SVG transform attributes.
@@ -4386,21 +4449,30 @@ const BoardSVG = memo(function BoardSVG({
         </g>
       ))}
 
-      {/* ── Movable-piece tile highlights — Normal board only ──
+      {/* ── Flag theme, layer 3: the emblem plate. Above the path-cell grid so the
+            hairlines never cut the crescent, below the highlights/centre/pawns. ── */}
+      {isFlag && <FlagEmblemPlate />}
+
+      {/* ── Movable-piece tile highlights — Normal/Flag board only ──
           Classic, DZ and Neon mark the selectable *piece* instead of the cell
           (see the "Ready lift" indicator in PawnToken), so this wash is left
-          exactly as it was for Normal and is simply never produced elsewhere. */}
+          exactly as it was for Normal and is simply never produced elsewhere.
+          Flag uses the same tile wash but without the blur filter (static). */}
       {movableHighlights.map(({ col, row, neon }, i) => (
         <motion.rect key={`hi-${i}`}
           x={col} y={row} width={1} height={1} rx={0.10}
-          fill={neon} filter="url(#tile-glow)"
-          animate={isPaused ? { opacity: 0.06 } : { opacity: [0.06, 0.24, 0.06] }}
-          transition={isPaused ? SETTLE_TRANSITION : { duration: 0.88, repeat: Infinity, ease: 'easeInOut', delay: i*0.14 }}
+          fill={neon} filter={isFlag ? undefined : "url(#tile-glow)"}
+          animate={isFlag ? { opacity: 0.18 } : (isPaused ? { opacity: 0.06 } : { opacity: [0.06, 0.24, 0.06] })}
+          transition={isFlag ? { duration: 0 } : (isPaused ? SETTLE_TRANSITION : { duration: 0.88, repeat: Infinity, ease: 'easeInOut', delay: i*0.14 })}
         />
       ))}
 
-      {/* ── Center 3×3 — triangles point toward each player's home column ── */}
-      {!isDz && (
+      {/* ── Center 3×3 — triangles point toward each player's home column.
+            Flag is excluded: its hub is an open window onto the flag base (the
+            emblem sits on the seam right behind it), so the triangles must not be
+            painted or they would bury the emblem. Classic / Normal / Neon / DZ are
+            untouched. ── */}
+      {!isDz && !isFlag && (
         <>
           <polygon points="6,6 9,6 7.5,7.5"
             fill={isClassic ? CL_SOLID[1] : isNormal ? NM.HOME_COLORS[1] : E.PLAYER_COLORS[1]} opacity={game.playerSlots.includes(1) ? (isClassic || isNormal ? 0.96 : 0.58) : (isClassic || isNormal ? 0.28 : 0.14)}/>
@@ -4409,9 +4481,11 @@ const BoardSVG = memo(function BoardSVG({
           <polygon points="9,9 6,9 7.5,7.5"
             fill={isClassic ? CL_SOLID[3] : isNormal ? NM.HOME_COLORS[3] : E.PLAYER_COLORS[3]} opacity={game.playerSlots.includes(3) ? (isClassic || isNormal ? 0.96 : 0.58) : (isClassic || isNormal ? 0.28 : 0.14)}/>
           <polygon points="6,9 6,6 7.5,7.5"
-            fill={isClassic ? CL_SOLID[0] : isNormal ? NM.HOME_COLORS[0] : E.PLAYER_COLORS[0]} opacity={(isClassic || isNormal) ? 0.96 : 0.58}/>
+            fill={isClassic ? CL_SOLID[0] : isNormal ? NM.HOME_COLORS[0] : E.PLAYER_COLORS[0]} opacity={game.playerSlots.includes(0) ? (isClassic || isNormal ? 0.96 : 0.58) : (isClassic || isNormal ? 0.28 : 0.14)}/>
         </>
       )}
+      {/* DZ centre fields (unchanged — this block is shared with the DZ theme and
+          must stay byte-identical; the flag theme simply does not use it). */}
       {isDz && (
         <>
           {/* DZ: four player-facing fields meet at the exact board centre. Their
@@ -4441,11 +4515,11 @@ const BoardSVG = memo(function BoardSVG({
           <line x1="6" y1="9" x2="7.5" y2="7.5" stroke="rgba(0,0,0,0.18)" strokeWidth="0.040"/>
         </>
       )}
-      {/* Center area border — gilt for Classic, subtle white for Neon, deep green for DZ, flat dark for Normal */}
+      {/* Center area border — gilt for Classic, subtle white for Neon, deep green for DZ, flat dark for Normal, ivory/gold for Flag */}
       <rect x="6" y="6" width="3" height="3" fill="none"
-        stroke={isClassic ? 'url(#clbevel)' : isDz ? DZ.BORDER_DEEP : isNormal ? NM.BORDER_DARK : 'rgba(255,255,255,0.12)'}
-        strokeWidth={isClassic ? 0.042 : isDz ? 0.050 : isNormal ? 0.050 : 0.055}
-        strokeOpacity={isClassic ? 0.72 : isDz ? 0.85 : isNormal ? 0.7 : 1}/>
+        stroke={isClassic ? 'url(#clbevel)' : isDz ? DZ.BORDER_DEEP : isNormal ? NM.BORDER_DARK : isFlag ? FLAG.TRAY_KEYLINE : 'rgba(255,255,255,0.12)'}
+        strokeWidth={isClassic ? 0.042 : isDz ? 0.050 : (isNormal || isFlag) ? 0.050 : 0.055}
+        strokeOpacity={isClassic ? 0.72 : isDz ? 0.85 : isNormal ? 0.7 : isFlag ? 0.90 : 1}/>
       {isDz ? (
         <>
           {/* Warm ambient bloom beneath the medallion — soft vignette on the gold field */}
@@ -4559,6 +4633,10 @@ const BoardSVG = memo(function BoardSVG({
       ) : isNormal ? (
         /* Normal: flat neutral centre dot — simple, no ornament */
         <circle cx="7.5" cy="7.5" r="0.16" fill="rgba(58,58,58,0.35)"/>
+      ) : isFlag ? (
+        /* Flag: the hub is an open window onto the flag base (see FlagBase); only
+           a gold hairline frame is drawn, so the emblem is never covered. */
+        <FlagCenterMedallion />
       ) : (
         /* Neon: white glow dot */
         <circle cx="7.5" cy="7.5" r="0.52" fill="white" opacity="0.16"/>
@@ -4607,6 +4685,14 @@ const BoardSVG = memo(function BoardSVG({
           <rect x="0.08" y="0.08" width="14.84" height="14.84"
             fill="none" rx="0.10" stroke={NM.BORDER_DARK} strokeWidth="0.14" strokeOpacity="1"/>
         </>
+      ) : isFlag ? (
+        <>
+          {/* Deep green outer frame + thin gold accent — flag, static */}
+          <rect x="0.08" y="0.08" width="14.84" height="14.84"
+            fill="none" rx="0.10" stroke={FLAG.BORDER_DEEP} strokeWidth="0.14" strokeOpacity="1"/>
+          <rect x="0.26" y="0.26" width="14.48" height="14.48"
+            fill="none" rx="0.07" stroke={FLAG.BORDER_ACCENT} strokeWidth="0.030" strokeOpacity="0.85"/>
+        </>
       ) : (
         <motion.rect x="0.05" y="0.05" width="14.90" height="14.90"
           fill="none" rx="0.20"
@@ -4629,7 +4715,7 @@ const BoardSVG = memo(function BoardSVG({
   // engine never mutates a piece in place on a committed move (`doMove` copies with
   // `pieces.map(p => ({...p}))`, `ludo-engine.ts:434`) and `doRoll` keeps the array.
   // When a piece moves, `pieces` is a new array, so the memo re-runs as it must.
-  ), [activeNeon, boardStyle, game.pieces, game.playerSlots, game.activePlayer, game.phase, homeImpact, isClassic, isDz, isNormal, movableHighlights, animatingHomeSlots, safeCellOccupancy, isPaused]);
+  ), [activeNeon, boardStyle, game.pieces, game.playerSlots, game.activePlayer, game.phase, homeImpact, isClassic, isDz, isNormal, isFlag, movableHighlights, animatingHomeSlots, safeCellOccupancy, isPaused]);
 
   return (
     <svg viewBox="0 0 15 15"
@@ -4704,6 +4790,7 @@ const BoardSVG = memo(function BoardSVG({
             isClassic={isClassic}
             isDz={isDz}
             isNormal={isNormal}
+            isFlag={isFlag}
             onStepLand={onHopStepLand}
             onDustStep={onDustStep}
             onDzSparkleStep={onDzSparkleStep}
@@ -5211,6 +5298,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   const isDz        = boardStyle === 'dz';
   const isNeon      = boardStyle === 'neon';
   const isNormal    = boardStyle === 'normal';
+  const isFlag      = boardStyle === 'flag';
   // Neon only: fully pause the board while the exit-confirmation modal is
   // open. The modal's backdrop is intentionally semi-transparent, and the
   // Neon board's bright continuous animations (plus any in-flight hop/VFX)
@@ -5316,13 +5404,14 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     // computed roll duration is identical to Classic's and DZ's at every
     // slider position (1708 ms below slider 10, `diceTiming` above it).
     const { cycles, baseMs, stepMs } =
-      (isClassic || isDz || isNormal) && diceSpeed <= CLASSIC_SLOW_DICE_MAX_SPEED ? CLASSIC_SLOW_DICE_TIMING : diceTiming;
+      (isClassic || isDz || isNormal || isFlag) && diceSpeed <= CLASSIC_SLOW_DICE_MAX_SPEED ? CLASSIC_SLOW_DICE_TIMING : diceTiming;
     const rollDurationMs = getRollDurationMs({ cycles, baseMs, stepMs });
 
     if (isNeon) playNeonDiceRoll(rollDurationMs);
     else if (isClassic) playClassicDiceRoll(rollDurationMs);
     else if (isDz) playDzDiceRoll(rollDurationMs);
     else if (isNormal) playNormalDiceRoll(rollDurationMs);
+    else if (isFlag) playNormalDiceRoll(rollDurationMs);
     // Haptics are theme-independent (unlike the synthesized cues above), so
     // every roll gets a pulse regardless of which board style is active.
     vibrateDiceRoll();
@@ -5408,7 +5497,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     };
 
     cycle();
-  }, [clearRollTimers, diceSpeed, diceTiming, isNeon, isClassic, isDz]);
+  }, [clearRollTimers, diceSpeed, diceTiming, isNeon, isClassic, isDz, isNormal, isFlag]);
 
   // Perf (roll-start jank): keep the prop passed into the memoized corner
   // panels permanently stable while still dispatching to the latest roll
@@ -5424,7 +5513,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   // hop burst. It does not alter the hop sequence, move resolution, or VFX;
   // its explicit board-style guard keeps Classic and DZ entirely unchanged.
   const handleNeonHopLand = useCallback((x: number, y: number, neon: string) => {
-    // The glowing hop-burst VFX is Neon-only; the Normal board reaches this
+    // The glowing hop-burst VFX is Neon-only; Normal/Flag reach this
     // callback purely for the shared per-step haptic (flat theme, no bursts).
     if (isNeon) spawnHopBurst(x, y, neon);
     // pawnTiming.hopMs is the active pawn-speed slider's per-hop duration
@@ -5433,11 +5522,12 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     // bounded scale in sound-manager.ts.
     if (isNeon) playNeonPawnMove(pawnTiming.hopMs);
     else if (isNormal) playNormalPawnMove(pawnTiming.hopMs);
+    else if (isFlag) playNormalPawnMove(pawnTiming.hopMs);
     // Haptics are theme-independent: this callback is invoked when Neon or
-    // Normal is active (see PawnToken's per-step guard), so exactly one of
+    // Normal/Flag is active (see PawnToken's per-step guard), so exactly one of
     // the three handle*Step callbacks fires per physical hop regardless of theme.
     vibratePawnStep();
-  }, [isNeon, isNormal, spawnHopBurst, pawnTiming]);
+  }, [isNeon, isNormal, isFlag, spawnHopBurst, pawnTiming]);
 
   // Mirrors handleNeonHopLand above, but hooks the existing Classic-only dust
   // puff callback instead. It does not alter the hop sequence, move
@@ -5687,6 +5777,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
         setShockwave({ x: lastStep.x, y: lastStep.y, neon: captorNeon, id: Date.now() });
         if (isClassic) playClassicCapture();
         else if (isNormal) playNormalCapture();
+        else if (isFlag) playNormalCapture();
         // Haptics are theme-independent: fires on every capture regardless
         // of which board style's SFX is gated above.
         vibrateCaptureOrWin();
@@ -5721,6 +5812,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
         setShockwave({ x: lastStep.x, y: lastStep.y, neon: captorNeon, id: Date.now() });
         if (isClassic) playClassicCapture();
         else if (isNormal) playNormalCapture();
+        else if (isFlag) playNormalCapture();
         // Haptics are theme-independent: fires on every capture regardless
         // of which board style's SFX is gated above.
         vibrateCaptureOrWin();
@@ -6073,6 +6165,13 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
             // Green-and-ivory silk sweep — #006233 remains the prominent anchor.
             'linear-gradient(112deg, #003c1f 0%, #006233 34%, #0b6e3b 47%, #174a2d 62%, #062d18 100%)',
           ].join(', ')
+        : isFlag
+        ? [
+            'radial-gradient(ellipse 110% 100% at 50% 48%, transparent 38%, rgba(0,20,10,0.62) 100%)',
+            'radial-gradient(ellipse 55% 70% at 72% 50%, rgba(248,245,238,0.10) 0%, rgba(248,245,238,0.04) 40%, transparent 72%)',
+            'radial-gradient(circle at 82% 56%, rgba(210,16,52,0.10) 0%, rgba(210,16,52,0.04) 18%, transparent 38%)',
+            'linear-gradient(160deg, #043D21 0%, #075C34 45%, #064A2A 100%)',
+          ].join(', ')
         : isNormal
         ? '#232838'
         : 'linear-gradient(175deg, #060f1d 0%, #09152a 55%, #050d18 100%)' }}
@@ -6136,10 +6235,10 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
             borderRadius: 22,
             overflow: 'visible',
             padding: '6px',
-            background: (isClassic || isDz || isNormal)
+            background: (isClassic || isDz || isNormal || isFlag)
               ? 'transparent'
               : 'radial-gradient(ellipse 120% 100% at 50% 50%, #0e2647 0%, #030b16 70%)',
-            border: (isClassic || isDz || isNormal) ? 'none' : '1px solid rgba(255,255,255,0.07)',
+            border: (isClassic || isDz || isNormal || isFlag) ? 'none' : '1px solid rgba(255,255,255,0.07)',
           }}
           animate={{ boxShadow: boardShadow }}
           transition={{ duration: 0.3 }}>
@@ -6152,7 +6251,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
             overflow: 'hidden',
             boxShadow: (isClassic || isDz)
               ? 'inset 0 6px 32px rgba(0,0,0,0.78), inset 0 0 80px rgba(0,0,0,0.48)'
-              : isNormal
+              : (isNormal || isFlag)
               ? 'inset 0 0 0 1px rgba(0,0,0,0.10)'
               : 'inset 0 4px 20px rgba(0,0,0,0.60), inset 0 0 0 1px rgba(255,255,255,0.05)',
           }}>

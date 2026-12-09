@@ -80,6 +80,7 @@ const T = {
     classicBoard:    "Classic Board",
     dzBoard:         "DZ Board",
     normalBoard:     "Normal Board",
+    flagBoard:       "Flag Board",
 
     sectionAbout: "À propos",
     about:       "Ludo DZ",
@@ -126,6 +127,7 @@ const T = {
     classicBoard:    "بورد كلاسيكي",
     dzBoard:         "لوحة DZ",
     normalBoard:     "البورد العادي",
+    flagBoard:       "بورد العلم",
 
     sectionAbout: "حول اللعبة",
     about:       "لودو DZ",
@@ -861,10 +863,12 @@ export function SettingsScreen({ lang, setLang, boardStyle, setBoardStyle, onBac
                   ? { background: "rgba(180,130,40,0.18)", color: "#C8960A", border: "1px solid rgba(180,130,40,0.40)", letterSpacing: "0.08em" }
                   : boardStyle === 'dz'
                   ? { background: "rgba(0,98,51,0.20)", color: "#C9A227", border: "1px solid rgba(0,98,51,0.45)", letterSpacing: "0.08em" }
+                  : boardStyle === 'flag'
+                  ? { background: "rgba(0,98,51,0.20)", color: "#4CAF7A", border: "1px solid rgba(210,16,52,0.35)", letterSpacing: "0.08em" }
                   : { background: "rgba(68,114,196,0.20)", color: "#4472C4", border: "1px solid rgba(68,114,196,0.45)", letterSpacing: "0.08em" }
                 }
               >
-                {boardStyle === 'neon' ? t.neonBoard : boardStyle === 'classic' ? t.classicBoard : boardStyle === 'dz' ? t.dzBoard : t.normalBoard}
+                {boardStyle === 'neon' ? t.neonBoard : boardStyle === 'classic' ? t.classicBoard : boardStyle === 'dz' ? t.dzBoard : boardStyle === 'flag' ? t.flagBoard : t.normalBoard}
               </span>
 
               <motion.div
@@ -1048,6 +1052,49 @@ export function SettingsScreen({ lang, setLang, boardStyle, setBoardStyle, onBac
                         style={{ background: boardStyle === 'normal' ? "#4472C4" : "rgba(255,255,255,0.12)" }}
                       >
                         {boardStyle === 'normal' ? <Check className="w-3 h-3 text-white" strokeWidth={3} /> : null}
+                      </div>
+                    </motion.button>
+
+                    {/* ── Flag Board option ── */}
+                    <motion.button
+                      onClick={() => { playSelection(); handlePickBoardStyle("flag"); }}
+                      whileHover={{ scale: 1.02 }}
+                      whileTap={{ scale: 0.97 }}
+                      className="w-full flex items-center justify-between px-4 py-3 rounded-xl relative overflow-hidden mt-2"
+                      style={boardStyle === 'flag' ? {
+                        background: "rgba(0,98,51,0.18)",
+                        border: "1px solid rgba(76,175,122,0.55)",
+                        boxShadow: "0 0 18px rgba(0,98,51,0.20)",
+                      } : {
+                        background: "rgba(255,255,255,0.04)",
+                        border: "1px solid rgba(255,255,255,0.10)",
+                      }}
+                    >
+                      {boardStyle === 'flag' && (
+                        <motion.div
+                          className="absolute inset-0"
+                          layoutId="activeBoardBg"
+                          style={{ background: "rgba(0,98,51,0.08)" }}
+                        />
+                      )}
+                      {/* Mini Flag board thumbnail */}
+                      <div className="relative z-10 flex-shrink-0 rounded-lg overflow-hidden"
+                        style={boardStyle === 'flag'
+                          ? { boxShadow: "0 0 10px rgba(76,175,122,0.35)", border: "1px solid rgba(76,175,122,0.40)" }
+                          : { border: "1px solid rgba(255,255,255,0.14)" }}>
+                        <BoardThemeThumbnail boardStyle="flag" size={42}/>
+                      </div>
+                      <span
+                        className="font-heading font-bold relative z-10 flex-1 px-3"
+                        style={{ fontSize: "14px", color: boardStyle === 'flag' ? "#6FCF97" : "rgba(255,255,255,0.55)", letterSpacing: "0.08em" }}
+                      >
+                        {t.flagBoard}
+                      </span>
+                      <div
+                        className="w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0 relative z-10"
+                        style={{ background: boardStyle === 'flag' ? "#2E9B5A" : "rgba(255,255,255,0.12)" }}
+                      >
+                        {boardStyle === 'flag' ? <Check className="w-3 h-3 text-white" strokeWidth={3} /> : null}
                       </div>
                     </motion.button>
                   </div>

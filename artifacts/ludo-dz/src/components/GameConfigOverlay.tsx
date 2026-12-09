@@ -8,6 +8,7 @@ import { BOARD_STYLES } from "../lib/board-style-pref";
 import type { BoardStyle } from "../App";
 import * as DZ from "../lib/board-theme-dz";
 import * as NM from "../lib/board-theme-normal";
+import * as FLAG from "../lib/board-theme-flag";
 import { BoardThemeThumbnail, BOARD_THEME_ACCENTS } from "./BoardThemeThumbnail";
 import { MascotCharacter } from "./MascotCharacter";
 
@@ -69,6 +70,7 @@ const T = {
     themeClassic:   "Classic Board",
     themeDz:        "DZ Board",
     themeNormal:    "Normal Board",
+    themeFlag:      "Flag Board",
     // team-mode specific
     sectionTeam:    "Options d'équipe",
     playersFixed:   "4 joueurs — mode équipe",
@@ -104,6 +106,7 @@ const T = {
     themeClassic:   "بورد كلاسيكي",
     themeDz:        "لوحة DZ",
     themeNormal:    "البورد العادي",
+    themeFlag:      "بورد العلم",
     // team-mode specific
     sectionTeam:    "خيارات الفريق",
     playersFixed:   "٤ لاعبين — وضع الفريق",
@@ -358,7 +361,7 @@ function BoardThemeSwitcher({ boardStyle, onChange, t }: {
   t: ConfigCopy;
 }) {
   const themeName = (s: BoardStyle) =>
-    s === "neon" ? t.themeNeon : s === "classic" ? t.themeClassic : s === "dz" ? t.themeDz : t.themeNormal;
+    s === "neon" ? t.themeNeon : s === "classic" ? t.themeClassic : s === "dz" ? t.themeDz : s === "flag" ? t.themeFlag : t.themeNormal;
   return (
     <div className="flex items-center gap-2.5 mb-5" role="group" aria-label={t.themeLabel}>
       {/* Muted, start-aligned micro-label — one visual tier below SectionLabel */}
@@ -440,6 +443,7 @@ function themePlayerColors(boardStyle: BoardStyle): readonly string[] {
   if (boardStyle === "dz") return DZ.HOME_COLORS;
   if (boardStyle === "classic") return CLASSIC_PLAYER_COLORS;
   if (boardStyle === "normal") return NM.HOME_COLORS;
+  if (boardStyle === "flag") return FLAG.HOME_COLORS;
   return PLAYER_COLORS;
 }
 

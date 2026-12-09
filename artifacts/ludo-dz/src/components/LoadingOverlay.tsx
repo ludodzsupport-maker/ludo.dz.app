@@ -53,6 +53,16 @@ function useThemeTokens(boardStyle: BoardStyle) {
       label: 'rgba(214,226,246,0.72)',
     };
   }
+  if (boardStyle === 'flag') {
+    return {
+      scrim: 'radial-gradient(ellipse 120% 100% at 50% 38%, rgba(0,77,40,0.50) 0%, rgba(2,13,8,0.95) 75%)',
+      track: 'rgba(201,162,39,0.24)',
+      arcFrom: '#F2EBDD', arcMid: '#D21034', arcTo: '#006233',
+      glow: 'rgba(201,162,39,0.45)',
+      icon: '#D4B45A',
+      label: 'rgba(248,245,238,0.72)',
+    };
+  }
   return {
     scrim: 'rgba(3,11,22,0.92)',
     track: 'rgba(0,255,238,0.20)',

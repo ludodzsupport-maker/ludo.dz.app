@@ -2,6 +2,8 @@ import { memo, type CSSProperties } from 'react';
 import type { BoardStyle } from '../App';
 import * as DZ from '../lib/board-theme-dz';
 import * as NM from '../lib/board-theme-normal';
+import * as FLAG from '../lib/board-theme-flag';
+import { FlagEmblem } from './flag/FlagEmblem';
 
 // ─── Shared mini-board thumbnails ─────────────────────────────────────────────
 // One 60×60 mini-board SVG per BoardStyle, rendered at any size. This is the
@@ -16,6 +18,7 @@ export const BOARD_THEME_ACCENTS: Record<BoardStyle, string> = {
   classic: '#C8960A',
   dz: '#C9A227',
   normal: '#4472C4',
+  flag: '#0A8A4A',
 };
 
 const NeonBoardArt = memo(function NeonBoardArt() {
@@ -184,11 +187,92 @@ const NormalBoardArt = memo(function NormalBoardArt() {
   );
 });
 
+const FlagBoardArt = memo(function FlagBoardArt() {
+  // Mirrors the in-game composition: the play surface sits ON the flag, the four
+  // homes are framed trays, and the emblem sits on an ivory shield on the seam.
+  // 60x60 canvas = the flag's central square; seam at x = 30.
+  const rosette = (cx: number, cy: number, ro: number, ri: number) => {
+    const out: string[] = [];
+    for (let i = 0; i < 16; i++) {
+      const r = i % 2 === 0 ? ro : ri;
+      const a = (i * Math.PI) / 8 - Math.PI / 2;
+      out.push(`${(cx + r * Math.cos(a)).toFixed(2)},${(cy + r * Math.sin(a)).toFixed(2)}`);
+    }
+    return out.join(' ');
+  };
+  const tray = (x: number, y: number, colour: string, deeper: string, ivoryKey: boolean) => (
+    <>
+      {/* ivory separator keyline */}
+      <rect x={x - 0.5} y={y - 0.5} width="23" height="23" rx="3.1" fill="none"
+        stroke={FLAG.TRAY_KEYLINE} strokeWidth={ivoryKey ? 1.3 : 0.7} opacity={ivoryKey ? 0.95 : 0.6}/>
+      {/* coloured frame */}
+      <rect x={x} y={y} width="22" height="22" rx="2.6" fill={colour}/>
+      <rect x={x} y={y} width="22" height="22" rx="2.6" fill="none" stroke={deeper} strokeWidth="0.8" opacity="0.55"/>
+      {/* gold keyline */}
+      <rect x={x + 1.1} y={y + 1.1} width="19.8" height="19.8" rx="2" fill="none" stroke={FLAG.TRAY_KEYLINE_GOLD} strokeWidth="0.45" opacity="0.8"/>
+      {/* ivory inner tray */}
+      <rect x={x + 2.6} y={y + 2.6} width="16.8" height="16.8" rx="1.6" fill={FLAG.TRAY_TRAY_FILL}/>
+      <rect x={x + 3.0} y={y + 3.0} width="16.0" height="16.0" rx="1.4" fill={FLAG.TRAY_TRAY_INSET}/>
+      {/* corner rosettes */}
+      <polygon points={rosette(x + 1.2, y + 1.2, 0.85, 0.35)} fill={FLAG.TRAY_ROSETTE_INK} opacity="0.85"/>
+      <polygon points={rosette(x + 20.8, y + 1.2, 0.85, 0.35)} fill={FLAG.TRAY_ROSETTE_INK} opacity="0.85"/>
+      <polygon points={rosette(x + 1.2, y + 20.8, 0.85, 0.35)} fill={FLAG.TRAY_ROSETTE_INK} opacity="0.85"/>
+      <polygon points={rosette(x + 20.8, y + 20.8, 0.85, 0.35)} fill={FLAG.TRAY_ROSETTE_INK} opacity="0.85"/>
+    </>
+  );
+
+  return (
+    <>
+      {/* ── FLAG BASE: central square of the 2:3 flag, seam at x = 30 ── */}
+      <rect x="0"  y="0" width="30" height="60" fill={FLAG.FLAG_BASE_GREEN}/>
+      <rect x="30" y="0" width="30" height="60" fill={FLAG.FLAG_BASE_WHITE}/>
+
+      {/* ── Full emblem on its ivory shield, centred on the seam ── */}
+      <circle cx="30" cy="30" r="6.88" fill={FLAG.EMBLEM_SHIELD_FILL}/>
+      <circle cx="30" cy="30" r="6.88" fill="none" stroke={FLAG.EMBLEM_SHIELD_RING_SOFT} strokeWidth="0.35"/>
+      <circle cx="30" cy="30" r="6.48" fill="none" stroke={FLAG.EMBLEM_SHIELD_RING} strokeWidth="0.22" opacity="0.55"/>
+      <FlagEmblem cx={30} cy={30} scale={6.48} fill={FLAG.FLAG_RED}/>
+
+      {/* ── Framed home trays — TL red, TR blue, BR gold, BL green ── */}
+      {tray(1, 1, FLAG.HOME_COLORS[0], FLAG.HOME_BASE_BORDER[0], false)}
+      {tray(37, 1, FLAG.HOME_COLORS[1], FLAG.HOME_BASE_BORDER[1], false)}
+      {tray(37, 37, FLAG.HOME_COLORS[2], FLAG.HOME_BASE_BORDER[2], false)}
+      {tray(1, 37, FLAG.HOME_COLORS[3], FLAG.HOME_BASE_BORDER[3], true)}
+
+      {/* ── Tinted path cells over the flag (ivory wash) ── */}
+      <rect x="23" y="1"  width="14" height="22" fill={FLAG.PATH_CELL_TINT} fillOpacity={FLAG.PATH_CELL_TINT_OPACITY}/>
+      <rect x="23" y="37" width="14" height="22" fill={FLAG.PATH_CELL_TINT} fillOpacity={FLAG.PATH_CELL_TINT_OPACITY}/>
+      <rect x="1"  y="23" width="22" height="14" fill={FLAG.PATH_CELL_TINT} fillOpacity={FLAG.PATH_CELL_TINT_OPACITY}/>
+      <rect x="37" y="23" width="22" height="14" fill={FLAG.PATH_CELL_TINT} fillOpacity={FLAG.PATH_CELL_TINT_OPACITY}/>
+
+      {/* ── Home-stretch lanes stay solid player colour ── */}
+      <rect x="25" y="1"  width="10" height="20" fill={FLAG.STRIP_COLORS[0]}/>
+      <rect x="25" y="39" width="10" height="20" fill={FLAG.STRIP_COLORS[1]}/>
+      <rect x="1"  y="25" width="20" height="10" fill={FLAG.STRIP_COLORS[3]}/>
+      <rect x="39" y="25" width="20" height="10" fill={FLAG.STRIP_COLORS[2]}/>
+
+      {/* ── Centre hub: a gold window frame over the emblem ── */}
+      <rect x="23" y="23" width="14" height="14" fill="none" stroke={FLAG.BORDER_ACCENT} strokeWidth="0.35" opacity="0.70"/>
+
+      {/* ── Grid hairlines ── */}
+      <line x1="23" y1="0" x2="23" y2="60" stroke={FLAG.PATH_CELL_TINT_HAIRLINE} strokeWidth="0.55" opacity="0.5"/>
+      <line x1="37" y1="0" x2="37" y2="60" stroke={FLAG.PATH_CELL_TINT_HAIRLINE} strokeWidth="0.55" opacity="0.5"/>
+      <line x1="0" y1="23" x2="60" y2="23" stroke={FLAG.PATH_CELL_TINT_HAIRLINE} strokeWidth="0.55" opacity="0.5"/>
+      <line x1="0" y1="37" x2="60" y2="37" stroke={FLAG.PATH_CELL_TINT_HAIRLINE} strokeWidth="0.55" opacity="0.5"/>
+
+      {/* ── Outer border ── */}
+      <rect x="0.5" y="0.5" width="59" height="59" rx="2" stroke={FLAG.BORDER_DEEP} strokeWidth="1.4" fill="none"/>
+      <rect x="2.6" y="2.6" width="54.8" height="54.8" rx="1.5" stroke={FLAG.BORDER_ACCENT} strokeWidth="0.6" fill="none" opacity="0.85"/>
+    </>
+  );
+});
+
 const ART: Record<BoardStyle, React.ComponentType> = {
   neon: NeonBoardArt,
   classic: ClassicBoardArt,
   dz: DzBoardArt,
   normal: NormalBoardArt,
+  flag: FlagBoardArt,
 };
 
 /**
