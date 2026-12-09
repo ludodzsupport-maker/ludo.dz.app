@@ -209,8 +209,5 @@ export function FlagStartCell({ cx, cy, player, exitRotDeg }: { cx: number; cy: 
 // hub and buried the emblem completely. Player colour-coding is carried by the
 // home trays, lanes, start cells, pawns and dice panels instead.
 export function FlagCenterMedallion() {
-  return (
-    <rect x="6" y="6" width="3" height="3" fill="none"
-      stroke={FLAG.BORDER_ACCENT} strokeWidth="0.030" strokeOpacity="0.70" />
-  );
+  return null;
 }

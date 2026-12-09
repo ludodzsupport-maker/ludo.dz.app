@@ -60,13 +60,20 @@ export const FlagBaseGround = memo(function FlagBaseGround() {
 export const FlagEmblemPlate = memo(function FlagEmblemPlate() {
   return (
     <g pointerEvents="none">
+      <rect x="6" y="6" width="1" height="1" fill="#9ABDA7" pointerEvents="none" />
+      <rect x="8" y="6" width="1" height="1" fill="#F8F5EE" pointerEvents="none" />
+      <rect x="6" y="8" width="1" height="1" fill="#9ABDA7" pointerEvents="none" />
+      <rect x="8" y="8" width="1" height="1" fill="#F8F5EE" pointerEvents="none" />
+      <rect x="6.014" y="5.97" width="0.646" height="0.06" fill="#9ABDA7" pointerEvents="none" />
+      <rect x="5.97" y="6.014" width="0.06" height="0.646" fill="#9ABDA7" pointerEvents="none" />
+      <rect x="8.34" y="5.97" width="0.646" height="0.06" fill="#F8F5EE" pointerEvents="none" />
+      <rect x="8.97" y="6.014" width="0.06" height="0.646" fill="#F8F5EE" pointerEvents="none" />
+      <rect x="6.014" y="8.97" width="0.646" height="0.06" fill="#9ABDA7" pointerEvents="none" />
+      <rect x="5.97" y="8.34" width="0.06" height="0.646" fill="#9ABDA7" pointerEvents="none" />
+      <rect x="8.34" y="8.97" width="0.646" height="0.06" fill="#F8F5EE" pointerEvents="none" />
+      <rect x="8.97" y="8.34" width="0.06" height="0.646" fill="#F8F5EE" pointerEvents="none" />
       {/* Ivory shield disc + hairline rim */}
       <circle cx={SEAM} cy={SEAM} r={SHIELD_R} fill={FLAG.EMBLEM_SHIELD_FILL} />
-      <circle cx={SEAM} cy={SEAM} r={SHIELD_R}
-        fill="none" stroke={FLAG.EMBLEM_SHIELD_RING_SOFT} strokeWidth="0.045" />
-      <circle cx={SEAM} cy={SEAM} r={SHIELD_R - 0.10}
-        fill="none" stroke={FLAG.EMBLEM_SHIELD_RING} strokeWidth="0.030"
-        strokeOpacity="0.55" />
       {/* Full official emblem, centred on the seam */}
       <FlagEmblem cx={SEAM} cy={SEAM} scale={FLAG_BASE_EMBLEM_RC} fill={FLAG.FLAG_RED} />
     </g>
