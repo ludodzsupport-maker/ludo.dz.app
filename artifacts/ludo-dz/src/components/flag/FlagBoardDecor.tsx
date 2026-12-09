@@ -29,13 +29,52 @@ interface FlagHomeBaseProps {
   zr: number; // zone row origin
   isCurrent: boolean;
   exists: boolean;
-  homeImpact: { id: number; player: number; index: number } | null;
+  homeImpact: { id: number; id2?: number; player: number; index: number } | null;
 }
 
+// 8-point star rosette (Algerian geometric motif) — flat SVG, ~8 polygons worth
+// of points reused twice, so node count stays low.
+function rosettePoints(cx: number, cy: number, rOuter: number, rInner: number): string {
+  const out: string[] = [];
+  for (let i = 0; i < 16; i++) {
+    const r = i % 2 === 0 ? rOuter : rInner;
+    const a = (i * Math.PI) / 8 - Math.PI / 2;
+    out.push(`${(cx + r * Math.cos(a)).toFixed(3)},${(cy + r * Math.sin(a)).toFixed(3)}`);
+  }
+  return out.join(' ');
+}
+
+// ─── Part B: the framed home tray ───────────────────────────────────────────
+// Replaces the old flat saturated quadrant. Outer frame in the player colour,
+// ivory keyline, ivory inner tray with a soft inset, corner rosettes. The flag
+// base stays visible around the tray because the tray is inset from the 6x6
+// quadrant it sits in.
+//
+// Layout is chosen so nothing that must stay put actually moves:
+//   • the four pawn slots keep their exact engine centres (br+0.5, bc+0.5) and r 0.40
+//   • the 6x6 quadrant boundary is respected (tray is drawn inside it)
 export const FlagHomeBase = memo(function FlagHomeBase({ player, zc, zr, isCurrent, exists, homeImpact }: FlagHomeBaseProps) {
-  const solid = FLAG.HOME_COLORS[player as 0 | 1 | 2 | 3];
+  const solid  = FLAG.HOME_COLORS[player as 0 | 1 | 2 | 3];
   const border = FLAG.HOME_BASE_BORDER[player as 0 | 1 | 2 | 3];
-  // Marker position: near outer corner of the quadrant.
+  const ink    = FLAG.MARKER_INKS[player as 0 | 1 | 2 | 3];
+
+  // The green player sits on the flag's green half, where a green frame would
+  // vanish (contrast 1.00:1). It gets an ivory outer keyline for separation.
+  const onGreenHalf = player === 3;
+  const a = exists ? 1 : 0.42;
+
+  // Tray geometry, inset inside the 6x6 quadrant (0.20 gutter keeps flag visible).
+  const G   = 0.20;                 // gutter — flag shows around the tray
+  const tx  = zc + G, ty = zr + G;
+  const tw  = 6 - G * 2;            // 5.60
+  const R   = 0.42;                 // outer corner radius
+  // Inner ivory tray, inset inside the coloured frame.
+  const F   = 0.42;                 // frame thickness
+  const ix  = tx + F, iy = ty + F;
+  const iw  = tw - F * 2;           // 4.76
+  const iR  = Math.max(0.10, R - F * 0.55);
+
+  // Marker near the quadrant's outer corner, same place as before.
   const markerPos = (
     player === 0 ? [zc + 0.72, zr + 0.72]
     : player === 1 ? [zc + 5.28, zr + 0.72]
@@ -43,23 +82,63 @@ export const FlagHomeBase = memo(function FlagHomeBase({ player, zc, zr, isCurre
     : [zc + 0.72, zr + 5.28]
   ) as [number, number];
 
+  // Corner rosettes, just inside the coloured frame.
+  const ro = 0.115, ri = 0.048;
+  const rx0 = tx + 0.30, rx1 = tx + tw - 0.30;
+  const ry0 = ty + 0.30, ry1 = ty + tw - 0.30;
+
   return (
-    <g>
-      {/* Solid player quadrant */}
-      <rect x={zc} y={zr} width="6" height="6" fill={solid} fillOpacity={exists ? 1 : 0.30} />
-      {/* White base inset */}
-      <rect x={zc + 0.55} y={zr + 0.55} width="4.90" height="4.90" rx="0.45" fill={FLAG.FLAG_WHITE} fillOpacity={exists ? 1 : 0.55} />
-      {/* Coloured border */}
-      <rect x={zc + 0.55} y={zr + 0.55} width="4.90" height="4.90" rx="0.45" fill="none" stroke={border} strokeWidth="0.08" strokeOpacity={exists ? 1 : 0.55} />
-      {/* Inner hairline */}
-      <rect x={zc + 0.72} y={zr + 0.72} width="4.56" height="4.56" rx="0.30" fill="none" stroke="rgba(0,77,38,0.10)" strokeWidth="0.018" />
+    <g opacity={a}>
+      {/* Flat ground shadow — seats the tray on the flag without blur */}
+      <rect x={tx + 0.04} y={ty + 0.06} width={tw} height={tw} rx={R}
+        fill={FLAG.TRAY_SHADOW} />
 
-      {/* Distinct per-player marker (color-blind aid) */}
-      <PlayerMarker player={player} cx={markerPos[0]} cy={markerPos[1]} size={0.14} opacity={exists ? 0.75 : 0.35} />
+      {/* Ivory outer keyline (always present; it is the separator for the green
+          tray on the green half, and a fine highlight for the other three) */}
+      <rect x={tx - 0.06} y={ty - 0.06} width={tw + 0.12} height={tw + 0.12}
+        rx={R + 0.06} fill="none"
+        stroke={FLAG.TRAY_KEYLINE} strokeWidth={onGreenHalf ? 0.13 : 0.075}
+        strokeOpacity={onGreenHalf ? 0.95 : 0.65} />
 
-      {/* Four pawn slots */}
+      {/* Thick rounded player-colour frame */}
+      <rect x={tx} y={ty} width={tw} height={tw} rx={R} fill={solid} />
+      {/* Deeper inner edge on the frame — depth without a gradient */}
+      <rect x={tx} y={ty} width={tw} height={tw} rx={R} fill="none"
+        stroke={border} strokeWidth="0.09" strokeOpacity="0.55" />
+
+      {/* Thin gold keyline just inside the frame */}
+      <rect x={tx + 0.15} y={ty + 0.15} width={tw - 0.30} height={tw - 0.30}
+        rx={Math.max(0.1, R - 0.15)} fill="none"
+        stroke={FLAG.TRAY_KEYLINE_GOLD} strokeWidth="0.028" strokeOpacity="0.80" />
+
+      {/* Ivory inner tray */}
+      <rect x={ix} y={iy} width={iw} height={iw} rx={iR} fill={FLAG.TRAY_TRAY_FILL} />
+      {/* Soft inset — a hairline shadow along the top/left inner edge */}
+      <rect x={ix + 0.055} y={iy + 0.055} width={iw - 0.11} height={iw - 0.11}
+        rx={Math.max(0.08, iR - 0.055)} fill={FLAG.TRAY_TRAY_INSET} />
+      <rect x={ix} y={iy} width={iw} height={iw} rx={iR} fill="none"
+        stroke="rgba(3,69,37,0.18)" strokeWidth="0.030" />
+
+      {/* Four corner rosettes (outer corners of the tray) */}
+      {([
+        [rx0, ry0], [rx1, ry0], [rx0, ry1], [rx1, ry1],
+      ] as [number, number][]).map(([px, py], i) => (
+        <polygon key={`ro-${i}`} points={rosettePoints(px, py, ro, ri)}
+          fill={FLAG.TRAY_ROSETTE_INK} fillOpacity="0.85" />
+      ))}
+
+      {/* Distinct per-player marker (colour-blind aid) — same position as before */}
+      <PlayerMarker player={player} cx={markerPos[0]} cy={markerPos[1]} size={0.14} opacity={exists ? 0.85 : 0.45} />
+
+      {/* Four pawn slots — exact engine centres and radius, unchanged */}
       {E.HOME_BASES[player].map(([br, bc], si) => (
-        <circle key={si} cx={bc + 0.5} cy={br + 0.5} r="0.40" fill="none" stroke="rgba(3,69,37,0.30)" strokeWidth="0.034" />
+        <g key={si}>
+          <circle cx={bc + 0.5} cy={br + 0.5} r="0.40" fill={FLAG.FLAG_WHITE} />
+          <circle cx={bc + 0.5} cy={br + 0.5} r="0.40" fill="none"
+            stroke={FLAG.TRAY_SLOT_RING} strokeWidth="0.034" />
+          <circle cx={bc + 0.5} cy={br + 0.5} r="0.335" fill="none"
+            stroke={ink} strokeOpacity="0.30" strokeWidth="0.022" />
+        </g>
       ))}
 
       {/* Home-impact flash on defeat arrival — flat, colour-only */}
@@ -77,11 +156,12 @@ export const FlagHomeBase = memo(function FlagHomeBase({ player, zc, zr, isCurre
         );
       })()}
 
-      {/* Outer hairline */}
-      <rect x={zc} y={zr} width="6" height="6" fill="none"
-        stroke={FLAG.BORDER_DEEP}
-        strokeWidth={isCurrent ? 0.08 : 0.04}
-        strokeOpacity={isCurrent ? 0.9 : exists ? 0.5 : 0.2} />
+      {/* Active-player emphasis: a gold ring hugging the tray, flat */}
+      {isCurrent && (
+        <rect x={tx - 0.06} y={ty - 0.06} width={tw + 0.12} height={tw + 0.12}
+          rx={R + 0.06} fill="none"
+          stroke={FLAG.BORDER_ACCENT} strokeWidth="0.055" strokeOpacity="0.85" />
+      )}
     </g>
   );
 });
@@ -122,13 +202,15 @@ export function FlagStartCell({ cx, cy, player, exitRotDeg }: { cx: number; cy: 
   );
 }
 
-// Center medallion only (triangles/border are handled by board code for consistency).
+// Centre hub — the flag theme's centre.
+// The hub is a 3x3 window onto the flag base, and the emblem sits right behind it
+// on the seam, so this draws a single gold hairline frame around the window and
+// nothing else. The old four triangles could not stay: they covered 100% of the
+// hub and buried the emblem completely. Player colour-coding is carried by the
+// home trays, lanes, start cells, pawns and dice panels instead.
 export function FlagCenterMedallion() {
   return (
-    <g>
-      <circle cx="7.5" cy="7.5" r="0.95" fill="none" stroke={FLAG.BORDER_ACCENT} strokeWidth="0.035" opacity={0.55} />
-      <circle cx="7.5" cy="7.5" r="0.78" fill={FLAG.FLAG_WHITE} stroke={FLAG.BORDER_DEEP} strokeWidth="0.030" opacity="0.95" />
-      <FlagEmblem cx={7.42} cy={7.5} scale={0.34} fill={FLAG.FLAG_RED} />
-    </g>
+    <rect x="6" y="6" width="3" height="3" fill="none"
+      stroke={FLAG.BORDER_ACCENT} strokeWidth="0.030" strokeOpacity="0.70" />
   );
 }

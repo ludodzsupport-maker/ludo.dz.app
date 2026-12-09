@@ -15,6 +15,7 @@ import * as NM from '../lib/board-theme-normal';
 import * as FLAG from '../lib/board-theme-flag';
 import { FlagPawn } from './flag/FlagPawn';
 import { FlagHomeBase, FlagSafeStar, FlagStartCell, FlagCenterMedallion } from './flag/FlagBoardDecor';
+import { FlagBaseGround, FlagEmblemPlate } from './flag/FlagBase';
 import type { GameConfig } from './GameConfigOverlay';
 import { supportsDvh } from '../lib/utils';
 import {
@@ -3382,6 +3383,9 @@ const BoardSVG = memo(function BoardSVG({
 
       {/* ── Background ── */}
       <rect width="15" height="15" fill={isClassic ? '#EEE9DF' : isDz ? DZ.BOARD_BG : isNormal ? NM.PATH_WHITE : isFlag ? FLAG.BOARD_BG : '#030b16'}/>
+      {/* ── Flag theme, layer 1: the flag itself — under the trays, the path
+            cells and the centre hub, so the whole play surface sits ON it. ── */}
+      {isFlag && <FlagBaseGround />}
       {/* Classic: linen cross-hatch paper grain — the feel of a premium printed board */}
       {isClassic && <rect width="15" height="15" fill="url(#cl-linen)"/>}
       {/* Classic: very soft warm golden spotlight — light from above hitting the centre */}
@@ -4042,9 +4046,12 @@ const BoardSVG = memo(function BoardSVG({
 
         // Visual rule: ONLY homecol (middle lane) cells get player color.
         // Strip and path cells stay neutral/dark for clean contrast.
-        let fill    = isClassic ? '#FDF8E6' : isDz ? DZ.PATH_CREAM : isNormal ? NM.PATH_WHITE : isFlag ? FLAG.PATH_BG : '#0d1f38';
-        let fillOp  = 1;
-        let stroke  = isClassic ? 'rgba(110,68,10,0.34)' : isDz ? DZ.PATH_HAIRLINE : isNormal ? NM.PATH_HAIRLINE : isFlag ? FLAG.PATH_HAIRLINE : 'rgba(255,255,255,0.06)';
+        // Flag: path cells are a partly translucent ivory wash (fill-opacity only,
+        // no filters) so the flag base reads through them, while the hairline
+        // grid still separates every square.
+        let fill    = isClassic ? '#FDF8E6' : isDz ? DZ.PATH_CREAM : isNormal ? NM.PATH_WHITE : isFlag ? FLAG.PATH_CELL_TINT : '#0d1f38';
+        let fillOp  = isFlag ? FLAG.PATH_CELL_TINT_OPACITY : 1;
+        let stroke  = isClassic ? 'rgba(110,68,10,0.34)' : isDz ? DZ.PATH_HAIRLINE : isNormal ? NM.PATH_HAIRLINE : isFlag ? FLAG.PATH_CELL_TINT_HAIRLINE : 'rgba(255,255,255,0.06)';
         let useGlow = false;
 
         if (cell.kind === 'homecol') {
@@ -4057,6 +4064,7 @@ const BoardSVG = memo(function BoardSVG({
           fillOp  = game.playerSlots.includes(player)
             ? (isClassic || isDz ? 0.88 + t * 0.10 : (isNormal || isFlag) ? 1 : 0.18 + t * 0.52)
             : (isClassic || isDz || isNormal || isFlag ? 0.18 : 0.04);
+          // Flag lanes are solid player colour (never tinted by the wash).
           stroke  = game.playerSlots.includes(player)
             ? (isClassic ? CL_BORDER[player as 0|1|2|3] : isDz ? DZ.BORDER_DEEP : isNormal ? NM.BORDER_DARK : isFlag ? FLAG.BORDER_DEEP : E.PLAYER_NEONS[player])
             : 'transparent';
@@ -4441,6 +4449,10 @@ const BoardSVG = memo(function BoardSVG({
         </g>
       ))}
 
+      {/* ── Flag theme, layer 3: the emblem plate. Above the path-cell grid so the
+            hairlines never cut the crescent, below the highlights/centre/pawns. ── */}
+      {isFlag && <FlagEmblemPlate />}
+
       {/* ── Movable-piece tile highlights — Normal/Flag board only ──
           Classic, DZ and Neon mark the selectable *piece* instead of the cell
           (see the "Ready lift" indicator in PawnToken), so this wash is left
@@ -4455,19 +4467,25 @@ const BoardSVG = memo(function BoardSVG({
         />
       ))}
 
-      {/* ── Center 3×3 — triangles point toward each player's home column ── */}
-      {!isDz && (
+      {/* ── Center 3×3 — triangles point toward each player's home column.
+            Flag is excluded: its hub is an open window onto the flag base (the
+            emblem sits on the seam right behind it), so the triangles must not be
+            painted or they would bury the emblem. Classic / Normal / Neon / DZ are
+            untouched. ── */}
+      {!isDz && !isFlag && (
         <>
           <polygon points="6,6 9,6 7.5,7.5"
-            fill={isClassic ? CL_SOLID[1] : isNormal ? NM.HOME_COLORS[1] : isFlag ? FLAG.HOME_COLORS[1] : E.PLAYER_COLORS[1]} opacity={game.playerSlots.includes(1) ? (isClassic || isNormal || isFlag ? 0.96 : 0.58) : (isClassic || isNormal || isFlag ? 0.28 : 0.14)}/>
+            fill={isClassic ? CL_SOLID[1] : isNormal ? NM.HOME_COLORS[1] : E.PLAYER_COLORS[1]} opacity={game.playerSlots.includes(1) ? (isClassic || isNormal ? 0.96 : 0.58) : (isClassic || isNormal ? 0.28 : 0.14)}/>
           <polygon points="9,6 9,9 7.5,7.5"
-            fill={isClassic ? CL_SOLID[2] : isNormal ? NM.HOME_COLORS[2] : isFlag ? FLAG.HOME_COLORS[2] : E.PLAYER_COLORS[2]} opacity={game.playerSlots.includes(2) ? (isClassic || isNormal || isFlag ? 0.96 : 0.58) : (isClassic || isNormal || isFlag ? 0.28 : 0.14)}/>
+            fill={isClassic ? CL_SOLID[2] : isNormal ? NM.HOME_COLORS[2] : E.PLAYER_COLORS[2]} opacity={game.playerSlots.includes(2) ? (isClassic || isNormal ? 0.96 : 0.58) : (isClassic || isNormal ? 0.28 : 0.14)}/>
           <polygon points="9,9 6,9 7.5,7.5"
-            fill={isClassic ? CL_SOLID[3] : isNormal ? NM.HOME_COLORS[3] : isFlag ? FLAG.HOME_COLORS[3] : E.PLAYER_COLORS[3]} opacity={game.playerSlots.includes(3) ? (isClassic || isNormal || isFlag ? 0.96 : 0.58) : (isClassic || isNormal || isFlag ? 0.28 : 0.14)}/>
+            fill={isClassic ? CL_SOLID[3] : isNormal ? NM.HOME_COLORS[3] : E.PLAYER_COLORS[3]} opacity={game.playerSlots.includes(3) ? (isClassic || isNormal ? 0.96 : 0.58) : (isClassic || isNormal ? 0.28 : 0.14)}/>
           <polygon points="6,9 6,6 7.5,7.5"
-            fill={isClassic ? CL_SOLID[0] : isNormal ? NM.HOME_COLORS[0] : isFlag ? FLAG.HOME_COLORS[0] : E.PLAYER_COLORS[0]} opacity={(isClassic || isNormal || isFlag) ? 0.96 : 0.58}/>
+            fill={isClassic ? CL_SOLID[0] : isNormal ? NM.HOME_COLORS[0] : E.PLAYER_COLORS[0]} opacity={game.playerSlots.includes(0) ? (isClassic || isNormal ? 0.96 : 0.58) : (isClassic || isNormal ? 0.28 : 0.14)}/>
         </>
       )}
+      {/* DZ centre fields (unchanged — this block is shared with the DZ theme and
+          must stay byte-identical; the flag theme simply does not use it). */}
       {isDz && (
         <>
           {/* DZ: four player-facing fields meet at the exact board centre. Their
@@ -4497,11 +4515,11 @@ const BoardSVG = memo(function BoardSVG({
           <line x1="6" y1="9" x2="7.5" y2="7.5" stroke="rgba(0,0,0,0.18)" strokeWidth="0.040"/>
         </>
       )}
-      {/* Center area border — gilt for Classic, subtle white for Neon, deep green for DZ, flat dark for Normal, deep green for Flag */}
+      {/* Center area border — gilt for Classic, subtle white for Neon, deep green for DZ, flat dark for Normal, ivory/gold for Flag */}
       <rect x="6" y="6" width="3" height="3" fill="none"
-        stroke={isClassic ? 'url(#clbevel)' : isDz ? DZ.BORDER_DEEP : isNormal ? NM.BORDER_DARK : isFlag ? FLAG.BORDER_DEEP : 'rgba(255,255,255,0.12)'}
+        stroke={isClassic ? 'url(#clbevel)' : isDz ? DZ.BORDER_DEEP : isNormal ? NM.BORDER_DARK : isFlag ? FLAG.TRAY_KEYLINE : 'rgba(255,255,255,0.12)'}
         strokeWidth={isClassic ? 0.042 : isDz ? 0.050 : (isNormal || isFlag) ? 0.050 : 0.055}
-        strokeOpacity={isClassic ? 0.72 : isDz ? 0.85 : isNormal ? 0.7 : isFlag ? 0.85 : 1}/>
+        strokeOpacity={isClassic ? 0.72 : isDz ? 0.85 : isNormal ? 0.7 : isFlag ? 0.90 : 1}/>
       {isDz ? (
         <>
           {/* Warm ambient bloom beneath the medallion — soft vignette on the gold field */}
@@ -4616,7 +4634,8 @@ const BoardSVG = memo(function BoardSVG({
         /* Normal: flat neutral centre dot — simple, no ornament */
         <circle cx="7.5" cy="7.5" r="0.16" fill="rgba(58,58,58,0.35)"/>
       ) : isFlag ? (
-        /* Flag: Algerian crescent-and-star medallion (signature motif) */
+        /* Flag: the hub is an open window onto the flag base (see FlagBase); only
+           a gold hairline frame is drawn, so the emblem is never covered. */
         <FlagCenterMedallion />
       ) : (
         /* Neon: white glow dot */
