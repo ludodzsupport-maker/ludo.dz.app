@@ -62,11 +62,6 @@ export const FlagEmblemPlate = memo(function FlagEmblemPlate() {
     <g pointerEvents="none">
       {/* Ivory shield disc + hairline rim */}
       <circle cx={SEAM} cy={SEAM} r={SHIELD_R} fill={FLAG.EMBLEM_SHIELD_FILL} />
-      <circle cx={SEAM} cy={SEAM} r={SHIELD_R}
-        fill="none" stroke={FLAG.EMBLEM_SHIELD_RING_SOFT} strokeWidth="0.045" />
-      <circle cx={SEAM} cy={SEAM} r={SHIELD_R - 0.10}
-        fill="none" stroke={FLAG.EMBLEM_SHIELD_RING} strokeWidth="0.030"
-        strokeOpacity="0.55" />
       {/* Full official emblem, centred on the seam */}
       <FlagEmblem cx={SEAM} cy={SEAM} scale={FLAG_BASE_EMBLEM_RC} fill={FLAG.FLAG_RED} />
     </g>

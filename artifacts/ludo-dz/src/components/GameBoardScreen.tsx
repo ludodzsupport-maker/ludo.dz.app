@@ -4516,10 +4516,10 @@ const BoardSVG = memo(function BoardSVG({
         </>
       )}
       {/* Center area border — gilt for Classic, subtle white for Neon, deep green for DZ, flat dark for Normal, ivory/gold for Flag */}
-      <rect x="6" y="6" width="3" height="3" fill="none"
+      {!isFlag && <rect x="6" y="6" width="3" height="3" fill="none"
         stroke={isClassic ? 'url(#clbevel)' : isDz ? DZ.BORDER_DEEP : isNormal ? NM.BORDER_DARK : isFlag ? FLAG.TRAY_KEYLINE : 'rgba(255,255,255,0.12)'}
         strokeWidth={isClassic ? 0.042 : isDz ? 0.050 : (isNormal || isFlag) ? 0.050 : 0.055}
-        strokeOpacity={isClassic ? 0.72 : isDz ? 0.85 : isNormal ? 0.7 : isFlag ? 0.90 : 1}/>
+        strokeOpacity={isClassic ? 0.72 : isDz ? 0.85 : isNormal ? 0.7 : isFlag ? 0.90 : 1}/>}
       {isDz ? (
         <>
           {/* Warm ambient bloom beneath the medallion — soft vignette on the gold field */}
