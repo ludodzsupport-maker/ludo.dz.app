@@ -1,0 +1,82 @@
+{
+  "title": "Hoggar",
+  "tempoDottedQuarterBpm": 100,
+  "meter": "6/8",
+  "bars": 24,
+  "sampleRate": 44100,
+  "mp3BitrateKbps": 192,
+  "keyMode": "E minor pentatonic",
+  "scale": ["E", "G", "A", "B", "D"],
+  "seed": 240512,
+  "masterGainDb": 4.3,
+  "masterLimiter": {"ceiling": 0.58, "ratio": 4},
+  "stereo": {
+    "leadCenter": 0.0,
+    "answerGuitarPan": 0.62,
+    "percussionWidth": 0.72,
+    "monoCompatible": true
+  },
+  "levelsDb": {
+    "leadGuitarNominal": -12,
+    "leadGuitarBySection": {"bars5to8": -12, "bars9to19": -11, "bar20Pickup": -14, "bars21to24": -9, "bar24Fill": -13},
+    "answerGuitarBySection": {"bars1to8Drone": -17, "bars1to8Answer": -21, "bars9to14Response": -17, "bars15to19Arpeggio": -17, "bars21to24Arpeggio": -16},
+    "bass": [-21, -19],
+    "tindi": [-19, -17, -16, -15, -14],
+    "frameDrum": [-23, -20, -19, -15],
+    "shaker": [-30, -27, -26],
+    "handclaps": [-25, -24, -23, -22, -21, -20, -18],
+    "lowEDrone": -31,
+    "peakHammerOnOffsetDb": -7,
+    "karplusStrongHammerOnBend": "lead riff ix 2 and 6; upward 76-cent delay-line bend settling in 75 ms"
+  },
+  "rhythm": {
+    "eighthNotesPerBar": 6,
+    "secondsPerEighth": 0.2,
+    "tindiEighthPositions": [0, 3],
+    "sparseClapPositions": [2, 5],
+    "buildAndPeakClapPositions": [1, 2, 4, 5],
+    "introLeadEntryBar": 5,
+    "drumBreakBar": 20,
+    "peakStartsBar": 21
+  },
+  "design": {
+    "noWindInstruments": true,
+    "noVocals": true,
+    "leadTone": "Karplus-Strong plucked string, soft saturation, short bends and hammer-ons",
+    "answerTone": "clean plucked string with low-E drone and faster build arpeggios",
+    "seamCrossfadeMs": 50,
+    "sections": [
+      {"bars":"1-4","parts":"answer guitar low-E drone, tindi, very light interlocking claps"},
+      {"bars":"5-8","parts":"lead guitar enters with opening riff; sparse answer guitar, tindi, light claps"},
+      {"bars":"9-14","parts":"full groove; two-bar call-and-response between centered lead and right-panned answer guitar"},
+      {"bars":"15-19","parts":"build: doubled claps, growing shaker and frame drum, faster answer-guitar arpeggio"},
+      {"bars":"20","parts":"frame-drum roll through first half; near-silent second half with one tindi hit"},
+      {"bars":"21-24","parts":"peak: lead riff octave higher and more driven, full claps and all layers; cyclic fill into bar 1"}
+    ]
+  },
+  "measuredAfterMp3Decode": {
+    "referenceTrack1": {
+      "file": "bgm-ambient-loop.mp3",
+      "integratedLUFS": -15.9063,
+      "truePeakDBTP_4x": -2.7590,
+      "durationSeconds": 50.0
+    },
+    "renderedTrack2": {
+      "file": "bgm-algerian-loop.mp3",
+      "integratedLUFS": -16.4334,
+      "differenceFromTrack1LU": -0.5271,
+      "samplePeakDBFS": -1.9963,
+      "truePeakDBTP_4x": -1.9026,
+      "decodedMp3DurationSeconds": 28.83918,
+      "exactPcmArrangementDurationSeconds": 28.8,
+      "exactPcmSamples": 1270080,
+      "firstToLastSampleJumpDBFS": -51.69,
+      "firstVsLast50msRmsLevelDeltaDB": -2.33,
+      "mp3BytesBefore": 781454,
+      "mp3BytesAfter": 692140,
+      "bitrateKbps": 192,
+      "decoderErrors": 0
+    },
+    "method": "mpg123-decoder, pyloudnorm BS.1770 integrated LUFS, scipy 4x polyphase true-peak estimate"
+  }
+}
