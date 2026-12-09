@@ -32,7 +32,12 @@ import type {
   MagicDieKind,
   MagicDiePlacement,
 } from "../../lib/magic/magic-dice";
-import { rollMagicDieValue } from "./MagicDieRevealOverlay";
+import { magicKindAtRelPos, rollMagicDieValue } from "../../lib/magic/magic-dice";
+
+// Re-exported for API stability — the geometry helper now lives with the
+// marker rules in lib/magic/magic-dice so the pure post-move module can share
+// the exact same function.
+export { magicKindAtRelPos };
 
 export interface MagicDieRevealState {
   /** Unique per reveal — keys the overlay so each run mounts fresh. */
@@ -79,6 +84,7 @@ export interface MagicDieRevealController {
     pawnId: string,
     landedRelPos: number,
     guardId: string,
+    value?: number,
   ) => void;
   /** The overlay reached EXIT start — resolves the current play() Promise. */
   onSettled: () => void;
@@ -86,34 +92,6 @@ export interface MagicDieRevealController {
   onDone: () => void;
   /** The latest play() Promise, exposed so the next step can await a reveal. */
   playPromiseRef: React.MutableRefObject<Promise<void> | null>;
-}
-
-/** Grid key for a cell, in the board's [row, col] form. */
-function cellKey(row: number, col: number): string {
-  return `${row},${col}`;
-}
-
-/**
- * Which marker kind (if any) a pawn's resolved position sits on.
- * Pure geometry: the pawn's committed relPos is mapped to a grid cell by the
- * engine, then matched against the markers' cells. Home base (-1), home column,
- * and finished pieces can never sit on a marker, so they simply miss.
- */
-export function magicKindAtRelPos(
-  placements: readonly MagicDiePlacement[] | undefined,
-  player: number,
-  relPos: number,
-): MagicDieKind | null {
-  if (!placements || placements.length === 0) return null;
-  if (relPos < 0 || relPos >= E.TRACK_SIZE) return null; // base / column / finish
-  const grid = E.getGridPos(player, relPos);
-  if (!grid) return null;
-  const key = cellKey(grid[0], grid[1]);
-  for (const placement of placements) {
-    if (cellKey(placement.cell[0], placement.cell[1]) === key)
-      return placement.kind;
-  }
-  return null;
 }
 
 export function useMagicDieReveal({
@@ -152,7 +130,7 @@ export function useMagicDieReveal({
   }, []);
 
   const triggerMagicReveal = useCallback(
-    (pawnId: string, landedRelPos: number, guardId: string) => {
+    (pawnId: string, landedRelPos: number, guardId: string, providedValue?: number) => {
       // ── Magic Mode OFF: nothing below this line can ever run. ───────────────
       if (!magicMode) return;
 
@@ -181,8 +159,18 @@ export function useMagicDieReveal({
       );
       if (!placement) return;
 
-      // The random result is picked exactly once, here, and handed to the visual.
-      const value = rollMagicDieValue();
+      // The result is picked exactly once and handed to the visual. When the
+      // caller already minted it (step 4A's seam), the reveal animates to
+      // exactly that face — the number shown always equals the number applied;
+      // otherwise the pick happens here, exactly as before.
+      const value = (
+        providedValue !== undefined &&
+        Number.isInteger(providedValue) &&
+        providedValue >= 1 &&
+        providedValue <= 6
+          ? providedValue
+          : rollMagicDieValue()
+      ) as 1 | 2 | 3 | 4 | 5 | 6;
       const state: MagicDieRevealState = {
         id: ++revealIdRef.current,
         guardId,

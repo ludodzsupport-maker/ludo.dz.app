@@ -21,6 +21,7 @@ import { MagicDiceLayer } from './magic/MagicDiceLayer';
 import { MagicDieRevealOverlay } from './magic/MagicDieRevealOverlay';
 import { useMagicDieReveal } from './magic/useMagicDieReveal';
 import { createMagicDicePlacements } from '../lib/magic/magic-dice';
+import { applyMagicPostMove, resolveMagicForcedMove } from '../lib/magic/magic-post-move';
 import type { GameConfig } from './GameConfigOverlay';
 import { supportsDvh } from '../lib/utils';
 import {
@@ -5270,8 +5271,9 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   // trigger is a first-line no-op and no overlay can ever mount. The resolved
   // stub is a deliberate no-op today: the random value is visual-only until the
   // next step gives it meaning.
+  const magicModeOn = config.magicMode === true;
   const magicRevealController = useMagicDieReveal({
-    magicMode: config.magicMode === true,
+    magicMode: magicModeOn,
     placements: game.magicDice,
     onMagicDieResolved: MAGIC_DIE_RESOLVED_STUB,
   });
@@ -5364,7 +5366,12 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     [isNeon, activeColor],
   );
   const isHumanTurn = !isComputer || game.activePlayer === humanPlayer;
-  const canRoll     = isHumanTurn && game.phase === 'rolling' && !rolling && !game.winner;
+  // Magic Mode step 4A — derived busy flag only (no timers, no state of its
+  // own, so it can never get stuck): true while a magic reveal is playing or a
+  // magic-forced move is pending. With magicMode off both halves are always
+  // false, so every guard below stays byte-for-byte inert.
+  const magicBusy   = magicRevealController.active != null || game.magicForced != null;
+  const canRoll     = isHumanTurn && game.phase === 'rolling' && !rolling && !game.winner && !magicBusy;
   const diceTiming  = useMemo(() => diceTimingFor(diceSpeed), [diceSpeed]);
   const pawnTiming  = useMemo(() => pawnTimingFor(pawnSpeed), [pawnSpeed]);
   const springCfg   = useMemo(() => ({ stiffness: pawnTiming.stiffness, damping: pawnTiming.damping, mass: pawnTiming.mass }), [pawnTiming]);
@@ -5425,6 +5432,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
 
   // ── Roll handler ──────────────────────────────────────────────────────────
   const handleRoll = useCallback(() => {
+    if (magicBusy) return;
     const currentGame = gameRef.current;
     if (rollingRef.current || currentGame.phase !== 'rolling' || currentGame.winner) return;
 
@@ -5536,7 +5544,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     };
 
     cycle();
-  }, [clearRollTimers, diceSpeed, diceTiming, isNeon, isClassic, isDz, isNormal, isFlag]);
+  }, [clearRollTimers, diceSpeed, diceTiming, isNeon, isClassic, isDz, isNormal, isFlag, magicBusy]);
 
   // Perf (roll-start jank): keep the prop passed into the memoized corner
   // panels permanently stable while still dispatching to the latest roll
@@ -5598,13 +5606,15 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
 
   // ── triggerMove — async-safe, decoupled animation from state resolution ──
   // Uses refs for game/isAnimating so it is stable (no deps) and never stale.
-  const triggerMove = useCallback((pid: string) => {
+  // `forcedMove` carries the magic-forced move's synthetic pre-move state and
+  // rule-3 (a) flag (Magic Mode step 4A); every ordinary caller omits it.
+  const triggerMove = useCallback((pid: string, forcedMove?: { preState: E.GameState; earnedExtra: boolean }) => {
     // Fix: set the ref synchronously FIRST (atomic lock) to prevent a second
     // rapid click from entering before the React state update has rendered.
     if (isAnimatingRef.current) return;
     isAnimatingRef.current = true;
 
-    const currentGame = gameRef.current;
+    const currentGame = forcedMove?.preState ?? gameRef.current;
     if (!currentGame.movable.includes(pid)) {
       isAnimatingRef.current = false;
       return;
@@ -5614,12 +5624,33 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
 
     // Pre-compute the logical outcome WITHOUT applying it to React state yet.
     // Game state is only committed once the captor's last animation step lands.
-    const nextState = E.doMove(currentGame, pid);
+    const rawNext = E.doMove(currentGame, pid);
 
     const [ps, is] = pid.split(':').map(Number);
     const piece    = currentGame.pieces.find(p => p.player === ps && p.index === is)!;
     const pFrom    = piece.relPos;
-    const pTo      = nextState.pieces.find(p => p.player === ps && p.index === is)!.relPos;
+    const pTo      = rawNext.pieces.find(p => p.player === ps && p.index === is)!.relPos;
+
+    // ── Magic Mode step 4A — the single landing-outcome seam ────────────────
+    // applyMagicPostMove runs ONCE here, right where the landing outcome is
+    // computed, so every downstream consumer (capture diff, voice lines, hop
+    // animation, commit closures, moveCommitRef, the recovery timer, the Neon
+    // exit-modal re-commit) sees the SAME final state. With magicMode off it
+    // returns rawNext itself (same object reference) and nothing else
+    // changes. The magic-forced move resolves through resolveMagicForcedMove
+    // instead (rule 3 + pending cleared inside this move's commit) and never
+    // chains another magic effect.
+    const magicForcedNow = currentGame.magicForced;
+    let nextState: E.GameState;
+    let magicValue: number | null;
+    if (magicForcedNow && magicForcedNow.pawnId === pid) {
+      nextState = resolveMagicForcedMove(currentGame, rawNext, forcedMove?.earnedExtra);
+      magicValue = null;
+    } else {
+      ({ state: nextState, magicValue } = applyMagicPostMove(currentGame, rawNext, {
+        pid, pFrom, pTo, magicMode: magicModeOn,
+      }));
+    }
 
     // Build the corner-smoothed hop path
     const steps = buildHopPath(ps, is, pFrom, pTo);
@@ -5826,7 +5857,10 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       }
       setGame(nextState);
       playResolvedVoiceLines();
-      triggerMagicReveal(pid, pTo, String(moveSeq)); // Magic Mode — animation only
+      // Magic Mode: never chained by the forced move. The helper's minted
+      // value rides along so the face shown equals the value applied; red and
+      // non-marker landings pass no value and keep today's reveal behaviour.
+      if (!magicForcedNow) triggerMagicReveal(pid, pTo, String(moveSeq), magicValue ?? undefined);
       unlockMoveInteraction();
       return;
     }
@@ -5865,7 +5899,10 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       // finalXY resolves to its home base, turn advances, etc.
       setGame(nextState);
       playResolvedVoiceLines();
-      triggerMagicReveal(pid, pTo, String(moveSeq)); // Magic Mode — animation only
+      // Magic Mode: never chained by the forced move. The helper's minted
+      // value rides along so the face shown equals the value applied; red and
+      // non-marker landings pass no value and keep today's reveal behaviour.
+      if (!magicForcedNow) triggerMagicReveal(pid, pTo, String(moveSeq), magicValue ?? undefined);
 
       if (capturedPid && capturedP) {
         const cp = capturedP;
@@ -5903,7 +5940,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     initAnims[pid] = { steps, startX, startY, onLastHop };
     // Do NOT set capturedPid to 'defeat' here — it waits for onLastHop
     setPieceAnims(initAnims);
-  }, [clearMoveRecoveryTimer, pawnTiming.hopMs, isClassic, unlockMoveInteraction, spawnEscapeMarker, triggerMagicReveal]); // stable — reads game/isAnimating via refs
+  }, [clearMoveRecoveryTimer, pawnTiming.hopMs, isClassic, unlockMoveInteraction, spawnEscapeMarker, triggerMagicReveal, magicModeOn]); // stable — reads game/isAnimating via refs
 
   // ── Piece click ───────────────────────────────────────────────────────────
   // Non-movable pawns no longer swallow the tap — their onClick now calls here
@@ -5911,7 +5948,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   // redirect to the first movable pawn on that same cell (current player's
   // piece stacked with opponents). If none, the tap is a no-op.
   const handlePieceClick = useCallback((pid: string) => {
-    if (!isHumanTurn || isAnimatingRef.current) return;
+    if (!isHumanTurn || isAnimatingRef.current || magicBusy) return;
     const currentGame = gameRef.current;
 
     // Fast path: piece is already movable — move it directly.
@@ -5938,7 +5975,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     if (redirect) {
       triggerMove(redirect);
     }
-  }, [isHumanTurn, isNeon, isClassic, isDz, triggerMove]);
+  }, [isHumanTurn, isNeon, isClassic, isDz, triggerMove, magicBusy]);
 
   // ── Screen-entry audio — pause menu BGM the instant gameplay starts, play
   // the active theme's welcome jingle once, and resume BGM (if still enabled
@@ -6006,7 +6043,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
 
   // ── Auto-pass when no valid moves — blocked while animation is in flight ─
   useEffect(() => {
-    if (appHidden || showExitConfirm || game.phase !== 'selecting' || game.movable.length > 0 || game.winner || isAnimating) return;
+    if (appHidden || showExitConfirm || game.phase !== 'selecting' || game.movable.length > 0 || game.winner || isAnimating || magicBusy) return;
     // All still in home + not a 6: nothing can leave, so pass through faster.
     // Every other no-move case (pawns already on the track) keeps the 1080ms beat.
     const allHome = game.pieces
@@ -6015,26 +6052,26 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     const passMs = allHome && game.dice !== 6 ? 400 : 1080;
     const t = setTimeout(() => setGame(E.autoPassTurn), passMs);
     return () => clearTimeout(t);
-  }, [appHidden, showExitConfirm, game.phase, game.movable.length, game.winner, isAnimating]);
+  }, [appHidden, showExitConfirm, game.phase, game.movable.length, game.winner, isAnimating, magicBusy]);
 
   // ── AI roll ───────────────────────────────────────────────────────────────
   useEffect(() => {
     if (appHidden || showExitConfirm || !isComputer || game.activePlayer === humanPlayer) return;
-    if (game.phase !== 'rolling' || rolling || game.winner) return;
+    if (game.phase !== 'rolling' || rolling || game.winner || magicBusy) return;
     playVoiceLine('ai_thinking', { speaker: game.activePlayer });
     const t = setTimeout(handleRoll, 620 + Math.random() * 320);
     return () => clearTimeout(t);
-  }, [appHidden, showExitConfirm, isComputer, game.activePlayer, game.phase, rolling, game.winner, handleRoll]);
+  }, [appHidden, showExitConfirm, isComputer, game.activePlayer, game.phase, rolling, game.winner, handleRoll, magicBusy]);
 
   // ── AI move — blocked while animation is in flight ────────────────────────
   useEffect(() => {
     if (appHidden || showExitConfirm || !isComputer || game.activePlayer === humanPlayer) return;
-    if (game.phase !== 'selecting' || !game.movable.length || game.winner || isAnimating) return;
+    if (game.phase !== 'selecting' || !game.movable.length || game.winner || isAnimating || magicBusy) return;
     const pid = E.aiPickMove(game);
     if (!pid) return;
     const t = setTimeout(() => triggerMove(pid), 480);
     return () => clearTimeout(t);
-  }, [appHidden, showExitConfirm, isComputer, game.activePlayer, game.phase, game.movable.length, game.winner, isAnimating, triggerMove]);
+  }, [appHidden, showExitConfirm, isComputer, game.activePlayer, game.phase, game.movable.length, game.winner, isAnimating, triggerMove, magicBusy]);
 
   // ── Auto-move: single actionable choice ──────────────────────────────────
   // Human turns only. When the roll's legal moves collapse to one real option
@@ -6045,20 +6082,62 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   // the no-move auto-pass effect above: that one only fires when movable is
   // empty, this one only when it is not — the two can never conflict.
   useEffect(() => {
-    if (appHidden || showExitConfirm || !isHumanTurn || game.phase !== 'selecting' || game.winner || isAnimating) return;
+    if (appHidden || showExitConfirm || !isHumanTurn || game.phase !== 'selecting' || game.winner || isAnimating || magicBusy) return;
     const pid = E.getAutoMovePawn(game);
     if (!pid) return;
     const t = setTimeout(() => triggerMove(pid), 480);
     return () => clearTimeout(t);
-  }, [appHidden, showExitConfirm, isHumanTurn, game.activePlayer, game.phase, game.movable.length, game.winner, isAnimating, triggerMove]);
+  }, [appHidden, showExitConfirm, isHumanTurn, game.activePlayer, game.phase, game.movable.length, game.winner, isAnimating, triggerMove, magicBusy]);
+
+  // ── Magic Mode step 4A: the magic-forced move ─────────────────────────────
+  // Fires once the reveal has finished — or directly at load/resume, where no
+  // reveal is replayed — while game.magicForced is pending. Exactly once per
+  // landing: the pending record is cleared inside the forced move's single
+  // commit (resolveMagicForcedMove at the triggerMove seam), and triggerMove's
+  // synchronous isAnimatingRef lock absorbs StrictMode double-invocations and
+  // every effect re-run while the hop is in flight.
+  useEffect(() => {
+    const mf = game.magicForced;
+    if (!mf) return;
+    if (magicRevealController.active || isAnimatingRef.current || appHidden || showExitConfirm) return;
+    const piece = game.pieces.find(p => E.pieceId(p.player, p.index) === mf.pawnId);
+    // Rule 4: pos + N overshooting the finish loses the forced move — just
+    // clear the pending effect; the turn outcome stays the landing move's.
+    if (game.winner !== null || !piece || piece.relPos === -1 || piece.relPos + mf.value > E.FINISHED_POS) {
+      setGame(prev => (prev.magicForced ? { ...prev, magicForced: undefined } : prev));
+      return;
+    }
+    // Rule 3 (a): had the landing move already earned an extra roll?
+    const earnedExtra = game.activePlayer === mf.mover;
+    // The mover's die DISPLAYS N for the forced move (same lastDice/animDice
+    // state a resolved roll sets) — no tumble, no sound, no voice.
+    setAnimDice(mf.value);
+    setLastDice(prev => {
+      const next = [...prev];
+      next[mf.mover] = mf.value;
+      return next;
+    });
+    const preState: E.GameState = {
+      ...game,
+      activePlayer: mf.mover,
+      dice: mf.value,
+      diceRolled: true,
+      phase: 'selecting',
+      movable: [mf.pawnId],
+      // Rule 3: the magic value can never grow the six streak nor trip the
+      // three-sixes forfeit — the carried streak stays below the forfeit edge.
+      consecutiveSixes: Math.min(game.consecutiveSixes, 2),
+    };
+    triggerMove(mf.pawnId, { preState, earnedExtra });
+  }, [game, magicRevealController.active, isAnimating, appHidden, showExitConfirm, triggerMove]);
 
   // ── Human idle reminder: 10s without rolling or moving ──────────────────
   useEffect(() => {
-    if (appHidden || showExitConfirm || !isHumanTurn || game.winner || rolling || isAnimating) return;
+    if (appHidden || showExitConfirm || !isHumanTurn || game.winner || rolling || isAnimating || magicBusy) return;
     if (game.phase !== 'rolling' && game.phase !== 'selecting') return;
     const t = setTimeout(() => playVoiceLine('turn_reminder', { speaker: humanPlayer }), TURN_REMINDER_IDLE_MS);
     return () => clearTimeout(t);
-  }, [appHidden, showExitConfirm, isHumanTurn, game.activePlayer, game.phase, game.diceRolled, game.movable.length, game.winner, rolling, isAnimating]);
+  }, [appHidden, showExitConfirm, isHumanTurn, game.activePlayer, game.phase, game.diceRolled, game.movable.length, game.winner, rolling, isAnimating, magicBusy]);
 
   // ── Cleanup ───────────────────────────────────────────────────────────────
   useEffect(() => () => {

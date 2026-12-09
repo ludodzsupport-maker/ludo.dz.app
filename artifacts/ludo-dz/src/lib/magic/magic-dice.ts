@@ -1,4 +1,4 @@
-import { MAIN_PATH, PLAYER_STARTS, SAFE_SET } from '../ludo-engine';
+import { MAIN_PATH, PLAYER_STARTS, SAFE_SET, TRACK_SIZE, getGridPos } from '../ludo-engine';
 
 export type MagicDieKind = 'normal' | 'red';
 export type MagicDieFace = 1 | 2 | 3 | 4 | 5 | 6;
@@ -10,11 +10,63 @@ export interface MagicDiePlacement {
   face?: MagicDieFace;
 }
 
-/** Pick two distinct regular track cells; invoked only for a new Magic Mode game. */
-export function createMagicDicePlacements(): readonly MagicDiePlacement[] {
-  const remaining = MAIN_PATH.filter((_, index) =>
+/**
+ * A pending NORMAL-die forced move (Magic Mode step 4A). Lives inside
+ * `GameState` so it is saved/resumed automatically and carried by every
+ * pause/re-commit path; cleared in the very commit that resolves the move,
+ * which is also what makes the forced execution fire exactly once.
+ */
+export interface MagicForcedMove {
+  /** The pawn that must make the forced move, as "player:index". */
+  pawnId: string;
+  kind: 'normal';
+  /** The value N the reveal showed — the exact number of forced steps. */
+  value: number;
+  /** The owning player number (the mover). */
+  mover: number;
+}
+
+/**
+ * The shared eligibility rule for a magic marker's board cell: every regular
+ * track cell that is neither a safe square nor a player start. Used for the
+ * initial placement and reused verbatim by NORMAL-die relocation.
+ */
+export function magicDieEligibleCells(): readonly (readonly [number, number])[] {
+  return MAIN_PATH.filter((_, index) =>
     !SAFE_SET.has(index) && !(PLAYER_STARTS as readonly number[]).includes(index),
   );
+}
+
+/**
+ * Which marker kind (if any) a pawn's resolved position sits on.
+ * Pure geometry: the pawn's committed relPos is mapped to a grid cell by the
+ * engine, then matched against the markers' cells. Home base (-1), home column,
+ * and finished pieces can never sit on a marker, so they simply miss.
+ */
+export function magicKindAtRelPos(
+  placements: readonly MagicDiePlacement[] | undefined,
+  player: number,
+  relPos: number,
+): MagicDieKind | null {
+  if (!placements || placements.length === 0) return null;
+  if (relPos < 0 || relPos >= TRACK_SIZE) return null; // base / column / finish
+  const grid = getGridPos(player, relPos);
+  if (!grid) return null;
+  const key = `${grid[0]},${grid[1]}`;
+  for (const placement of placements) {
+    if (`${placement.cell[0]},${placement.cell[1]}` === key) return placement.kind;
+  }
+  return null;
+}
+
+/** The result is picked ONCE per trigger; always a real die value. */
+export function rollMagicDieValue(): MagicDieFace {
+  return (Math.floor(Math.random() * 6) + 1) as MagicDieFace;
+}
+
+/** Pick two distinct regular track cells; invoked only for a new Magic Mode game. */
+export function createMagicDicePlacements(): readonly MagicDiePlacement[] {
+  const remaining = [...magicDieEligibleCells()];
   const normalIndex = Math.floor(Math.random() * remaining.length);
   const [normalCell] = remaining.splice(normalIndex, 1);
   const redIndex = Math.floor(Math.random() * remaining.length);

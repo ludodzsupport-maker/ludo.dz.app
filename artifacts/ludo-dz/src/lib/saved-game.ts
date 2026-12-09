@@ -1,7 +1,7 @@
 import type { BoardStyle } from '../App';
 import type { GameConfig } from '../components/GameConfigOverlay';
 import { FINISHED_POS, type GameState } from './ludo-engine';
-import { isValidMagicDicePlacements } from './magic/magic-dice';
+import { isValidMagicDicePlacements, type MagicForcedMove } from './magic/magic-dice';
 import { SPEED_MIN, SPEED_MAX, type LegacyAnimSpeed } from './anim-speed';
 
 export const SAVED_GAME_STORAGE_KEY = 'ludo-dz:saved-game';
@@ -48,6 +48,25 @@ function isValidGameConfig(value: unknown): value is GameConfig {
     && (value.magicMode === undefined || typeof value.magicMode === 'boolean');
 }
 
+/**
+ * Optional step-4A pending forced move: absent in old saves (accepted), and
+ * rejected wholesale when present but malformed.
+ */
+function isValidMagicForced(value: unknown): value is MagicForcedMove {
+  if (!isRecord(value)) return false;
+  return typeof value.pawnId === 'string'
+    && /^\d+:\d+$/.test(value.pawnId)
+    && value.kind === 'normal'
+    && typeof value.value === 'number'
+    && Number.isInteger(value.value)
+    && value.value >= 1
+    && value.value <= 6
+    && typeof value.mover === 'number'
+    && Number.isInteger(value.mover)
+    && value.mover >= 0
+    && value.mover <= 3;
+}
+
 function isValidGameState(value: unknown): value is GameState {
   if (!isRecord(value)) return false;
   if (!Array.isArray(value.pieces) || !Array.isArray(value.playerSlots) || !Array.isArray(value.movable)) return false;
@@ -59,6 +78,7 @@ function isValidGameState(value: unknown): value is GameState {
     && (value.phase === 'rolling' || value.phase === 'selecting' || value.phase === 'done')
     && Number.isInteger(value.consecutiveSixes)
     && isValidMagicDicePlacements(value.magicDice)
+    && (value.magicForced === undefined || isValidMagicForced(value.magicForced))
     && typeof value.lastCapture === 'boolean'
     && typeof value.message === 'string'
     // Placement ladder (continue-after-finish sessions): absent in pre-ladder
