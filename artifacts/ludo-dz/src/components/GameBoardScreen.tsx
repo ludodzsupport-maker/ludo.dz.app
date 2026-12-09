@@ -18,6 +18,8 @@ import { FlagHomeBase, FlagSafeStar, FlagStartCell, FlagCenterMedallion } from '
 import { FlagBaseGround, FlagEmblemPlate } from './flag/FlagBase';
 import { FlagSplatLayer } from './flag/FlagSplatLayer';
 import { MagicDiceLayer } from './magic/MagicDiceLayer';
+import { MagicDieRevealOverlay } from './magic/MagicDieRevealOverlay';
+import { useMagicDieReveal } from './magic/useMagicDieReveal';
 import { createMagicDicePlacements } from '../lib/magic/magic-dice';
 import type { GameConfig } from './GameConfigOverlay';
 import { supportsDvh } from '../lib/utils';
@@ -2819,6 +2821,14 @@ const SETTLE_MS = 0.3;
 const SETTLE_TRANSITION: Transition = { duration: SETTLE_MS, ease: 'easeOut' };
 
 // ─── Shared animation types (used by BoardSVG and GameBoardScreen) ────────────
+/**
+ * Magic Mode step 3 placeholder: the reveal's random result is purely visual
+ * for now. The next step will replace this body (the value becomes gameplay);
+ * keeping it a named no-op makes that single point obvious.
+ */
+const MAGIC_DIE_RESOLVED_STUB = (_kind: 'normal' | 'red', _value: number, _pawnId: string): void => {
+  // Intentionally does nothing — no gameplay effect in this step.
+};
 type ShockwaveEvent = { x: number; y: number; neon: string; id: number };
 type HomeImpactEvent = { player: number; index: number; id: number };
 // الهروب one-shot relief puff — one per escaping pawn, self-removing when its
@@ -2889,6 +2899,9 @@ interface BoardSVGProps {
   // GameBoardScreen; each entry removes itself when its exhale finishes.
   escapeMarkers: EscapeMarkerEvent[];
   onEscapeMarkerDone: (id: number) => void;
+  // Magic Mode: the marker kind hidden while a die reveal plays over it. Null
+  // in normal games, so nothing about BoardSVG changes with magicMode OFF.
+  hiddenMagicKind?: 'normal' | 'red' | null;
 }
 
 const BoardSVG = memo(function BoardSVG({
@@ -2900,6 +2913,7 @@ const BoardSVG = memo(function BoardSVG({
   onDzSparkleStep,
   boardStyle, paused, captureSpeakPulse,
   escapeMarkers, onEscapeMarkerDone,
+  hiddenMagicKind,
 }: BoardSVGProps) {
   const activeNeon  = E.PLAYER_NEONS[game.activePlayer];
   const activeColor = E.PLAYER_COLORS[game.activePlayer];
@@ -4710,7 +4724,7 @@ const BoardSVG = memo(function BoardSVG({
   // engine never mutates a piece in place on a committed move (`doMove` copies with
   // `pieces.map(p => ({...p}))`, `ludo-engine.ts:434`) and `doRoll` keeps the array.
   // When a piece moves, `pieces` is a new array, so the memo re-runs as it must.
-  ), [activeNeon, boardStyle, game.pieces, game.playerSlots, game.activePlayer, game.phase, homeImpact, isClassic, isDz, isNormal, isFlag, movableHighlights, animatingHomeSlots, safeCellOccupancy, isPaused]);
+  ), [activeNeon, boardStyle, game.pieces, game.playerSlots, game.activePlayer, game.phase, homeImpact, isClassic, isDz, isNormal, isFlag, movableHighlights, animatingHomeSlots, safeCellOccupancy, isPaused, hiddenMagicKind, game.magicDice]);
 
   return (
     <svg viewBox="0 0 15 15"
@@ -4763,8 +4777,15 @@ const BoardSVG = memo(function BoardSVG({
 
       {isFlag && <FlagSplatLayer pieceAnims={pieceAnims} />}
 
-      {/* Magic Mode markers are static SVG shapes between the board and pawns. */}
-      {game.magicDice && <MagicDiceLayer placements={game.magicDice} />}
+      {/* Magic Mode markers are static SVG shapes between the board and pawns.
+          While a reveal plays, its marker is hidden here (opacity 0) and
+          restored when the reveal finishes — never removed from the game. */}
+      {game.magicDice && (
+        <MagicDiceLayer
+          placements={game.magicDice}
+          hiddenKinds={hiddenMagicKind ? [hiddenMagicKind] : undefined}
+        />
+      )}
 
       {/* ── Pieces ── each PawnToken manages its own dual-control animation ── */}
       {piecePositions.map(({ player, index, xy: [fx, fy], stackScale, showSafeStar }) => {
@@ -5238,6 +5259,18 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   }, []);
   const clearShockwave = useCallback(() => setShockwave(null), []);
   const clearHomeFinishVFX = useCallback(() => setHomeFinishVFX(null), []);
+
+  // ── Magic Mode: magic die reveal (animation only, step 3) ─────────────────
+  // Entirely owned by the isolated magic module. With magicMode OFF the hook's
+  // trigger is a first-line no-op and no overlay can ever mount. The resolved
+  // stub is a deliberate no-op today: the random value is visual-only until the
+  // next step gives it meaning.
+  const magicRevealController = useMagicDieReveal({
+    magicMode: config.magicMode === true,
+    placements: game.magicDice,
+    onMagicDieResolved: MAGIC_DIE_RESOLVED_STUB,
+  });
+  const { triggerMagicReveal } = magicRevealController;
 
   // Stable refs so triggerMove closures always see the latest values
   // without needing to be recreated on every render.
@@ -5788,6 +5821,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       }
       setGame(nextState);
       playResolvedVoiceLines();
+      triggerMagicReveal(pid, pTo, String(moveSeq)); // Magic Mode — animation only
       unlockMoveInteraction();
       return;
     }
@@ -5826,6 +5860,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       // finalXY resolves to its home base, turn advances, etc.
       setGame(nextState);
       playResolvedVoiceLines();
+      triggerMagicReveal(pid, pTo, String(moveSeq)); // Magic Mode — animation only
 
       if (capturedPid && capturedP) {
         const cp = capturedP;
@@ -5863,7 +5898,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     initAnims[pid] = { steps, startX, startY, onLastHop };
     // Do NOT set capturedPid to 'defeat' here — it waits for onLastHop
     setPieceAnims(initAnims);
-  }, [clearMoveRecoveryTimer, pawnTiming.hopMs, isClassic, unlockMoveInteraction, spawnEscapeMarker]); // stable — reads game/isAnimating via refs
+  }, [clearMoveRecoveryTimer, pawnTiming.hopMs, isClassic, unlockMoveInteraction, spawnEscapeMarker, triggerMagicReveal]); // stable — reads game/isAnimating via refs
 
   // ── Piece click ───────────────────────────────────────────────────────────
   // Non-movable pawns no longer swallow the tap — their onClick now calls here
@@ -6280,8 +6315,25 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
               captureSpeakPulse={captureSpeakPulse}
               escapeMarkers={escapeMarkers}
               onEscapeMarkerDone={removeEscapeMarker}
+              hiddenMagicKind={magicRevealController.active?.kind ?? null}
             />
           </div>
+
+          {/* ── Magic die reveal — dedicated overlay layer above the pawns ──
+              An HTML sibling of the board SVG, sized to the board frame's own
+              inner box, so the die is never clipped and 3D transforms get full
+              browser support. Mounted only for the reveal's ~1.75 s and then
+              dropped completely. pointer-events: none throughout. */}
+          {magicRevealController.active && (
+            <MagicDieRevealOverlay
+              key={magicRevealController.active.id}
+              kind={magicRevealController.active.kind}
+              value={magicRevealController.active.value}
+              cell={magicRevealController.active.cell}
+              onSettled={magicRevealController.onSettled}
+              onDone={magicRevealController.onDone}
+            />
+          )}
 
           {/* ── Corner dice panels — outside the board, adjacent to each corner ── */}
           {/* Red   → top-left    (player 0) */}

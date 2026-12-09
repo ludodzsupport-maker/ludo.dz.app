@@ -1,0 +1,115 @@
+/* ─── Magic die reveal (Magic Mode step 3) ────────────────────────────────────
+   Isolated to the reveal overlay only. Nothing here animates layout: the
+   sequence itself runs on the Web Animations API (transform + opacity keyframes
+   in MagicDieRevealOverlay.tsx), so this file only defines the static look.
+   ──────────────────────────────────────────────────────────────────────────── */
+
+/* The overlay layer sits above the pawns and never intercepts input. It is a
+   sibling of the board SVG, sized to the board's own box (inset 0), so its
+   whole lifetime is inside the board — no ancestor's overflow:hidden can cut
+   the reveal, because the reveal never leaves this square. */
+.magic-reveal {
+  position: absolute;
+  inset: 0;
+  /* Explicit anchors as well as inset: the layer must fill the board frame's
+     padding box whatever the element's layout context (the frame is a flex
+     item), and auto margins/auto size alone could leave it 0×0. */
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  flex: none;
+  pointer-events: none;
+  z-index: 5;
+  /* Rendered only while mounted — the property disappears with the overlay. */
+  will-change: transform, opacity;
+  /* Local 3D stage for the cube: a gentle perspective sells the tumble. */
+  perspective: 620px;
+  perspective-origin: 50% 50%;
+  /* Never scroll or clip this layer's own contents. */
+  overflow: visible;
+  contain: layout style;
+}
+
+/* The die's mounting point on the marker cell. Its size is the fixed CSS
+   custom property written once at mount (never animated). */
+.magic-reveal__die {
+  position: absolute;
+  width: var(--magic-die-px, 32px);
+  height: var(--magic-die-px, 32px);
+  margin-left: calc(var(--magic-die-px, 32px) / -2);
+  margin-top: calc(var(--magic-die-px, 32px) / -2);
+  transform-origin: 50% 50%;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+/* The 3D cube: six faces on a shared preserve-3d stage. */
+.magic-reveal__cube {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  will-change: transform;
+  pointer-events: none;
+}
+
+/* One die face. Rounded, gradient-filled, with the shared pip layout drawn as
+   plain circles inside its tiny SVG. backface-visibility keeps only the face
+   towards the camera visible, so the cube never shows mirrored pips. */
+.magic-reveal__face {
+  position: absolute;
+  inset: 0;
+  border-radius: 16.5%;
+  border-style: solid;
+  border-width: 1px;
+  box-sizing: border-box;
+  overflow: hidden;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+/* Static specular sheen — a background layer, never animated. */
+.magic-reveal__sheen {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.magic-reveal__pips {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Soft board contact shadow — a plain radial-gradient ellipse. Only its
+   opacity and scale are animated (in the WAAPI sequence). */
+.magic-reveal__shadow {
+  position: absolute;
+  width: 58%;
+  height: 58%;
+  margin-left: -29%;
+  margin-top: -29%;
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse at 50% 50%,
+    rgba(2, 6, 18, 0.62) 0%,
+    rgba(2, 6, 18, 0.3) 48%,
+    rgba(2, 6, 18, 0) 72%
+  );
+  transform-origin: 50% 50%;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+/* Reduced motion: the sequence swaps the spin for a fade (see the component),
+   and the static perspective is dropped so the landed face reads flat. The
+   cube keeps preserve-3d so the pre-rotated landed face still shows the right
+   side; without perspective there is simply no depth distortion. */
+@media (prefers-reduced-motion: reduce) {
+  .magic-reveal {
+    perspective: none;
+  }
+}

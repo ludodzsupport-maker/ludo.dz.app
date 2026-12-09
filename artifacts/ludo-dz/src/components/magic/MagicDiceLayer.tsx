@@ -1,21 +1,20 @@
 import { memo } from 'react';
-import type { MagicDiePlacement } from '../../lib/magic/magic-dice';
-
-const PIP_COORDINATES = {
-  1: [[0, -0.025]],
-  2: [[-0.17, -0.21], [0.17, 0.16]],
-  3: [[-0.17, -0.21], [0, -0.025], [0.17, 0.16]],
-  4: [[-0.17, -0.21], [0.17, -0.21], [-0.17, 0.16], [0.17, 0.16]],
-  5: [[-0.17, -0.21], [0.17, -0.21], [0, -0.025], [-0.17, 0.16], [0.17, 0.16]],
-  6: [[-0.17, -0.21], [0.17, -0.21], [-0.17, -0.025], [0.17, -0.025], [-0.17, 0.16], [0.17, 0.16]],
-} as const;
+import type { MagicDieKind, MagicDiePlacement } from '../../lib/magic/magic-dice';
+import { PIP_COORDINATES } from '../../lib/magic/magic-die-faces';
 
 interface MagicDiceLayerProps {
   placements: readonly MagicDiePlacement[];
+  /**
+   * Marker kinds currently hidden (rendered at opacity 0, not removed) while a
+   * magic-die reveal animates above the board. Restored to opacity 1 as soon
+   * as the kind leaves this set — the marker itself is never unmounted or
+   * mutated in game state.
+   */
+  hiddenKinds?: readonly MagicDieKind[];
 }
 
 /** Static, non-interactive SVG markers between the board surface and its pawns. */
-export const MagicDiceLayer = memo(function MagicDiceLayer({ placements }: MagicDiceLayerProps) {
+export const MagicDiceLayer = memo(function MagicDiceLayer({ placements, hiddenKinds }: MagicDiceLayerProps) {
   return (
     <g aria-hidden="true" pointerEvents="none">
       <defs>
@@ -36,8 +35,12 @@ export const MagicDiceLayer = memo(function MagicDiceLayer({ placements }: Magic
         const isRed = kind === 'red';
         const face = isRed ? 'url(#magic-die-red)' : 'url(#magic-die-ivory)';
         const pip = isRed ? '#fff0e8' : '#334254';
+        // Opacity (not mount/unmount) keeps the board's static layer stable:
+        // the marker is still drawn while a reveal hides it, then simply comes
+        // back — game state never changes.
+        const hidden = hiddenKinds?.includes(kind) ?? false;
         return (
-          <g key={kind} transform={`translate(${x} ${y})`}>
+          <g key={kind} transform={`translate(${x} ${y})`} opacity={hidden ? 0 : 1}>
             {/* A simple contact shadow keeps the marker grounded without filters. */}
             <ellipse cx="0.015" cy="0.275" rx="0.245" ry="0.060" fill="#020814" opacity="0.58" />
             <rect x="-0.325" y="-0.345" width="0.65" height="0.65" rx="0.145"
