@@ -17,7 +17,6 @@ interface FlagPawnProps {
 export const FlagPawn = memo(function FlagPawn({ player, isMovable, isPaused, reducedMotion }: FlagPawnProps) {
   const color = FLAG.HOME_COLORS[player as 0 | 1 | 2 | 3];
   const border = FLAG.HOME_BASE_BORDER[player as 0 | 1 | 2 | 3];
-  const ink = FLAG.MARKER_INKS[player as 0 | 1 | 2 | 3];
 
   // Map-pin silhouette (same envelope as Normal pawn): head centered at (0,-0.12) r=0.28, tip at 0.34.
   const headR = 0.28;
@@ -39,22 +38,6 @@ export const FlagPawn = memo(function FlagPawn({ player, isMovable, isPaused, re
   const emblemR = 0.125;
   const emblemCX = (1 - 0.92) * emblemR / 2;
   const emblemCY = headCY - 0.01;
-
-  // Player marker shape at bottom of head (color-blind aid), small.
-  const markerY = headCY + 0.145;
-  const marker = (() => {
-    const s = 0.038;
-    switch (player) {
-      case 0: // circle
-        return <circle cx={0} cy={markerY} r={s} fill={ink} opacity={0.9} />;
-      case 1: // diamond
-        return <polygon points={`0,${(markerY - s).toFixed(3)} ${(s).toFixed(3)},${markerY.toFixed(3)} 0,${(markerY + s).toFixed(3)} ${(-s).toFixed(3)},${markerY.toFixed(3)}`} fill={ink} opacity={0.9} />;
-      case 2: // triangle
-        return <polygon points={`0,${(markerY - s).toFixed(3)} ${(s * 1.05).toFixed(3)},${(markerY + s * 0.75).toFixed(3)} ${(-s * 1.05).toFixed(3)},${(markerY + s * 0.75).toFixed(3)}`} fill={ink} opacity={0.9} />;
-      default: // square
-        return <rect x={-s} y={markerY - s} width={s * 2} height={s * 2} rx={0.008} fill={ink} opacity={0.9} />;
-    }
-  })();
 
   return (
     <>
@@ -83,9 +66,6 @@ export const FlagPawn = memo(function FlagPawn({ player, isMovable, isPaused, re
 
       {/* Algerian crescent + star (red) — shared emblem, micro silhouette */}
       <FlagEmblemMicro cx={emblemCX} cy={emblemCY} scale={emblemR} fill={FLAG.FLAG_RED} />
-
-      {/* Small player-shape marker (color-blind aid) */}
-      {marker}
     </>
   );
 });
