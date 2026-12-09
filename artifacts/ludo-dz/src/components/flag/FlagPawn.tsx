@@ -84,8 +84,6 @@ export const FlagPawn = memo(function FlagPawn({ player, isMovable, isPaused, re
       {/* Algerian crescent + star (red) — shared emblem, micro silhouette */}
       <FlagEmblemMicro cx={emblemCX} cy={emblemCY} scale={emblemR} fill={FLAG.FLAG_RED} />
 
-      {/* Small player-shape marker (color-blind aid) */}
-      {marker}
     </>
   );
 });
