@@ -4775,17 +4775,22 @@ const BoardSVG = memo(function BoardSVG({
         />
       ))}
 
-      {isFlag && <FlagSplatLayer pieceAnims={pieceAnims} />}
-
       {/* Magic Mode markers are static SVG shapes between the board and pawns.
           While a reveal plays, its marker is hidden here (opacity 0) and
-          restored when the reveal finishes — never removed from the game. */}
+          restored when the reveal finishes — never removed from the game.
+          ORDERING CONSTRAINT: this layer must stay BEFORE FlagSplatLayer in
+          DOM order. FlagSplatLayer locates the moving pawn by counting the
+          SVG's direct children from its own <g> (see FlagSplatLayer.tsx), so
+          any element inserted between it and the pawns shifts that lookup by
+          one and silently kills the flag board's paint trail. */}
       {game.magicDice && (
         <MagicDiceLayer
           placements={game.magicDice}
           hiddenKinds={hiddenMagicKind ? [hiddenMagicKind] : undefined}
         />
       )}
+
+      {isFlag && <FlagSplatLayer pieceAnims={pieceAnims} />}
 
       {/* ── Pieces ── each PawnToken manages its own dual-control animation ── */}
       {piecePositions.map(({ player, index, xy: [fx, fy], stackScale, showSafeStar }) => {
