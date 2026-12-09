@@ -12,6 +12,7 @@ import { MascotCharacter } from './MascotCharacter';
 import * as E from '../lib/ludo-engine';
 import * as DZ from '../lib/board-theme-dz';
 import * as NM from '../lib/board-theme-normal';
+import * as FLAG from '../lib/board-theme-flag';
 import type { BoardStyle } from '../App';
 import { supportsDvh } from '../lib/utils';
 
@@ -108,6 +109,7 @@ export function VictoryScreen({
   const isClassic = boardStyle === 'classic';
   const isDz      = boardStyle === 'dz';
   const isNormal  = boardStyle === 'normal';
+  const isFlag    = boardStyle === 'flag';
 
   // ── Placement context ── the session's finish ladder (1st = index 0) and
   // where the headline colour sits on it. This screen appears once per colour
@@ -145,8 +147,9 @@ export function VictoryScreen({
 
   const winnerColor = isDz ? DZ.HOME_COLORS[winner]
     : isNormal ? NM.HOME_COLORS[winner]
+    : isFlag ? FLAG.HOME_COLORS[winner]
     : E.PLAYER_COLORS[winner];
-  const winnerGlow  = isDz ? DZ.PLAYER_ACCENT_COLORS[winner] : E.PLAYER_NEONS[winner];
+  const winnerGlow  = isDz ? DZ.PLAYER_ACCENT_COLORS[winner] : isFlag ? FLAG.HOME_COLORS[winner] : E.PLAYER_NEONS[winner];
   const winnerName  = isAr ? E.PLAYER_NAMES_AR[winner] : E.PLAYER_NAMES_FR[winner].toUpperCase();
 
   // Per-theme design tokens. Classic and DZ both lean on the app's shared
@@ -195,6 +198,21 @@ export function VictoryScreen({
     confettiShape: 'spark' as ConfettiShape,
     confettiColors: [...NM.HOME_COLORS],
     ctaBg: winnerColor,
+    ctaShadow: '0 6px 16px rgba(0,0,0,0.35)',
+  } : isFlag ? {
+    // Flag: calm Algerian-flag palette — deep green, warm white, gold, red accent.
+    scrim: 'radial-gradient(ellipse 120% 100% at 50% 38%, rgba(0,77,40,0.50) 0%, rgba(2,13,8,0.95) 75%)',
+    cardBg: `linear-gradient(165deg, ${winnerColor}22 0%, rgba(4,38,22,0.97) 42%, rgba(2,15,9,0.98) 100%)`,
+    borderOuter: FLAG.BORDER_ACCENT,
+    borderInner: 'rgba(248,245,238,0.28)',
+    ringGlow: `0 0 60px ${winnerColor}30, 0 0 120px rgba(201,162,39,0.18)`,
+    eyebrow: 'rgba(248,245,238,0.75)',
+    gold: '#D9C06A',
+    chipBg: 'rgba(201,162,39,0.10)',
+    chipBorder: 'rgba(201,162,39,0.30)',
+    confettiShape: 'diamond' as ConfettiShape,
+    confettiColors: [FLAG.FLAG_RED, FLAG.FLAG_GOLD, FLAG.FLAG_WHITE, FLAG.FLAG_GREEN],
+    ctaBg: `linear-gradient(135deg, ${winnerColor}cc, ${winnerColor}88)`,
     ctaShadow: '0 6px 16px rgba(0,0,0,0.35)',
   } : {
     scrim: 'rgba(3,11,22,0.92)',
@@ -270,7 +288,7 @@ export function VictoryScreen({
             "joy" state (hop + stretch + sparkles), glowing in the theme of
             the board the match was played on. */}
         <div className="relative">
-          <MascotCharacter player={winner} mood="joy" size={88} isClassic={isClassic} isDz={isDz} isNeon={!isClassic && !isDz && !isNormal} />
+          <MascotCharacter player={winner} mood="joy" size={88} isClassic={isClassic} isDz={isDz} isNeon={!isClassic && !isDz && !isNormal && !isFlag} />
           {(isClassic || isDz) && (
             <Sparkles size={18} color={theme.gold}
               className="absolute -top-1 -right-2"

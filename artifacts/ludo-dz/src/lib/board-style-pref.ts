@@ -15,7 +15,7 @@ export const BOARD_STYLE_STORAGE_KEY = 'ludo-dz:board-style';
 export const DEFAULT_BOARD_STYLE: BoardStyle = 'normal';
 
 /** All board styles, in the order the pickers present them (Settings + pre-match switcher). */
-export const BOARD_STYLES: readonly BoardStyle[] = ['neon', 'classic', 'dz', 'normal'];
+export const BOARD_STYLES: readonly BoardStyle[] = ['neon', 'classic', 'dz', 'normal', 'flag'];
 
 export function isBoardStyle(value: unknown): value is BoardStyle {
   return typeof value === 'string' && (BOARD_STYLES as readonly string[]).includes(value);

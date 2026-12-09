@@ -2,6 +2,7 @@ import { memo, type CSSProperties } from 'react';
 import type { BoardStyle } from '../App';
 import * as DZ from '../lib/board-theme-dz';
 import * as NM from '../lib/board-theme-normal';
+import * as FLAG from '../lib/board-theme-flag';
 
 // ─── Shared mini-board thumbnails ─────────────────────────────────────────────
 // One 60×60 mini-board SVG per BoardStyle, rendered at any size. This is the
@@ -16,6 +17,7 @@ export const BOARD_THEME_ACCENTS: Record<BoardStyle, string> = {
   classic: '#C8960A',
   dz: '#C9A227',
   normal: '#4472C4',
+  flag: '#0A8A4A',
 };
 
 const NeonBoardArt = memo(function NeonBoardArt() {
@@ -184,11 +186,59 @@ const NormalBoardArt = memo(function NormalBoardArt() {
   );
 });
 
+const FlagBoardArt = memo(function FlagBoardArt() {
+  return (
+    <>
+      <rect width="60" height="60" fill={FLAG.BOARD_BG}/>
+      {/* Corner home areas — TL=P0 red, TR=P1 teal, BR=P2 amber, BL=P3 ivory */}
+      <rect x="1"  y="1"  width="22" height="22" rx="2" fill={FLAG.HOME_COLORS[0]}/>
+      <rect x="37" y="1"  width="22" height="22" rx="2" fill={FLAG.HOME_COLORS[1]}/>
+      <rect x="37" y="37" width="22" height="22" rx="2" fill={FLAG.HOME_COLORS[2]}/>
+      <rect x="1"  y="37" width="22" height="22" rx="2" fill={FLAG.HOME_COLORS[3]}/>
+      {/* White home insets */}
+      <rect x="3"  y="3"  width="18" height="18" rx="2" fill={FLAG.FLAG_WHITE}/>
+      <rect x="39" y="3"  width="18" height="18" rx="2" fill={FLAG.FLAG_WHITE}/>
+      <rect x="39" y="39" width="18" height="18" rx="2" fill={FLAG.FLAG_WHITE}/>
+      <rect x="3"  y="39" width="18" height="18" rx="2" fill={FLAG.FLAG_WHITE}/>
+      <rect x="3"  y="3"  width="18" height="18" rx="2" fill="none" stroke={FLAG.HOME_BASE_BORDER[0]} strokeWidth="0.8"/>
+      <rect x="39" y="3"  width="18" height="18" rx="2" fill="none" stroke={FLAG.HOME_BASE_BORDER[1]} strokeWidth="0.8"/>
+      <rect x="39" y="39" width="18" height="18" rx="2" fill="none" stroke={FLAG.HOME_BASE_BORDER[2]} strokeWidth="0.8"/>
+      <rect x="3"  y="39" width="18" height="18" rx="2" fill="none" stroke={FLAG.HOME_BASE_BORDER[3]} strokeWidth="0.8"/>
+      {/* Warm white cross lanes */}
+      <rect x="23" y="1"  width="14" height="58" fill={FLAG.PATH_BG}/>
+      <rect x="1"  y="23" width="58" height="14" fill={FLAG.PATH_BG}/>
+      {/* Home-stretch lanes */}
+      <rect x="25" y="1"  width="10" height="20" fill={FLAG.STRIP_COLORS[0]}/>
+      <rect x="25" y="39" width="10" height="20" fill={FLAG.STRIP_COLORS[1]}/>
+      <rect x="1"  y="25" width="20" height="10" fill={FLAG.STRIP_COLORS[3]}/>
+      <rect x="39" y="25" width="20" height="10" fill={FLAG.STRIP_COLORS[2]}/>
+      {/* Center white field with player triangles */}
+      <rect x="23" y="23" width="14" height="14" fill={FLAG.FLAG_WHITE}/>
+      <polygon points="23,23 37,23 30,30" fill={FLAG.HOME_COLORS[1]} opacity="0.85"/>
+      <polygon points="37,23 37,37 30,30" fill={FLAG.HOME_COLORS[2]} opacity="0.85"/>
+      <polygon points="37,37 23,37 30,30" fill={FLAG.HOME_COLORS[3]} opacity="0.85"/>
+      <polygon points="23,37 23,23 30,30" fill={FLAG.HOME_COLORS[0]} opacity="0.85"/>
+      {/* Crescent + star emblem */}
+      <path d="M 29.2 25.8 A 3.2 3.2 0 1 0 29.2 34.2 A 2.6 2.6 0 1 1 29.2 25.8 Z" fill={FLAG.FLAG_RED}/>
+      <polygon points="32.8,28.2 33.3,29.5 34.7,29.5 33.6,30.4 34.0,31.7 32.8,30.9 31.6,31.7 32.0,30.4 30.9,29.5 32.3,29.5" fill={FLAG.FLAG_RED}/>
+      {/* Grid hairlines */}
+      <line x1="23" y1="0" x2="23" y2="60" stroke={FLAG.PATH_HAIRLINE} strokeWidth="0.7"/>
+      <line x1="37" y1="0" x2="37" y2="60" stroke={FLAG.PATH_HAIRLINE} strokeWidth="0.7"/>
+      <line x1="0" y1="23" x2="60" y2="23" stroke={FLAG.PATH_HAIRLINE} strokeWidth="0.7"/>
+      <line x1="0" y1="37" x2="60" y2="37" stroke={FLAG.PATH_HAIRLINE} strokeWidth="0.7"/>
+      {/* Outer border */}
+      <rect x="0.5" y="0.5" width="59" height="59" rx="2" stroke={FLAG.BORDER_DEEP} strokeWidth="1.4" fill="none"/>
+      <rect x="2.6" y="2.6" width="54.8" height="54.8" rx="1.5" stroke={FLAG.BORDER_ACCENT} strokeWidth="0.6" fill="none" opacity="0.85"/>
+    </>
+  );
+});
+
 const ART: Record<BoardStyle, React.ComponentType> = {
   neon: NeonBoardArt,
   classic: ClassicBoardArt,
   dz: DzBoardArt,
   normal: NormalBoardArt,
+  flag: FlagBoardArt,
 };
 
 /**

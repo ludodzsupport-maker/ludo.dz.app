@@ -12,7 +12,7 @@ import { clearSavedGame, type SavedGameSnapshot } from '@/lib/saved-game';
 import { DEFAULT_BOARD_STYLE, readStoredBoardStyle, writeStoredBoardStyle } from '@/lib/board-style-pref';
 
 type Screen = 'welcome' | 'mode-select' | 'settings' | 'about' | 'preparing-match' | 'game';
-export type BoardStyle = 'neon' | 'classic' | 'dz' | 'normal';
+export type BoardStyle = 'neon' | 'classic' | 'dz' | 'normal' | 'flag';
 
 // Splash stays on screen at least this long so its tumble-and-impact
 // choreography always finishes before it's dismissed, but never longer than
