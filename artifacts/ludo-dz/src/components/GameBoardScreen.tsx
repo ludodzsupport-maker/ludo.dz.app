@@ -4691,8 +4691,6 @@ const BoardSVG = memo(function BoardSVG({
           {/* Deep green outer frame + thin gold accent — flag, static */}
           <rect x="0.08" y="0.08" width="14.84" height="14.84"
             fill="none" rx="0.10" stroke={FLAG.BORDER_DEEP} strokeWidth="0.14" strokeOpacity="1"/>
-          <rect x="0.26" y="0.26" width="14.48" height="14.48"
-            fill="none" rx="0.07" stroke={FLAG.BORDER_ACCENT} strokeWidth="0.030" strokeOpacity="0.85"/>
         </>
       ) : (
         <motion.rect x="0.05" y="0.05" width="14.90" height="14.90"
