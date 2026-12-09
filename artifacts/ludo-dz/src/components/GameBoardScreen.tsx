@@ -4657,15 +4657,9 @@ const BoardSVG = memo(function BoardSVG({
           {/* Deep green outer frame — flat, no ornaments (Phase 1) */}
           <rect x="0.08" y="0.08" width="14.84" height="14.84"
             fill="none" rx="0.10" stroke={DZ.BORDER_DEEP} strokeWidth="0.14" strokeOpacity="1"/>
-          {/* Thin gold accent line just inside the frame */}
-          <rect x="0.26" y="0.26" width="14.48" height="14.48"
-            fill="none" rx="0.07" stroke={DZ.BORDER_GOLD} strokeWidth="0.030" strokeOpacity="0.85"/>
         </>
       ) : isClassic ? (
         <>
-          {/* Inner gilt accent line — warm gleam just inside the dark frame */}
-          <rect x="0.26" y="0.26" width="14.48" height="14.48"
-            fill="none" rx="0.07" stroke="url(#cl-frame-gilt)" strokeWidth="0.030" strokeOpacity="0.62"/>
           {/* Outer dark frame — heavy border that grounds the entire board */}
           <rect x="0.08" y="0.08" width="14.84" height="14.84"
             fill="none" rx="0.10" stroke="rgba(28,32,72,0.75)" strokeWidth="0.14" strokeOpacity="1"/>
