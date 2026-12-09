@@ -1,6 +1,15 @@
 import { memo } from 'react';
 import type { MagicDiePlacement } from '../../lib/magic/magic-dice';
 
+const PIP_COORDINATES = {
+  1: [[0, -0.025]],
+  2: [[-0.17, -0.21], [0.17, 0.16]],
+  3: [[-0.17, -0.21], [0, -0.025], [0.17, 0.16]],
+  4: [[-0.17, -0.21], [0.17, -0.21], [-0.17, 0.16], [0.17, 0.16]],
+  5: [[-0.17, -0.21], [0.17, -0.21], [0, -0.025], [-0.17, 0.16], [0.17, 0.16]],
+  6: [[-0.17, -0.21], [0.17, -0.21], [-0.17, -0.025], [0.17, -0.025], [-0.17, 0.16], [0.17, 0.16]],
+} as const;
+
 interface MagicDiceLayerProps {
   placements: readonly MagicDiePlacement[];
 }
@@ -21,7 +30,7 @@ export const MagicDiceLayer = memo(function MagicDiceLayer({ placements }: Magic
           <stop offset="1" stopColor="#a90e28" />
         </linearGradient>
       </defs>
-      {placements.map(({ kind, cell: [row, column] }) => {
+      {placements.map(({ kind, cell: [row, column], face: faceValue = 5 }) => {
         const x = column + 0.5;
         const y = row + 0.5;
         const isRed = kind === 'red';
@@ -38,11 +47,9 @@ export const MagicDiceLayer = memo(function MagicDiceLayer({ placements }: Magic
             <path d="M-0.20 -0.31 Q0 -0.38 0.20 -0.31" fill="none"
               stroke={isRed ? '#ffd0c9' : '#ffffff'} strokeWidth="0.025" strokeLinecap="round" opacity="0.82" />
             <g fill={pip}>
-              <circle cx="-0.17" cy="-0.21" r="0.043" />
-              <circle cx="0.17" cy="-0.21" r="0.043" />
-              <circle cx="0" cy="-0.025" r="0.043" />
-              <circle cx="-0.17" cy="0.16" r="0.043" />
-              <circle cx="0.17" cy="0.16" r="0.043" />
+              {PIP_COORDINATES[faceValue].map(([cx, cy]) => (
+                <circle key={`${cx},${cy}`} cx={cx} cy={cy} r="0.043" />
+              ))}
             </g>
             <rect x="-0.285" y="-0.325" width="0.57" height="0.57" rx="0.115"
               fill="none" stroke={isRed ? '#ff9a91' : '#fffdf3'} strokeWidth="0.012" opacity="0.58" />
