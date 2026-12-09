@@ -695,7 +695,17 @@ export function WelcomeScreen({ lang, onPlay, onSettings, onAbout }: WelcomeScre
                   "0 0 28px rgba(30,144,255,0.55), 0 0 56px rgba(30,144,255,0.22), 0 4px 20px rgba(0,0,0,0.70)",
               }}
             >
-              LUDO DZ
+              LUDO <span style={{
+                color: "transparent",
+                background: "linear-gradient(170deg, #2BB86A 0%, #26AF63 22%, #1EA258 55%, #18974F 82%, #14904B 100%)",
+                WebkitBackgroundClip: "text",
+                backgroundClip: "text",
+              }}>D</span><span style={{
+                color: "transparent",
+                background: "linear-gradient(170deg, #E3263F 0%, #DD213B 22%, #D41A36 55%, #CD1431 82%, #C8102E 100%)",
+                WebkitBackgroundClip: "text",
+                backgroundClip: "text",
+              }}>Z</span>
             </h1>
 
             {/* neon rule */}
