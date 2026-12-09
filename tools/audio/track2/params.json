@@ -1,0 +1,32 @@
+{
+  "track": "Nuits du désert / bgm-algerian-loop.mp3",
+  "source_revision": "2bd4afe821cf4a53b1001f6cc2119ca03299697d",
+  "seed": 20261208,
+  "loop_bars": 22,
+  "meter": "4/4",
+  "bar_one_onset_offset_seconds": 0.07,
+  "beat_seconds": 0.5551020408163265,
+  "bpm": 108.0889,
+  "key_mode": "C Hijaz: C, Db, E, F, G, Ab, Bb",
+  "sections": {
+    "calm": "bars 1-12",
+    "build": "bars 13-18",
+    "break": "second half of bar 18; base dipped, one darbuka hit",
+    "peak": "bars 19-22",
+    "release_fill": "final beats of bar 22 into bar 1"
+  },
+  "piano": {
+    "voice": "soft damped harmonic acoustic-style synthesis, rounded attack",
+    "level_db": -16,
+    "role": "C-G fifths/octaves, occasional F-C, Hijaz-scale arpeggios; high C-G ostinato at peak; no functional chords"
+  },
+  "extra_percussion": {
+    "level_db": -17,
+    "timing_humanization_ms": 8,
+    "velocity_seed": 20261208,
+    "build_density": "8ths bars 13-14; 16ths bars 15-17; roll bar 18",
+    "peak": "full rolls and fills bars 19-22"
+  },
+  "bendir": {"level_db": -24, "role": "swelling low, soft roll into bar 19"},
+  "master": {"target_lufs": -15.9, "true_peak_ceiling_dbtp": -1.0, "seam_match_ms": 50}
+}
