@@ -1,6 +1,6 @@
 import { memo, Suspense, lazy, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { ArrowLeft, X } from "lucide-react";
+import { ArrowLeft, RotateCcw, X } from "lucide-react";
 import { GamePiece } from "./GamePiece";
 import type { SelectedMode, GameConfig } from "./GameConfigOverlay";
 // Lazy: this sheet is only needed after a mode is tapped, and it pulls in the
@@ -11,7 +11,7 @@ const GameConfigOverlay = lazy(() =>
   import("./GameConfigOverlay").then((m) => ({ default: m.GameConfigOverlay }))
 );
 import { playIconTap, playModeSelect, playNavBack } from "../lib/sound-manager";
-import type { SavedGameSnapshot } from "../lib/saved-game";
+import { clearSavedGame, readSavedGame, type SavedGameSnapshot } from "../lib/saved-game";
 import type { BoardStyle } from "../App";
 
 interface GameModeScreenProps {
@@ -30,6 +30,9 @@ const TRANSLATIONS = {
     screenTitle: "Mode de Jeu",
     chooseSub:   "Choisissez comment vous souhaitez jouer",
     back:        "Retour",
+    pausedMatch: "Une partie en pause est disponible.",
+    resume:      "Reprendre",
+    newGame:     "Nouvelle partie",
 
     online:        "En Ligne",
     onlineSub:     "Affrontez des joueurs du monde entier en temps réel",
@@ -65,6 +68,9 @@ const TRANSLATIONS = {
     screenTitle: "وضع اللعب",
     chooseSub:   "اختر طريقة لعبك المفضلة",
     back:        "رجوع",
+    pausedMatch: "توجد مباراة متوقفة.",
+    resume:      "استئناف",
+    newGame:     "لعبة جديدة",
 
     online:        "أون لاين",
     onlineSub:     "العب مع لاعبين من كل العالم في الوقت الحقيقي",
@@ -810,6 +816,7 @@ export function GameModeScreen({ lang, onBack, onStart, onResume, boardStyle, on
 
   const [selectedMode, setSelectedMode] = useState<SelectedMode | null>(null);
   const [wipMode,      setWipMode]      = useState<string | null>(null);
+  const [savedGame,    setSavedGame]    = useState<SavedGameSnapshot | null>(() => readSavedGame());
 
   const handleModeSelect = (modeId: string) => {
     playModeSelect();
@@ -920,6 +927,59 @@ export function GameModeScreen({ lang, onBack, onStart, onResume, boardStyle, on
           initial="hidden"
           animate="visible"
         >
+          {savedGame && (
+            <div
+              className="relative overflow-hidden rounded-2xl border px-4 py-3.5"
+              style={{
+                background: "linear-gradient(145deg,#180b36 0%,#101b3a 100%)",
+                border: "1px solid rgba(180,79,255,0.48)",
+                boxShadow: "0 10px 28px rgba(0,0,0,0.42), inset 0 1px 0 rgba(255,255,255,0.08)",
+              }}
+            >
+              <div className="flex items-center gap-3">
+                <div
+                  className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0"
+                  style={{ background: "rgba(180,79,255,0.16)", border: "1px solid rgba(180,79,255,0.38)" }}
+                >
+                  <RotateCcw className="w-4 h-4" style={{ color: "#D58CFF" }}/>
+                </div>
+                <p className="font-heading font-bold text-white leading-tight" style={{ fontSize: "13px", letterSpacing: lang === 'ar' ? 0 : "0.04em" }}>
+                  {t.pausedMatch}
+                </p>
+              </div>
+              <div className="mt-3 flex gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => onResume(savedGame)}
+                  className="flex-1 rounded-xl px-3 py-2.5 font-heading font-bold text-white"
+                  style={{
+                    background: "linear-gradient(135deg, rgba(180,79,255,0.42), rgba(30,144,255,0.24))",
+                    border: "1px solid rgba(213,140,255,0.72)",
+                    boxShadow: "0 6px 18px rgba(180,79,255,0.22), inset 0 1px 0 rgba(255,255,255,0.14)",
+                    fontSize: "12px",
+                    letterSpacing: lang === 'ar' ? 0 : "0.06em",
+                  }}
+                >
+                  {t.resume}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { clearSavedGame(); setSavedGame(null); }}
+                  className="flex-1 rounded-xl px-3 py-2.5 font-heading font-bold text-white/75"
+                  style={{
+                    background: "linear-gradient(145deg,#241443 0%,#121d3c 100%)",
+                    border: "1px solid rgba(255,255,255,0.16)",
+                    boxShadow: "inset 0 1px 0 rgba(255,255,255,0.06)",
+                    fontSize: "12px",
+                    letterSpacing: lang === 'ar' ? 0 : "0.06em",
+                  }}
+                >
+                  {t.newGame}
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Featured — Online */}
           <FeaturedCard
             mode={featured}
