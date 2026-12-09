@@ -128,7 +128,6 @@ export const FlagHomeBase = memo(function FlagHomeBase({ player, zc, zr, isCurre
       ))}
 
       {/* Distinct per-player marker (colour-blind aid) — same position as before */}
-      <PlayerMarker player={player} cx={markerPos[0]} cy={markerPos[1]} size={0.14} opacity={exists ? 0.85 : 0.45} />
 
       {/* Four pawn slots — exact engine centres and radius, unchanged */}
       {E.HOME_BASES[player].map(([br, bc], si) => (
