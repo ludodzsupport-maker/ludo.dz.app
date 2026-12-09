@@ -92,10 +92,9 @@ const EASE_EXIT = "cubic-bezier(0.4, 0, 1, 1)";
 
 // ─── Pure helpers ────────────────────────────────────────────────────────────
 
-/** The result is picked ONCE per trigger; always a real die value. */
-export function rollMagicDieValue(): 1 | 2 | 3 | 4 | 5 | 6 {
-  return (Math.floor(Math.random() * 6) + 1) as 1 | 2 | 3 | 4 | 5 | 6;
-}
+// Re-exported for API stability — the mint now lives with the marker rules in
+// lib/magic/magic-dice so the pure post-move module shares the exact function.
+export { rollMagicDieValue } from "../../lib/magic/magic-dice";
 
 /**
  * Where the reveal happens, in board units.
