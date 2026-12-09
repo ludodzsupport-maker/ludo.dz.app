@@ -1,6 +1,7 @@
 import type { BoardStyle } from '../App';
 import type { GameConfig } from '../components/GameConfigOverlay';
 import { FINISHED_POS, type GameState } from './ludo-engine';
+import { isValidMagicDicePlacements } from './magic/magic-dice';
 import { SPEED_MIN, SPEED_MAX, type LegacyAnimSpeed } from './anim-speed';
 
 export const SAVED_GAME_STORAGE_KEY = 'ludo-dz:saved-game';
@@ -57,6 +58,7 @@ function isValidGameState(value: unknown): value is GameState {
     && (value.winner === null || Number.isInteger(value.winner))
     && (value.phase === 'rolling' || value.phase === 'selecting' || value.phase === 'done')
     && Number.isInteger(value.consecutiveSixes)
+    && isValidMagicDicePlacements(value.magicDice)
     && typeof value.lastCapture === 'boolean'
     && typeof value.message === 'string'
     // Placement ladder (continue-after-finish sessions): absent in pre-ladder

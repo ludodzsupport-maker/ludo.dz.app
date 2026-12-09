@@ -17,6 +17,8 @@ import { FlagPawn } from './flag/FlagPawn';
 import { FlagHomeBase, FlagSafeStar, FlagStartCell, FlagCenterMedallion } from './flag/FlagBoardDecor';
 import { FlagBaseGround, FlagEmblemPlate } from './flag/FlagBase';
 import { FlagSplatLayer } from './flag/FlagSplatLayer';
+import { MagicDiceLayer } from './magic/MagicDiceLayer';
+import { createMagicDicePlacements } from '../lib/magic/magic-dice';
 import type { GameConfig } from './GameConfigOverlay';
 import { supportsDvh } from '../lib/utils';
 import {
@@ -4761,6 +4763,9 @@ const BoardSVG = memo(function BoardSVG({
 
       {isFlag && <FlagSplatLayer pieceAnims={pieceAnims} />}
 
+      {/* Magic Mode markers are static SVG shapes between the board and pawns. */}
+      {game.magicDice && <MagicDiceLayer placements={game.magicDice} />}
+
       {/* ── Pieces ── each PawnToken manages its own dual-control animation ── */}
       {piecePositions.map(({ player, index, xy: [fx, fy], stackScale, showSafeStar }) => {
         const pid  = E.pieceId(player, index);
@@ -5108,8 +5113,9 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   );
   const initialGame = useMemo(() => {
     if (initialSnapshot?.game) return E.normalizeGameState(initialSnapshot.game, playerSlots);
-    return E.createGame(config.players, config.rule === 'quick' ? 2 : 4, playerSlots);
-  }, [initialSnapshot, config.players, config.rule, playerSlots]);
+    const freshGame = E.createGame(config.players, config.rule === 'quick' ? 2 : 4, playerSlots);
+    return config.magicMode ? { ...freshGame, magicDice: createMagicDicePlacements() } : freshGame;
+  }, [initialSnapshot, config.players, config.rule, config.magicMode, playerSlots]);
   const [game, setGame]             = useState<E.GameState>(() => initialGame);
   const [rolling, setRolling]       = useState(false);
   const [animDice, setAnimDice]     = useState(() => initialSnapshot?.game.dice || 1);
@@ -6081,7 +6087,8 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     setShockwave(null);
     setHomeImpact(null);
     setHomeFinishVFX(null);
-    const newGame = E.createGame(config.players, config.rule === 'quick' ? 2 : 4, playerSlots);
+    const freshGame = E.createGame(config.players, config.rule === 'quick' ? 2 : 4, playerSlots);
+    const newGame = config.magicMode ? { ...freshGame, magicDice: createMagicDicePlacements() } : freshGame;
     setGame(newGame);
     dangerPiecesRef.current = getDangerSet(newGame.pieces, newGame.playerSlots);
     threatPairsRef.current = E.detectThreats(newGame.pieces);
@@ -6095,7 +6102,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     setCaptureCounts([0, 0, 0, 0]);
     setMatchDurationMs(0);
     matchStartRef.current = Date.now();
-  }, [clearRollTimers, config.players, config.rule, playerSlots, unlockMoveInteraction]);
+  }, [clearRollTimers, config.players, config.rule, config.magicMode, playerSlots, unlockMoveInteraction]);
 
   // ── Placement play availability — while the victory pause is up, how many
   // colours are still on the board? Two or more → the match can be continued
