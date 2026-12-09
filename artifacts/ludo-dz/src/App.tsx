@@ -139,6 +139,7 @@ function AppContent() {
     setResumingSnapshot(snapshot);
     setGameConfig(snapshot.config);
     setBoardStyle(snapshot.boardStyle ?? 'classic');
+    clearSavedGame();
     navigate('preparing-match');
   }, [navigate]);
 
