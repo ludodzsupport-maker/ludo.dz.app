@@ -27,6 +27,7 @@ export interface GameConfig {
   modeId:  string;
   humanColor?: number;
   excludedColor?: number;
+  magicMode?: boolean;
 }
 
 interface GameConfigOverlayProps {
@@ -78,6 +79,8 @@ const T = {
     teamAttackSub:  "Les coéquipiers peuvent s'éliminer entre eux",
     turnPass:       "Passe de Tour",
     turnPassSub:    "Jouer les pions du partenaire après victoire",
+    magicMode:      "Mode Magique",
+    magicModeSub:   "Des objets utiles et des pièges apparaissent sur le plateau",
   },
   ar: {
     configTitle:    "الإعداد",
@@ -114,6 +117,8 @@ const T = {
     teamAttackSub:  "يمكن للزملاء أسر قطع بعضهم البعض",
     turnPass:       "تمرير الدور",
     turnPassSub:    "تحريك قطع الشريك بعد إيصال كل قطعه للبيت",
+    magicMode:      "الأدوات السحرية",
+    magicModeSub:   "أدوات مفيدة ومعرقلة تظهر على البورد",
   },
 } as const;
 
@@ -456,6 +461,7 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
   const [showColorPicker, setShowColorPicker] = useState(false);
   const [teamAttack,   setTeamAttack]   = useState(false);
   const [turnPass,     setTurnPass]     = useState(true);
+  const [magicMode, setMagicMode] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   // A paused game is surfaced only inside the mode it belongs to. The sheet is
   // mounted fresh each time a mode is opened, so this read is always current.
@@ -617,7 +623,7 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
                 </div>
               </>}
 
-              <motion.button whileHover={{ scale: 1.018, y: -2 }} whileTap={{ scale: 0.978 }} onClick={() => { playStartPress(); onStart({ rule: mode.id === "teamup" ? "teamup" : rule, players: mode.id === "teamup" ? 4 : players, modeId: mode.id, humanColor: showHumanColor ? humanColor : undefined, excludedColor: players < 4 ? resolvedExcludedColor : undefined }); }} className="relative rounded-2xl overflow-hidden mt-6 w-full" style={{ background: `linear-gradient(135deg, ${mode.neon}38 0%, ${mode.neon}12 100%)`, border: `1.5px solid ${mode.neon}70`, boxShadow: `0 10px 30px rgba(0,0,0,0.52), 0 0 26px ${mode.neon}35`, padding: "16px 24px" }}><span className="font-heading font-bold text-white" style={{ fontSize: "15px", letterSpacing: "0.10em" }}>{t.start}</span></motion.button>
+              <motion.button whileHover={{ scale: 1.018, y: -2 }} whileTap={{ scale: 0.978 }} onClick={() => { playStartPress(); onStart({ rule: mode.id === "teamup" ? "teamup" : rule, players: mode.id === "teamup" ? 4 : players, modeId: mode.id, humanColor: showHumanColor ? humanColor : undefined, excludedColor: players < 4 ? resolvedExcludedColor : undefined, ...(magicMode ? { magicMode } : {}) }); }} className="relative rounded-2xl overflow-hidden mt-6 w-full" style={{ background: `linear-gradient(135deg, ${mode.neon}38 0%, ${mode.neon}12 100%)`, border: `1.5px solid ${mode.neon}70`, boxShadow: `0 10px 30px rgba(0,0,0,0.52), 0 0 26px ${mode.neon}35`, padding: "16px 24px" }}><span className="font-heading font-bold text-white" style={{ fontSize: "15px", letterSpacing: "0.10em" }}>{t.start}</span></motion.button>
               <button onClick={() => { playNavBack(); setShowColorPicker(false); }} className="font-heading font-bold text-white/55 mt-2 py-2" style={{ fontSize: "12px", letterSpacing: "0.08em" }}>← {t.colorBack}</button>
             </motion.div>          ) : (
           <>
@@ -830,6 +836,7 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
                 modeId:  mode.id,
                 humanColor: mode.id === "computer" ? humanColor : undefined,
                 excludedColor: players < 4 ? resolvedExcludedColor : undefined,
+                ...(magicMode ? { magicMode } : {}),
               });
             }}
             className={`${savedGame ? "flex-1 min-w-0" : "w-full"} relative rounded-2xl overflow-hidden`}
@@ -1024,6 +1031,33 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
                       <p className="font-sans text-white/45 leading-snug mt-0.5" style={{ fontSize: "10px" }}>{t.turnPassSub}</p>
                     </div>
                     <ConfigToggle value={turnPass} onChange={setTurnPass} neon={RULES[2].neon}/>
+                  </motion.div>
+
+                  {/* Magic Mode */}
+                  <motion.div
+                    className="flex items-center gap-3.5 px-4 py-3.5 rounded-2xl"
+                    style={{
+                      background: "linear-gradient(145deg,#1c0008 0%,#2a0012 100%)",
+                      border: `1px solid ${magicMode ? `${RULES[2].neon}50` : "rgba(255,255,255,0.08)"}`,
+                      boxShadow: magicMode ? `0 0 20px ${RULES[2].neon}1a` : "none",
+                      transition: "border-color 0.22s, box-shadow 0.22s",
+                    }}
+                    whileTap={{ scale: 0.987 }}
+                    onClick={() => setMagicMode(v => { const next = !v; playToggleClick(next); return next; })}
+                  >
+                    <div
+                      className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0"
+                      style={{ background: `${RULES[2].neon}14`, border: `1px solid ${RULES[2].neon}30` }}
+                    >
+                      <svg viewBox="0 0 20 20" width="16" height="16" fill="none">
+                        <path d="M10 2 L12 7 L17 9 L12 11 L10 16 L8 11 L3 9 L8 7 Z" stroke={RULES[2].neon} strokeWidth="1.5" strokeLinejoin="round" fill={`${RULES[2].neon}25`}/>
+                      </svg>
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="font-heading font-bold text-white leading-tight" style={{ fontSize: "13px", letterSpacing: "0.04em" }}>{t.magicMode}</p>
+                      <p className="font-sans text-white/45 leading-snug mt-0.5" style={{ fontSize: "10px" }}>{t.magicModeSub}</p>
+                    </div>
+                    <ConfigToggle value={magicMode} onChange={setMagicMode} neon={RULES[2].neon}/>
                   </motion.div>
 
                 </div>
