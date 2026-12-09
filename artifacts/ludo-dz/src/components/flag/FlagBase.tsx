@@ -60,10 +60,18 @@ export const FlagBaseGround = memo(function FlagBaseGround() {
 export const FlagEmblemPlate = memo(function FlagEmblemPlate() {
   return (
     <g pointerEvents="none">
-      <rect x="6" y="6" width="1" height="1" fill={FLAG.PATH_CELL_TINT} fillOpacity={FLAG.PATH_CELL_TINT_OPACITY} pointerEvents="none" />
-      <rect x="8" y="6" width="1" height="1" fill={FLAG.PATH_CELL_TINT} fillOpacity={FLAG.PATH_CELL_TINT_OPACITY} pointerEvents="none" />
-      <rect x="6" y="8" width="1" height="1" fill={FLAG.PATH_CELL_TINT} fillOpacity={FLAG.PATH_CELL_TINT_OPACITY} pointerEvents="none" />
-      <rect x="8" y="8" width="1" height="1" fill={FLAG.PATH_CELL_TINT} fillOpacity={FLAG.PATH_CELL_TINT_OPACITY} pointerEvents="none" />
+      <rect x="6" y="6" width="1" height="1" fill="#9ABDA7" pointerEvents="none" />
+      <rect x="8" y="6" width="1" height="1" fill="#F8F5EE" pointerEvents="none" />
+      <rect x="6" y="8" width="1" height="1" fill="#9ABDA7" pointerEvents="none" />
+      <rect x="8" y="8" width="1" height="1" fill="#F8F5EE" pointerEvents="none" />
+      <rect x="6.014" y="5.97" width="0.646" height="0.06" fill="#9ABDA7" pointerEvents="none" />
+      <rect x="5.97" y="6.014" width="0.06" height="0.646" fill="#9ABDA7" pointerEvents="none" />
+      <rect x="8.34" y="5.97" width="0.646" height="0.06" fill="#F8F5EE" pointerEvents="none" />
+      <rect x="8.97" y="6.014" width="0.06" height="0.646" fill="#F8F5EE" pointerEvents="none" />
+      <rect x="6.014" y="8.97" width="0.646" height="0.06" fill="#9ABDA7" pointerEvents="none" />
+      <rect x="5.97" y="8.34" width="0.06" height="0.646" fill="#9ABDA7" pointerEvents="none" />
+      <rect x="8.34" y="8.97" width="0.646" height="0.06" fill="#F8F5EE" pointerEvents="none" />
+      <rect x="8.97" y="8.34" width="0.06" height="0.646" fill="#F8F5EE" pointerEvents="none" />
       {/* Ivory shield disc + hairline rim */}
       <circle cx={SEAM} cy={SEAM} r={SHIELD_R} fill={FLAG.EMBLEM_SHIELD_FILL} />
       {/* Full official emblem, centred on the seam */}
