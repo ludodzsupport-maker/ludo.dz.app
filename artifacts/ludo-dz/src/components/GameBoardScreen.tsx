@@ -16,6 +16,7 @@ import * as FLAG from '../lib/board-theme-flag';
 import { FlagPawn } from './flag/FlagPawn';
 import { FlagHomeBase, FlagSafeStar, FlagStartCell, FlagCenterMedallion } from './flag/FlagBoardDecor';
 import { FlagBaseGround, FlagEmblemPlate } from './flag/FlagBase';
+import { FlagSplatLayer } from './flag/FlagSplatLayer';
 import type { GameConfig } from './GameConfigOverlay';
 import { supportsDvh } from '../lib/utils';
 import {
@@ -4765,6 +4766,8 @@ const BoardSVG = memo(function BoardSVG({
           onDone={() => onDustPuffDone(p.id)}
         />
       ))}
+
+      {isFlag && <FlagSplatLayer pieceAnims={pieceAnims} />}
 
       {/* ── Pieces ── each PawnToken manages its own dual-control animation ── */}
       {piecePositions.map(({ player, index, xy: [fx, fy], stackScale, showSafeStar }) => {
