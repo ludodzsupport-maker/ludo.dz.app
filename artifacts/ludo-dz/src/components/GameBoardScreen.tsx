@@ -18,9 +18,9 @@ import { FlagHomeBase, FlagSafeStar, FlagStartCell, FlagCenterMedallion } from '
 import { FlagBaseGround, FlagEmblemPlate } from './flag/FlagBase';
 import { FlagSplatLayer } from './flag/FlagSplatLayer';
 import { MagicDiceLayer } from './magic/MagicDiceLayer';
-import { MagicDieRevealOverlay } from './magic/MagicDieRevealOverlay';
+import { MagicDieRevealOverlay, MAGIC_REVEAL_TOTAL_MS } from './magic/MagicDieRevealOverlay';
 import { useMagicDieReveal } from './magic/useMagicDieReveal';
-import { createMagicDicePlacements } from '../lib/magic/magic-dice';
+import { createMagicDicePlacements, magicKindAtRelPos } from '../lib/magic/magic-dice';
 import type { GameConfig } from './GameConfigOverlay';
 import { supportsDvh } from '../lib/utils';
 import {
@@ -2820,15 +2820,28 @@ const DustPuffEffect = memo(function DustPuffEffect({
 const SETTLE_MS = 0.3;
 const SETTLE_TRANSITION: Transition = { duration: SETTLE_MS, ease: 'easeOut' };
 
-// ─── Shared animation types (used by BoardSVG and GameBoardScreen) ────────────
+// ─── Magic Mode reveal window ─────────────────────────────────────────────────
+// How long after a landing the reveal is still "playing" for interaction
+// purposes. Exactly the overlay's own mounted lifetime (1750 ms: lift + spin +
+// settle + hold + exit), so the window closes on the same frame the overlay is
+// dropped from the tree — no timing constant is duplicated here.
+const MAGIC_REVEAL_GUARD_MS = MAGIC_REVEAL_TOTAL_MS;
+
+/** `"player:index"` → `[player, index]`, the pawn id shape every call site uses. */
+function playerOf(pawnId: string): number {
+  return pawnId.split(':').map(Number)[0];
+}
+
 /**
- * Magic Mode step 3 placeholder: the reveal's random result is purely visual
- * for now. The next step will replace this body (the value becomes gameplay);
- * keeping it a named no-op makes that single point obvious.
+ * The reveal's resolved-value callback stays a no-op on purpose. The only
+ * gameplay the reveal drives today is the white die's extra roll, and that is
+ * applied at the two landing call sites (where the pawn's final relPos is in
+ * hand, next to `triggerMagicReveal`). Red-die behaviour is out of scope and
+ * must stay exactly as it is, so this hook never mutates game state.
  */
-const MAGIC_DIE_RESOLVED_STUB = (_kind: 'normal' | 'red', _value: number, _pawnId: string): void => {
-  // Intentionally does nothing — no gameplay effect in this step.
-};
+const MAGIC_DIE_RESOLVED_NOOP = (_kind: 'normal' | 'red', _value: number, _pawnId: string): void => {};
+
+// ─── Shared animation types (used by BoardSVG and GameBoardScreen) ────────────
 type ShockwaveEvent = { x: number; y: number; neon: string; id: number };
 type HomeImpactEvent = { player: number; index: number; id: number };
 // الهروب one-shot relief puff — one per escaping pawn, self-removing when its
@@ -5260,17 +5273,70 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   const clearShockwave = useCallback(() => setShockwave(null), []);
   const clearHomeFinishVFX = useCallback(() => setHomeFinishVFX(null), []);
 
-  // ── Magic Mode: magic die reveal (animation only, step 3) ─────────────────
+  // ── Magic Mode: magic die reveal ──────────────────────────────────────────
   // Entirely owned by the isolated magic module. With magicMode OFF the hook's
-  // trigger is a first-line no-op and no overlay can ever mount. The resolved
-  // stub is a deliberate no-op today: the random value is visual-only until the
-  // next step gives it meaning.
+  // trigger is a first-line no-op and no overlay can ever mount, so every line
+  // this ref/state pair feeds into is either untaken or a no-op.
+  const magicMode = config.magicMode === true;
+  // While a reveal is mounted, its overlay covers the landing cell and the
+  // magic result has not been read out yet — rolling or starting another move
+  // in that window would make the effect read as a glitch (and on a bot turn it
+  // would visibly skip its own extra roll). Held for the overlay's exact
+  // lifetime; the window's own timer clears it, and the roll/move guards treat
+  // it like an in-flight animation. Always false when magicMode is off.
+  const [magicRevealActive, setMagicRevealActive] = useState(false);
+  const magicRevealActiveRef = useRef(false);
+  const magicRevealTimer = useRef<NodeJS.Timeout | null>(null);
+  const clearMagicRevealTimer = useCallback(() => {
+    if (!magicRevealTimer.current) return;
+    clearTimeout(magicRevealTimer.current);
+    magicRevealTimer.current = null;
+  }, []);
+  // Release the reveal window: the board becomes interactive again. Called by
+  // the overlay's real exit and, as a failsafe, by the window's own timer.
+  const closeMagicRevealWindow = useCallback(() => {
+    clearMagicRevealTimer();
+    if (!magicRevealActiveRef.current) return;
+    magicRevealActiveRef.current = false;
+    setMagicRevealActive(false);
+  }, [clearMagicRevealTimer]);
   const magicRevealController = useMagicDieReveal({
-    magicMode: config.magicMode === true,
+    magicMode,
     placements: game.magicDice,
-    onMagicDieResolved: MAGIC_DIE_RESOLVED_STUB,
+    onMagicDieResolved: MAGIC_DIE_RESOLVED_NOOP,
   });
-  const { triggerMagicReveal } = magicRevealController;
+  // Destructured (both are stable useCallbacks inside the hook) so the overlay
+  // is never re-rendered just because the controller object literal changed.
+  const { triggerMagicReveal, onDone: finishMagicReveal } = magicRevealController;
+  /**
+   * The overlay finished its exit and is about to be dropped from the tree:
+   * the reveal window closes on exactly that frame, so the board unlocks the
+   * instant the card is gone (the failsafe timer normally never fires). Inert
+   * outside Magic Mode.
+   */
+  const onMagicRevealDone = useCallback(() => {
+    finishMagicReveal();
+    closeMagicRevealWindow();
+  }, [finishMagicReveal, closeMagicRevealWindow]);
+
+  // White magic die: the move just resolved and the pawn ended on a marker.
+  // If that marker is the white one, the SAME player gets one extra roll. The
+  // engine helper is a no-op when the move already kept the turn (six/capture),
+  // when the match was won, or when a pending roll is already waiting — so no
+  // extra turn, sound, or move-count can ever double up.
+  //
+  // Applied through the functional setter so it lands on top of the committed
+  // move regardless of render order (`gameRef` is only refreshed on render and
+  // the reveal fires in the same tick as the commit).
+  const grantWhiteMagicRoll = useCallback((pawnId: string, landedRelPos: number, forfeit: boolean) => {
+    if (!magicMode) return;
+    const player = playerOf(pawnId);
+    if (!Number.isInteger(player)) return;
+    setGame(prev => {
+      if (magicKindAtRelPos(prev.magicDice, player, landedRelPos) !== 'normal') return prev;
+      return E.grantExtraRoll(prev, player, forfeit);
+    });
+  }, [magicMode]);
 
   // Stable refs so triggerMove closures always see the latest values
   // without needing to be recreated on every render.
@@ -5278,6 +5344,25 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   const isAnimatingRef = useRef(isAnimating);
   gameRef.current        = game;
   isAnimatingRef.current = isAnimating;
+
+  // Open the reveal window for a landing that lands on a marker. Nothing
+  // happens (no timer, no state write, no re-render) when magicMode is off or
+  // the landing cell carries no marker, so normal games are byte-identical.
+  const openMagicRevealWindow = useCallback((pawnId: string, landedRelPos: number) => {
+    if (!magicMode) return;
+    const player = playerOf(pawnId);
+    if (!Number.isInteger(player)) return;
+    if (!magicKindAtRelPos(gameRef.current.magicDice, player, landedRelPos)) return;
+    magicRevealActiveRef.current = true;
+    setMagicRevealActive(true);
+    // The reveal is fire-and-forget, so its lifetime is bounded from here
+    // rather than awaited. The window closes with the overlay's real exit
+    // (`magicRevealController.onDone`) or, as a failsafe, at the overlay's own
+    // mounted lifetime — so a missing/changed animation can never wedge the
+    // board into a permanently un-rollable state.
+    clearMagicRevealTimer();
+    magicRevealTimer.current = setTimeout(closeMagicRevealWindow, MAGIC_REVEAL_GUARD_MS);
+  }, [clearMagicRevealTimer, closeMagicRevealWindow, magicMode]);
 
   const clearRollTimers = useCallback(() => {
     rollTimers.current.forEach(clearTimeout);
@@ -5359,7 +5444,9 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     [isNeon, activeColor],
   );
   const isHumanTurn = !isComputer || game.activePlayer === humanPlayer;
-  const canRoll     = isHumanTurn && game.phase === 'rolling' && !rolling && !game.winner;
+  // `magicRevealActive` is always false outside Magic Mode, so this term is inert
+  // for normal games: the die simply stays tappable exactly as before.
+  const canRoll     = isHumanTurn && game.phase === 'rolling' && !rolling && !game.winner && !magicRevealActive;
   const diceTiming  = useMemo(() => diceTimingFor(diceSpeed), [diceSpeed]);
   const pawnTiming  = useMemo(() => pawnTimingFor(pawnSpeed), [pawnSpeed]);
   const springCfg   = useMemo(() => ({ stiffness: pawnTiming.stiffness, damping: pawnTiming.damping, mass: pawnTiming.mass }), [pawnTiming]);
@@ -5420,6 +5507,10 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
 
   // ── Roll handler ──────────────────────────────────────────────────────────
   const handleRoll = useCallback(() => {
+    // The magic reveal owns the board for its ~1.75 s: no roll may start while
+    // its result is still being read out (belt-and-braces with `canRoll`, since
+    // bots call this handler programmatically). Always false in normal games.
+    if (magicRevealActiveRef.current) return;
     const currentGame = gameRef.current;
     if (rollingRef.current || currentGame.phase !== 'rolling' || currentGame.winner) return;
 
@@ -5822,6 +5913,13 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       setGame(nextState);
       playResolvedVoiceLines();
       triggerMagicReveal(pid, pTo, String(moveSeq)); // Magic Mode — animation only
+      // White magic die: the same player rolls again (no-op when the move
+      // already earned an extra turn, when the match was won, or when the
+      // landing cell carries no white marker). Magic Mode off → no call at all.
+      if (magicMode) {
+        grantWhiteMagicRoll(pid, pTo, forfeitedThreeSixes);
+        openMagicRevealWindow(pid, pTo);
+      }
       unlockMoveInteraction();
       return;
     }
@@ -5861,6 +5959,13 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       setGame(nextState);
       playResolvedVoiceLines();
       triggerMagicReveal(pid, pTo, String(moveSeq)); // Magic Mode — animation only
+      // White magic die: the same player rolls again (no-op when the move
+      // already earned an extra turn, when the match was won, or when the
+      // landing cell carries no white marker). Magic Mode off → no call at all.
+      if (magicMode) {
+        grantWhiteMagicRoll(pid, pTo, forfeitedThreeSixes);
+        openMagicRevealWindow(pid, pTo);
+      }
 
       if (capturedPid && capturedP) {
         const cp = capturedP;
@@ -5898,7 +6003,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     initAnims[pid] = { steps, startX, startY, onLastHop };
     // Do NOT set capturedPid to 'defeat' here — it waits for onLastHop
     setPieceAnims(initAnims);
-  }, [clearMoveRecoveryTimer, pawnTiming.hopMs, isClassic, unlockMoveInteraction, spawnEscapeMarker, triggerMagicReveal]); // stable — reads game/isAnimating via refs
+  }, [clearMoveRecoveryTimer, pawnTiming.hopMs, isClassic, unlockMoveInteraction, spawnEscapeMarker, triggerMagicReveal, magicMode, grantWhiteMagicRoll, openMagicRevealWindow]); // stable — reads game/isAnimating via refs
 
   // ── Piece click ───────────────────────────────────────────────────────────
   // Non-movable pawns no longer swallow the tap — their onClick now calls here
@@ -6001,7 +6106,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
 
   // ── Auto-pass when no valid moves — blocked while animation is in flight ─
   useEffect(() => {
-    if (appHidden || showExitConfirm || game.phase !== 'selecting' || game.movable.length > 0 || game.winner || isAnimating) return;
+    if (appHidden || showExitConfirm || game.phase !== 'selecting' || game.movable.length > 0 || game.winner || isAnimating || magicRevealActive) return;
     // All still in home + not a 6: nothing can leave, so pass through faster.
     // Every other no-move case (pawns already on the track) keeps the 1080ms beat.
     const allHome = game.pieces
@@ -6010,26 +6115,30 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     const passMs = allHome && game.dice !== 6 ? 400 : 1080;
     const t = setTimeout(() => setGame(E.autoPassTurn), passMs);
     return () => clearTimeout(t);
-  }, [appHidden, showExitConfirm, game.phase, game.movable.length, game.winner, isAnimating]);
+  }, [appHidden, showExitConfirm, game.phase, game.movable.length, game.winner, isAnimating, magicRevealActive]);
 
   // ── AI roll ───────────────────────────────────────────────────────────────
+  // The magic reveal window gates this effect (not just `handleRoll`): bailing
+  // inside the handler would leave the bot with no timer to re-arm from, so the
+  // effect must not schedule one while the card is still playing. `magicRevealActive`
+  // is always false outside Magic Mode.
   useEffect(() => {
     if (appHidden || showExitConfirm || !isComputer || game.activePlayer === humanPlayer) return;
-    if (game.phase !== 'rolling' || rolling || game.winner) return;
+    if (game.phase !== 'rolling' || rolling || game.winner || magicRevealActive) return;
     playVoiceLine('ai_thinking', { speaker: game.activePlayer });
     const t = setTimeout(handleRoll, 620 + Math.random() * 320);
     return () => clearTimeout(t);
-  }, [appHidden, showExitConfirm, isComputer, game.activePlayer, game.phase, rolling, game.winner, handleRoll]);
+  }, [appHidden, showExitConfirm, isComputer, game.activePlayer, game.phase, rolling, game.winner, magicRevealActive, handleRoll]);
 
   // ── AI move — blocked while animation is in flight ────────────────────────
   useEffect(() => {
     if (appHidden || showExitConfirm || !isComputer || game.activePlayer === humanPlayer) return;
-    if (game.phase !== 'selecting' || !game.movable.length || game.winner || isAnimating) return;
+    if (game.phase !== 'selecting' || !game.movable.length || game.winner || isAnimating || magicRevealActive) return;
     const pid = E.aiPickMove(game);
     if (!pid) return;
     const t = setTimeout(() => triggerMove(pid), 480);
     return () => clearTimeout(t);
-  }, [appHidden, showExitConfirm, isComputer, game.activePlayer, game.phase, game.movable.length, game.winner, isAnimating, triggerMove]);
+  }, [appHidden, showExitConfirm, isComputer, game.activePlayer, game.phase, game.movable.length, game.winner, isAnimating, magicRevealActive, triggerMove]);
 
   // ── Auto-move: single actionable choice ──────────────────────────────────
   // Human turns only. When the roll's legal moves collapse to one real option
@@ -6040,12 +6149,12 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   // the no-move auto-pass effect above: that one only fires when movable is
   // empty, this one only when it is not — the two can never conflict.
   useEffect(() => {
-    if (appHidden || showExitConfirm || !isHumanTurn || game.phase !== 'selecting' || game.winner || isAnimating) return;
+    if (appHidden || showExitConfirm || !isHumanTurn || game.phase !== 'selecting' || game.winner || isAnimating || magicRevealActive) return;
     const pid = E.getAutoMovePawn(game);
     if (!pid) return;
     const t = setTimeout(() => triggerMove(pid), 480);
     return () => clearTimeout(t);
-  }, [appHidden, showExitConfirm, isHumanTurn, game.activePlayer, game.phase, game.movable.length, game.winner, isAnimating, triggerMove]);
+  }, [appHidden, showExitConfirm, isHumanTurn, game.activePlayer, game.phase, game.movable.length, game.winner, isAnimating, magicRevealActive, triggerMove]);
 
   // ── Human idle reminder: 10s without rolling or moving ──────────────────
   useEffect(() => {
@@ -6061,7 +6170,8 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     rollingRef.current = false;
     clearRollTimers();
     clearMoveRecoveryTimer();
-  }, [clearMoveRecoveryTimer, clearRollTimers]);
+    clearMagicRevealTimer();
+  }, [clearMoveRecoveryTimer, clearRollTimers, clearMagicRevealTimer]);
 
   // ── Neon only: fully pause the board while the exit modal is open ─────────
   // The modal's backdrop is intentionally semi-transparent (the board shows
@@ -6087,6 +6197,13 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     if (showExitConfirm) {
       moveSequenceRef.current += 1;
       clearMoveRecoveryTimer();
+      // The modal is about to freeze the board. A reveal mid-flight is neither
+      // awaited nor resumed, so its interaction window is released here instead
+      // of expiring under the modal; the failsafe timer is left to fire and
+      // find an already-closed window (idempotent). A white-die extra roll has
+      // already been applied to the pre-computed move, so `resumePausedMove`
+      // re-commits it with the roll intact. Inert outside Magic Mode.
+      closeMagicRevealWindow();
       setShockwave(null);
       setHomeImpact(null);
       setHomeFinishVFX(null);
@@ -6094,7 +6211,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     } else {
       resumePausedMove();
     }
-  }, [showExitConfirm, isNeon, clearMoveRecoveryTimer, resumePausedMove]);
+  }, [showExitConfirm, isNeon, clearMoveRecoveryTimer, closeMagicRevealWindow, resumePausedMove]);
 
   // ── Continue after a finish (placement play) ──────────────────────────────
   // Lifts the victory pause: the finished colour leaves the rotation (its
@@ -6117,6 +6234,9 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     setAnimDice(1);
     setJustLanded(false);
     setLastDice([0,0,0,0]);
+    // A reveal window left over from the previous match must not follow the
+    // restart into the new one (no-op when none is open / Magic Mode is off).
+    closeMagicRevealWindow();
     unlockMoveInteraction();
     setPieceAnims({});
     setShockwave(null);
@@ -6137,7 +6257,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     setCaptureCounts([0, 0, 0, 0]);
     setMatchDurationMs(0);
     matchStartRef.current = Date.now();
-  }, [clearRollTimers, config.players, config.rule, config.magicMode, playerSlots, unlockMoveInteraction]);
+  }, [clearRollTimers, closeMagicRevealWindow, config.players, config.rule, config.magicMode, playerSlots, unlockMoveInteraction]);
 
   // ── Placement play availability — while the victory pause is up, how many
   // colours are still on the board? Two or more → the match can be continued
@@ -6331,7 +6451,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
               value={magicRevealController.active.value}
               cell={magicRevealController.active.cell}
               onSettled={magicRevealController.onSettled}
-              onDone={magicRevealController.onDone}
+              onDone={onMagicRevealDone}
             />
           )}
 

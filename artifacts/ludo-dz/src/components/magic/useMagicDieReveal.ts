@@ -27,12 +27,19 @@
 //   • non-blocking: play() returns a Promise the next step can await, but the
 //     trigger itself is fire-and-forget, so game flow never waits on it.
 import { useCallback, useEffect, useRef, useState } from "react";
-import * as E from "../../lib/ludo-engine";
-import type {
-  MagicDieKind,
-  MagicDiePlacement,
+import { getGridPos } from "../../lib/ludo-engine";
+import {
+  magicKindAtRelPos,
+  type MagicDieKind,
+  type MagicDiePlacement,
 } from "../../lib/magic/magic-dice";
 import { rollMagicDieValue } from "./MagicDieRevealOverlay";
+
+/**
+ * Re-exported for existing callers: the marker lookup itself now lives in the
+ * pure lib so the game-side rule and this visual trigger share one function.
+ */
+export { magicKindAtRelPos };
 
 export interface MagicDieRevealState {
   /** Unique per reveal — keys the overlay so each run mounts fresh. */
@@ -61,9 +68,10 @@ export interface UseMagicDieRevealOptions {
    */
   placements: readonly MagicDiePlacement[] | undefined;
   /**
-   * Stub for the next step. Called once per reveal as soon as the value is
-   * picked (the trigger moment). It does NOTHING today by design — the reveal
-   * is visual-only, and no game rule may read the result yet.
+   * Called once per reveal as soon as the value is picked (the trigger
+   * moment). Optional and deliberately side-effect-free in the game today: the
+   * white die's extra roll is applied at the landing call sites instead, and
+   * red-die behaviour is unchanged, so the hook itself never mutates state.
    */
   onMagicDieResolved?: MagicDieResolvedHandler;
 }
@@ -86,34 +94,6 @@ export interface MagicDieRevealController {
   onDone: () => void;
   /** The latest play() Promise, exposed so the next step can await a reveal. */
   playPromiseRef: React.MutableRefObject<Promise<void> | null>;
-}
-
-/** Grid key for a cell, in the board's [row, col] form. */
-function cellKey(row: number, col: number): string {
-  return `${row},${col}`;
-}
-
-/**
- * Which marker kind (if any) a pawn's resolved position sits on.
- * Pure geometry: the pawn's committed relPos is mapped to a grid cell by the
- * engine, then matched against the markers' cells. Home base (-1), home column,
- * and finished pieces can never sit on a marker, so they simply miss.
- */
-export function magicKindAtRelPos(
-  placements: readonly MagicDiePlacement[] | undefined,
-  player: number,
-  relPos: number,
-): MagicDieKind | null {
-  if (!placements || placements.length === 0) return null;
-  if (relPos < 0 || relPos >= E.TRACK_SIZE) return null; // base / column / finish
-  const grid = E.getGridPos(player, relPos);
-  if (!grid) return null;
-  const key = cellKey(grid[0], grid[1]);
-  for (const placement of placements) {
-    if (cellKey(placement.cell[0], placement.cell[1]) === key)
-      return placement.kind;
-  }
-  return null;
 }
 
 export function useMagicDieReveal({
@@ -174,7 +154,7 @@ export function useMagicDieReveal({
       );
       if (!kind) return;
 
-      const grid = E.getGridPos(playerRaw, landedRelPos)!;
+      const grid = getGridPos(playerRaw, landedRelPos)!;
       const placement = placementsRef.current!.find(
         (p) =>
           p.kind === kind && p.cell[0] === grid[0] && p.cell[1] === grid[1],

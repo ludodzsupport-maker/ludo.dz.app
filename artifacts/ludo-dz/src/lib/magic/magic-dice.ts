@@ -1,4 +1,4 @@
-import { MAIN_PATH, PLAYER_STARTS, SAFE_SET } from '../ludo-engine';
+import { MAIN_PATH, PLAYER_STARTS, SAFE_SET, getGridPos, TRACK_SIZE } from '../ludo-engine';
 
 export type MagicDieKind = 'normal' | 'red';
 export type MagicDieFace = 1 | 2 | 3 | 4 | 5 | 6;
@@ -51,4 +51,29 @@ export function isValidMagicDicePlacements(value: unknown): value is readonly Ma
     kinds.add(candidate.kind);
   }
   return kinds.has('normal') && kinds.has('red');
+}
+
+/**
+ * Which marker kind (if any) a pawn's resolved position sits on.
+ * Pure geometry: the pawn's committed relPos is mapped to a grid cell by the
+ * engine, then matched against the markers' cells. Home base (-1), home column,
+ * and finished pieces can never sit on a marker, so they simply miss.
+ *
+ * Lives here (not in the reveal hook) so the pure game-side rule and the
+ * visual trigger resolve a landing cell through the exact same function.
+ */
+export function magicKindAtRelPos(
+  placements: readonly MagicDiePlacement[] | undefined,
+  player: number,
+  relPos: number,
+): MagicDieKind | null {
+  if (!placements || placements.length === 0) return null;
+  if (relPos < 0 || relPos >= TRACK_SIZE) return null; // base / column / finish
+  const grid = getGridPos(player, relPos);
+  if (!grid) return null;
+  const key = `${grid[0]},${grid[1]}`;
+  for (const placement of placements) {
+    if (`${placement.cell[0]},${placement.cell[1]}` === key) return placement.kind;
+  }
+  return null;
 }

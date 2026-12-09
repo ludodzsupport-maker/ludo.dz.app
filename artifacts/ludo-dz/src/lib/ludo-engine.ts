@@ -493,6 +493,44 @@ export function doMove(state: GameState, pid: string): GameState {
   };
 }
 
+// ─── Extra roll for the mover (Magic Mode white die) ──────────────────────────
+// Hands the SAME player a fresh roll without touching a single piece, capture
+// or marker: the result is the exact shape `doMove`'s own extra-turn branch
+// produces (same activePlayer, phase 'rolling', dice 0, diceRolled false,
+// movable []), so every existing turn driver — the roll button, the AI roll
+// effect, auto-pass, the idle reminder, save/resume — treats it as an ordinary
+// extra turn with no special case anywhere.
+//
+// Returns the state UNCHANGED (same reference → `setGame` bails out, no
+// re-render, no duplicate event) in every case where the die must add nothing:
+//   • the match is over / paused on a finish (winner !== null),
+//   • the mover is not a participant,
+//   • the mover already holds a pending roll — i.e. the move itself earned an
+//     extra turn with a six or a capture,
+//   • the move was forfeited after three consecutive sixes (`forfeit`, as
+//     decided by `doMove`): the card grants a roll, never a reprieve from that
+//     rule, so the turn stays with whoever the forfeit passed it to.
+// `consecutiveSixes` is deliberately left as-is: a magic-granted roll is not a
+// sixth six, so the three-six accounting is untouched.
+export function grantExtraRoll(state: GameState, player: number, forfeit = false): GameState {
+  if (state.winner !== null) return state;
+  if (forfeit) return state;
+  if (!state.playerSlots.includes(player)) return state;
+  const alreadyPending = state.activePlayer === player
+    && state.phase === 'rolling'
+    && state.dice === 0
+    && !state.diceRolled
+    && state.movable.length === 0;
+  if (alreadyPending) return state;
+  return {
+    ...state,
+    activePlayer: player,
+    dice: 0, diceRolled: false, movable: [],
+    phase: 'rolling',
+    lastCapture: false, message: '',
+  };
+}
+
 // ─── Continue after a finish (placement play) ─────────────────────────────────
 // The first colour to finish pauses the match on the victory screen. When the
 // players choose to continue (2nd/3rd places are still open), the engine
