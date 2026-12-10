@@ -27,24 +27,55 @@ const PARAMS = {
   // 4-bar chord progression, one root per bar, repeated 4x over the 16-bar loop.
   // MIDI roots (low): D2, D2, Bb1, A1. Marimba/bass offsets below are relative to these.
   chordRootsMidi: [38, 38, 34, 33],
-  // 2-bar melodic HOOK, one MIDI note per eighth-note slot (8 slots per bar).
-  // Bar A: D4 F#4 Eb4 D4 | A4 Bb4 A4 G4 — Bar B: F#4 Eb4 D4 Eb4 F#4 G4 F#4 Eb4
-  // Continuous, ends on Eb4 so it pulls back to D4 at the loop point.
-  hookBarA: [62, 66, 63, 62, 69, 70, 69, 67],
-  hookBarB: [66, 63, 62, 63, 66, 67, 66, 63],
-  // Short variation of hook bar B, used on every `hookVariationEveryRepeats`-th
-  // repeat of the 2-bar hook (repeats 4 and 8 of 8): G4 A4 Bb4 A4 G4 F#4 Eb4 D4.
-  hookBarBVariation: [67, 69, 70, 69, 67, 66, 63, 62],
-  hookVariationEveryRepeats: 4,
-  hookAccentSlots: [0, 4], // eighth slots within a bar that get the accent level
-  // Gasba/mandole-like ornaments, keyed by hook slot within the 2-bar hook (0–15):
-  // grace note MIDI played just before that slot's main note.
-  hookGraceNotes: { 1: 63, 4: 67, 8: 63, 12: 67 },
-  graceLeadSec: 0.04, // grace note starts this far before the main note
-  graceDurationSec: 0.07,
-  // Slots where the main note is a slide (string bend settling into pitch):
-  // the Eb4 notes that follow F#4 in the hook.
-  hookSlideSlots: [2, 9, 15],
+  // ── HOOK: 2-bar monophonic lead, looped, with a variation bar ─────────────
+  // Phrases are [eighth-slot (0-7), MIDI note, length in eighths]. Slots sit on
+  // the bar grid (bar 1 of the loop = the first slot 0), so the phrase is always
+  // bar-aligned and the loop point falls exactly on the grid.
+  // Notes: D4 62, Eb4 63, F#4 66, G4 67, A4 69, Bb4 70 (D Hijaz degrees).
+  // Bar A  (degrees 1 2 3 4 | 3 . 2 3): D  Eb  F#  G  |  F# —— . Eb  F#
+  // Bar B  (degrees 5 b6 5 4 | 3 . 2 1): A  Bb  A  G  |  F# —— . Eb  D
+  // Bar B' (variation, degrees b6 . 5 4 | 5 . b6 5): Bb — . A  G  |  A —— . Bb  A
+  hookPhrases: {
+    barA: [[0, 62, 0.9], [1, 63, 0.9], [2, 66, 0.9], [3, 67, 0.9], [4, 66, 1.9], [6, 63, 0.9], [7, 66, 0.9]],
+    barB: [[0, 69, 0.9], [1, 70, 0.9], [2, 69, 0.9], [3, 67, 0.9], [4, 66, 1.9], [6, 63, 0.9], [7, 62, 1.5]],
+    barBVariation: [[0, 70, 1.7], [2, 69, 0.9], [3, 67, 0.9], [4, 69, 1.9], [6, 70, 0.9], [7, 69, 1.3]],
+  },
+  // Which 2-bar repeats of the 8 in the loop use bar B' instead of bar B.
+  hookVariationOnRepeats: [3, 6],
+  hookAccentSlots: [0, 4], // slots that get the brighter accent level
+  // Gasba/mandole ornaments: [bar ("A" | "B"), slot, grace MIDI] played a hair
+  // before the main note (appoggiatura from above, the way a gasba player leans
+  // into a note).
+  hookGraceNotes: [["A", 4, 67], ["B", 0, 70], ["B'", 0, 69]],
+  hookGraceLeadSec: 0.035, // grace note onset, this far before its main note
+  hookGraceLengthSec: 0.07,
+  // Notes that slide into pitch: [bar, slot]. Implemented as a short upward
+  // string bend that settles in ~75 ms (mandole/oud slide).
+  hookSlideNotes: [["B", 7], ["B'", 7]],
+  // Timbre: one voice only — a bouncy mandole-like plucked string blended with a
+  // soft mallet body. All of it is a single note at a time, no doubling.
+  hookTimbre: {
+    pluckMix: 0.55,        // 0 = pure mallet, 1 = pure plucked string
+    pluckBrightness: 0.52, // string damping / high partials
+    malletDecay: 9.5,      // exponential body decay (1/s): soft, bouncy
+    malletOvertone: 0.30,  // ~3.98x mallet partial (cartoon sparkle, still soft)
+    octaveMix: 0.16,       // soft octave-up sine inside the same voice
+    chiff: 0.22,           // 4 ms mallet chiff
+    vibratoHz: 5.1,        // gentle cartoon vibrato on the body
+    vibratoCents: 11,
+    tailFactor: 1.45,      // rendered tail = written length x this
+  },
+  hookLevelsDb: { note: -8.6, accent: -6.9, grace: -17.5 },
+  // Very soft pad on each bar's root, under the hook (low gain, filtered).
+  hookDrone: {
+    enabled: true,
+    octaveOffset: 12,  // chord root + 12: D3 / Bb2 / A2
+    gainDb: -28,
+    detuneCents: 4,    // slight second-oscillator detune for width
+    lowpassHz: 700,
+    attackSec: 0.16,
+    releaseSec: 0.26,  // release runs into the next bar, keeping the pad seamless
+  },
   // Bouncy staccato bass: [eighth slot, semitone offset from chord root].
   bassPattern: [[0, 0], [2, 0], [3, 12], [4, 0], [6, 7], [7, 0]],
   bassNoteDurationSec: 0.17,
@@ -62,10 +93,7 @@ const PARAMS = {
   hatRollSlots: [6.5, 7.5],
   // Per-hit nominal levels (dBFS, before master gain). Tune balance here.
   levelsDb: {
-    hookPluck: -11,
-    hookPluckOffAccent: -13,
-    graceNote: -19,
-    marimba: -18,
+    marimba: -20.5,
     bass: -14,
     kick: -10,
     snare: -13,
@@ -75,7 +103,7 @@ const PARAMS = {
     hatOffAccent: -26,
     hatRoll: -29,
   },
-  masterGainDb: 5.95,
+  masterGainDb: 3.9,
   masterLimiter: { ceiling: 0.50, ratio: 6 },
   masterLowpassHz: 15000, // gentle top-end tame: no harsh highs
   seamCrossfadeMs: 50, // equal-power cyclic blend hiding the loop boundary
@@ -129,17 +157,61 @@ function pluck(note, duration, brightness = 0.48, bend = 0) {
 function pluckNote(note, t, dur, levelDb, pan = 0, brightness = 0.45, bend = 0) {
   placeMono(Math.round(t * sr), pluck(note, dur, brightness, bend), amp(levelDb), pan);
 }
-// Marimba: sine fundamental + fast-decaying ~3.98x overtone + mallet chiff.
-function marimbaNote(note, t, dur, levelDb, pan = 0) {
-  const n = Math.ceil(dur * sr), sig = new Float32Array(n), f = hz(note);
+// Marimba body (buffer): sine fundamental + fast-decaying ~3.98x overtone + chiff.
+function marimbaRaw(note, dur, { decay = 14, overtone = 0.38, chiff = 0.25 } = {}) {
+  const n = Math.max(1, Math.ceil(dur * sr)), sig = new Float32Array(n), f = hz(note);
   for (let i = 0; i < n; i++) {
     const time = i / sr;
-    const env = (1 - Math.exp(-time * 600)) * Math.exp(-time * 14);
-    const overtone = Math.exp(-time * 55) * 0.38;
-    const chiff = i < sr * 0.004 ? rand() * 0.25 * (1 - i / (sr * 0.004)) : 0;
-    sig[i] = (Math.sin(2 * Math.PI * f * time) + overtone * Math.sin(2 * Math.PI * f * 3.98 * time) + chiff) * env;
+    const env = (1 - Math.exp(-time * 600)) * Math.exp(-time * decay);
+    const over = Math.exp(-time * 55) * overtone;
+    const chiffNoise = i < sr * 0.004 ? rand() * chiff * (1 - i / (sr * 0.004)) : 0;
+    sig[i] = (Math.sin(2 * Math.PI * f * time) + over * Math.sin(2 * Math.PI * f * 3.98 * time) + chiffNoise) * env;
   }
-  placeMono(Math.round(t * sr), sig, amp(levelDb), pan);
+  return sig;
+}
+function marimbaNote(note, t, dur, levelDb, pan = 0) {
+  placeMono(Math.round(t * sr), marimbaRaw(note, dur), amp(levelDb), pan);
+}
+// Hook voice — ONE monophonic note at a time: mandole-like plucked string
+// blended with a soft mallet body (same buffer, so it can never double the
+// melody). `bend` adds the short upward slide that settles into pitch.
+function hookVoice(note, durSec, bend = false) {
+  const T = PARAMS.hookTimbre;
+  const dur = Math.max(durSec * T.tailFactor, 0.18);
+  const ks = pluck(note, dur, T.pluckBrightness, bend ? 1 : 0);
+  const n = ks.length, out = new Float32Array(n), f = hz(note);
+  const vibRatio = 2 ** (T.vibratoCents / 1200) - 1;
+  let phase = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / sr;
+    const vib = 1 + vibRatio * Math.sin(2 * Math.PI * T.vibratoHz * t);
+    phase += 2 * Math.PI * f * vib / sr;
+    const env = (1 - Math.exp(-t * 500)) * Math.exp(-t * T.malletDecay);
+    const body = Math.sin(phase) + T.octaveMix * Math.sin(2 * phase) +
+      T.malletOvertone * Math.exp(-t * 42) * Math.sin(3.98 * phase) +
+      (i < sr * 0.004 ? rand() * T.chiff * (1 - i / (sr * 0.004)) : 0);
+    out[i] = T.pluckMix * ks[i] + (1 - T.pluckMix) * body * env;
+  }
+  return out;
+}
+function hookNote(note, t, durSec, levelDb, bend = false) {
+  placeMono(Math.round(t * sr), hookVoice(note, durSec, bend), amp(levelDb), 0);
+}
+// Very soft root pad under the hook, one note per bar, filtered and detuned.
+function droneNote(rootMidi, t, durSec, pan = 0) {
+  const D = PARAMS.hookDrone, n = Math.max(1, Math.ceil((durSec + D.releaseSec) * sr));
+  const f = hz(rootMidi + D.octaveOffset), f2 = f * 2 ** (D.detuneCents / 1200), sig = new Float32Array(n);
+  const a = 1 - Math.exp(-2 * Math.PI * D.lowpassHz / sr);
+  let phase = 0, phase2 = 0, lp = 0;
+  for (let i = 0; i < n; i++) {
+    const time = i / sr;
+    phase += 2 * Math.PI * f / sr; phase2 += 2 * Math.PI * f2 / sr;
+    const attack = 1 - Math.exp(-time / (D.attackSec / 3));
+    const release = time > durSec ? Math.max(0, 1 - (time - durSec) / D.releaseSec) : 1;
+    lp += a * ((Math.sin(phase) + 0.6 * Math.sin(phase2)) * attack * release - lp);
+    sig[i] = lp;
+  }
+  placeMono(Math.round(t * sr), sig, amp(D.gainDb), pan);
 }
 // Bouncy staccato bass: sine + soft harmonics, short decaying envelope.
 function bassNote(note, t, dur, levelDb) {
@@ -211,20 +283,23 @@ for (let bar = 1; bar <= PARAMS.bars; bar++) {
   PARAMS.marimbaPattern.forEach(([slot, offset], i) => {
     marimbaNote(chordRoot + 24 + offset, stepTime(bar, slot), PARAMS.marimbaNoteDurationSec, PARAMS.levelsDb.marimba, i % 2 === 0 ? -0.2 : 0.2);
   });
-  // Hook (2-bar phrase, variation on every Nth repeat)
+  // Hook: bar A on odd bars, bar B (or the variation bar B') on even bars.
   const hookBarIndex = (bar - 1) % 2;
-  const repeatIndex = Math.floor((bar - 1) / 2);
-  const isVariation = (repeatIndex + 1) % PARAMS.hookVariationEveryRepeats === 0;
-  const hookBar = hookBarIndex === 0 ? PARAMS.hookBarA : (isVariation ? PARAMS.hookBarBVariation : PARAMS.hookBarB);
-  hookBar.forEach((note, slot) => {
+  const repeatNumber = Math.floor((bar - 1) / 2) + 1;
+  const useVariation = hookBarIndex === 1 && PARAMS.hookVariationOnRepeats.includes(repeatNumber);
+  const hookName = hookBarIndex === 0 ? "A" : (useVariation ? "B'" : "B");
+  const hookPhrase = hookBarIndex === 0 ? PARAMS.hookPhrases.barA
+    : (useVariation ? PARAMS.hookPhrases.barBVariation : PARAMS.hookPhrases.barB);
+  for (const [slot, note, lengthEighths] of hookPhrase) {
     const t = stepTime(bar, slot);
-    const hookSlot = hookBarIndex * 8 + slot;
-    const grace = PARAMS.hookGraceNotes[hookSlot];
-    if (grace !== undefined) pluckNote(grace, t - PARAMS.graceLeadSec, PARAMS.graceDurationSec, PARAMS.levelsDb.graceNote, 0, 0.4, 0);
+    const grace = PARAMS.hookGraceNotes.find(([name, graceSlot]) => name === hookName && graceSlot === slot);
+    if (grace) hookNote(grace[2], t - PARAMS.hookGraceLeadSec, PARAMS.hookGraceLengthSec, PARAMS.hookLevelsDb.grace);
+    const bend = PARAMS.hookSlideNotes.some(([name, slideSlot]) => name === hookName && slideSlot === slot);
     const accent = PARAMS.hookAccentSlots.includes(slot);
-    const bend = PARAMS.hookSlideSlots.includes(hookSlot) ? 1 : 0;
-    pluckNote(note, t, eighthSec * 0.95, accent ? PARAMS.levelsDb.hookPluck : PARAMS.levelsDb.hookPluckOffAccent, 0, 0.45, bend);
-  });
+    hookNote(note, t, lengthEighths * eighthSec, accent ? PARAMS.hookLevelsDb.accent : PARAMS.hookLevelsDb.note, bend);
+  }
+  // Soft root pad under the hook.
+  if (PARAMS.hookDrone.enabled) droneNote(chordRoot, stepTime(bar, 0), barSec, 0);
 }
 
 // Tiny equal-power cyclic blend hides the final decay boundary while preserving the musical fill.
