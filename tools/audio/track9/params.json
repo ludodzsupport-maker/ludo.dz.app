@@ -1,0 +1,566 @@
+{
+  "title": "Classique 2",
+  "number": 9,
+  "bpm": 116,
+  "meter": "4/4",
+  "bars": 16,
+  "swing": 0.12,
+  "sampleRate": 44100,
+  "mp3BitrateKbps": 192,
+  "keyMode": "A major pentatonic with occasional Mixolydian flat 7",
+  "scale": [
+    "A",
+    "B",
+    "C#",
+    "E",
+    "F#",
+    "G (flat 7)"
+  ],
+  "seed": 20261210,
+  "chordRootsMidi": [
+    45,
+    40,
+    45,
+    40
+  ],
+  "chordNames": [
+    "Aadd2",
+    "Esus2",
+    "A7",
+    "Esus2"
+  ],
+  "chordVoicings": [
+    [
+      12,
+      16,
+      19,
+      26
+    ],
+    [
+      12,
+      14,
+      19,
+      24
+    ],
+    [
+      12,
+      16,
+      19,
+      22
+    ],
+    [
+      12,
+      14,
+      19,
+      24
+    ]
+  ],
+  "hook": {
+    "description": "2-bar flute hook; A/B repeats through all 16 bars, with B' on repeats 3 and 6",
+    "grid": "[eighth-slot 0-7, MIDI note, written length in eighths]",
+    "degreeMap": {
+      "1": "A4 (69)",
+      "2": "B4 (71)",
+      "3": "C#5 (73)",
+      "5": "E5 (76)",
+      "6": "F#5 (78)",
+      "b7": "G5 (79)"
+    },
+    "barA": [
+      [
+        0,
+        69,
+        1.7
+      ],
+      [
+        1,
+        71,
+        0.75
+      ],
+      [
+        2,
+        73,
+        0.8
+      ],
+      [
+        3,
+        76,
+        0.8
+      ],
+      [
+        4,
+        78,
+        1.75
+      ],
+      [
+        6,
+        76,
+        0.8
+      ],
+      [
+        7,
+        73,
+        0.95
+      ]
+    ],
+    "barB": [
+      [
+        0,
+        71,
+        0.8
+      ],
+      [
+        1,
+        73,
+        0.8
+      ],
+      [
+        2,
+        76,
+        0.8
+      ],
+      [
+        3,
+        78,
+        0.8
+      ],
+      [
+        4,
+        76,
+        1.8
+      ],
+      [
+        6,
+        79,
+        0.8
+      ],
+      [
+        7,
+        76,
+        0.95
+      ]
+    ],
+    "barBVariation": [
+      [
+        0,
+        76,
+        1.6
+      ],
+      [
+        2,
+        78,
+        0.8
+      ],
+      [
+        3,
+        79,
+        0.8
+      ],
+      [
+        4,
+        78,
+        1.6
+      ],
+      [
+        6,
+        73,
+        0.8
+      ],
+      [
+        7,
+        69,
+        1.1
+      ]
+    ],
+    "variationOnRepeats": [
+      3,
+      6
+    ],
+    "degrees": "A: 1 2 3 5 | 6 . 5 3 · B: 2 3 5 6 | 5 . b7 5 · B': 5 . 6 b7 | 6 . 3 1",
+    "graceNotes": [
+      [
+        "A",
+        3,
+        78
+      ],
+      [
+        "B",
+        3,
+        79
+      ],
+      [
+        "B'",
+        3,
+        81
+      ]
+    ],
+    "graceLeadSeconds": 0.032,
+    "graceLengthSeconds": 0.052,
+    "accentSlots": [
+      0,
+      4
+    ],
+    "levelsDb": {
+      "note": -11.8,
+      "accent": -10.2,
+      "grace": -20.5
+    },
+    "timbre": {
+      "description": "bright synthetic djouak/ney-like flute, breath edge, soft harmonics and delayed vibrato; no pluck/string component",
+      "attackSec": 0.012,
+      "releaseSec": 0.075,
+      "vibratoDelaySec": 0.14,
+      "vibratoHz": 5.1,
+      "vibratoCents": 7,
+      "harmonicGains": [
+        1,
+        0.23,
+        0.075,
+        0.022
+      ],
+      "breathNoiseMix": 0.055,
+      "breathLowpassHz": 2600,
+      "outputSoftness": 0.78,
+      "breathAttackBoost": 1.6
+    }
+  },
+  "offbeatAnswer": {
+    "instrument": "soft synthetic bowed/violin-like phrase",
+    "barA": [
+      [
+        1,
+        76,
+        0.5
+      ],
+      [
+        5,
+        71,
+        0.55
+      ]
+    ],
+    "barB": [
+      [
+        5,
+        69,
+        0.55
+      ],
+      [
+        7,
+        71,
+        0.38
+      ]
+    ],
+    "barBVariation": [
+      [
+        1,
+        73,
+        0.5
+      ],
+      [
+        5,
+        71,
+        0.55
+      ]
+    ],
+    "levelDb": -20.5,
+    "timbre": {
+      "attackSec": 0.022,
+      "releaseSec": 0.055,
+      "vibratoDelaySec": 0.08,
+      "vibratoHz": 4.8,
+      "vibratoCents": 5,
+      "harmonicGains": [
+        1,
+        0.24,
+        0.075,
+        0.018
+      ],
+      "bowNoiseMix": 0.012,
+      "bowNoiseLowpassHz": 1900,
+      "outputSoftness": 0.8,
+      "pan": 0.3
+    }
+  },
+  "bassPattern": [
+    [
+      0,
+      0
+    ],
+    [
+      2,
+      7
+    ],
+    [
+      3,
+      12
+    ],
+    [
+      4,
+      0
+    ],
+    [
+      6,
+      7
+    ],
+    [
+      7,
+      0
+    ]
+  ],
+  "bassNoteDurationSec": 0.17,
+  "bassLevelDb": -13.7,
+  "bassTimbre": {
+    "attackSec": 0.005,
+    "decayPerSec": 10.5,
+    "harmonicGains": [
+      1,
+      0.3,
+      0.075
+    ]
+  },
+  "keys": {
+    "patternSlots": [
+      1,
+      5
+    ],
+    "durationSec": 0.19,
+    "levelDb": -25,
+    "panPositions": [
+      -0.32,
+      -0.12,
+      0.12,
+      0.32
+    ],
+    "timbre": {
+      "attackSec": 0.004,
+      "decayPerSec": 12,
+      "harmonicGains": [
+        1,
+        0.25,
+        0.075
+      ],
+      "detuneCents": 1.5,
+      "detunedMix": 0.07,
+      "outputSoftness": 0.86
+    }
+  },
+  "rhythm": {
+    "eighthSlotsPerBar": 8,
+    "kickSlots": [
+      0,
+      4
+    ],
+    "bendirDumSlots": [
+      0,
+      4
+    ],
+    "bendirTapSlots": [
+      1,
+      5
+    ],
+    "derboukaDumSlots": [
+      0,
+      3,
+      4
+    ],
+    "derboukaTakSlots": [
+      2,
+      6
+    ],
+    "handClapSlots": [
+      2,
+      6
+    ],
+    "riqOffbeatSlots": [
+      1,
+      3,
+      5,
+      7
+    ],
+    "rollBarsEvery": 4,
+    "derboukaRollSlots": [
+      6.5,
+      7,
+      7.5
+    ],
+    "riqRollSlots": [
+      7,
+      7.5
+    ]
+  },
+  "percussionLevelsDb": {
+    "kick": -15.5,
+    "bendirDum": -15.8,
+    "bendirTap": -22,
+    "derboukaDum": -17,
+    "derboukaTak": -16.3,
+    "derboukaRoll": -22.5,
+    "handClap": -21,
+    "riqOffbeat": -27,
+    "riqRoll": -29
+  },
+  "cartoonAccents": {
+    "bars": [
+      3,
+      7,
+      11,
+      15
+    ],
+    "slot": 7.5,
+    "durationSec": 0.1,
+    "startMidi": 71,
+    "endMidi": 76,
+    "levelDb": -27.5,
+    "pan": 0.22
+  },
+  "masterGainDb": -1.53,
+  "masterLimiter": {
+    "ceiling": 0.62,
+    "ratio": 8
+  },
+  "masterLowpassHz": 13200,
+  "masterSaturationDrive": 1.1,
+  "seamCrossfadeMs": 50,
+  "measuredAfterMp3Decode": {
+    "file": "bgm-fete-kabyle-loop.mp3",
+    "integratedLUFS": -16.0086,
+    "samplePeakDBFS": -4.2181,
+    "truePeakDBTP_4x": -4.2057,
+    "decodedMp3DurationSeconds": 33.14939,
+    "exactPcmArrangementDurationSeconds": 33.10345,
+    "exactPcmSamples": 1459862,
+    "firstToLastSampleJumpDBFS": -152.58,
+    "firstVsLast50msRmsLevelDeltaDB": -1.96,
+    "mp3Bytes": 795585,
+    "bitrateKbps": 192,
+    "decoderErrors": 0,
+    "method": "mpg123-decoder, pyloudnorm BS.1770 integrated LUFS, scipy 4x polyphase true-peak estimate"
+  },
+  "sizeComparison": {
+    "referenceTrack8File": "bgm-rap-dz-toon-loop.mp3",
+    "referenceTrack8Bytes": 981159,
+    "track9Bytes": 795585,
+    "differenceBytes": -185574,
+    "smallerPercent": 18.91
+  },
+  "track5Comparison": {
+    "file": "bgm-kabylie-loop.mp3",
+    "measuredTempoEstimateBpm": 136,
+    "estimatedTonalCenterAndMode": "D-centered minor/modal; D/A/C are strongest with Eb and Bb present",
+    "instrumentSourceMetadataInRepository": false,
+    "note": "Track 5's asset has no accompanying instrument manifest or source parameters; tempo and chroma are estimated from its decoded audio."
+  },
+  "instrumentPans": {
+    "hook": 0,
+    "bass": 0,
+    "kick": 0,
+    "bendirDum": -0.14,
+    "bendirTap": 0.2,
+    "derboukaDum": 0.06,
+    "derboukaTakFirst": -0.12,
+    "derboukaTakSecond": 0.12,
+    "handClapFirst": -0.18,
+    "handClapSecond": 0.18,
+    "riqOffbeat": 0.24,
+    "derboukaRollIntegerSlot": 0.12,
+    "derboukaRollFractionalSlot": -0.12,
+    "riqRoll": -0.12
+  },
+  "percussionTimbres": {
+    "bendirTap": {
+      "durationSec": 0.09,
+      "noiseMix": 0.58,
+      "attackSec": 0.001,
+      "bodyHz": 310,
+      "bodyMix": 0.12,
+      "noiseLowpassHz": 2100,
+      "decaySec": 0.035
+    },
+    "derboukaTak": {
+      "durationSec": 0.13,
+      "noiseMix": 0.58,
+      "attackSec": 0.001,
+      "bodyHz": 225,
+      "bodyMix": 0.36,
+      "noiseLowpassHz": 1650,
+      "decaySec": 0.035
+    },
+    "derboukaRoll": {
+      "durationSec": 0.095,
+      "noiseMix": 0.58,
+      "attackSec": 0.001,
+      "bodyHz": 238,
+      "bodyMix": 0.28,
+      "noiseLowpassHz": 1900,
+      "decaySec": 0.026
+    },
+    "kick": {
+      "durationSec": 0.2,
+      "attackSec": 0.003,
+      "pitchStartHz": 102,
+      "pitchEndHz": 55,
+      "pitchDropSec": 0.055,
+      "decaySec": 0.085,
+      "secondHarmonic": 0.22,
+      "attackNoiseMix": 0.06,
+      "attackNoiseCenter": 0.5
+    },
+    "bendirDum": {
+      "durationSec": 0.24,
+      "attackSec": 0.004,
+      "pitchStartHz": 122,
+      "pitchEndHz": 76,
+      "pitchDropSec": 0.075,
+      "decaySec": 0.105,
+      "secondHarmonic": 0.25,
+      "attackNoiseMix": 0.14,
+      "attackNoiseCenter": 0.5
+    },
+    "derboukaDum": {
+      "durationSec": 0.19,
+      "attackSec": 0.002,
+      "pitchStartHz": 128,
+      "pitchEndHz": 68,
+      "pitchDropSec": 0.055,
+      "decaySec": 0.075,
+      "secondHarmonic": 0.2,
+      "attackNoiseMix": 0.12,
+      "attackNoiseCenter": 0.5
+    },
+    "handClap": {
+      "durationSec": 0.15,
+      "firstDecaySec": 0.032,
+      "secondDecaySec": 0.078,
+      "secondBurstMix": 0.38,
+      "lowpassHz": 7800
+    },
+    "riq": {
+      "durationSec": 0.075,
+      "decaySec": 0.014,
+      "noiseLowpassHz": 3800,
+      "noiseMix": 0.045,
+      "partials": [
+        [
+          3650,
+          0.26
+        ],
+        [
+          4920,
+          0.22
+        ],
+        [
+          6240,
+          0.17
+        ],
+        [
+          7520,
+          0.12
+        ],
+        [
+          8840,
+          0.075
+        ]
+      ]
+    }
+  }
+}
