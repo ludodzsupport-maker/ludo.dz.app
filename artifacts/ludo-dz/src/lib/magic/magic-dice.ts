@@ -11,7 +11,7 @@ export interface MagicDiePlacement {
 }
 
 /**
- * A pending NORMAL-die forced move (Magic Mode step 4A). Lives inside
+ * A pending magic forced move (Magic Mode step 4A normal / 4B red). Lives inside
  * `GameState` so it is saved/resumed automatically and carried by every
  * pause/re-commit path; cleared in the very commit that resolves the move,
  * which is also what makes the forced execution fire exactly once.
@@ -19,7 +19,7 @@ export interface MagicDiePlacement {
 export interface MagicForcedMove {
   /** The pawn that must make the forced move, as "player:index". */
   pawnId: string;
-  kind: 'normal';
+  kind: 'normal' | 'red';
   /** The value N the reveal showed — the exact number of forced steps. */
   value: number;
   /** The owning player number (the mover). */

@@ -21,7 +21,7 @@ import { MagicDiceLayer } from './magic/MagicDiceLayer';
 import { MagicDieRevealOverlay } from './magic/MagicDieRevealOverlay';
 import { useMagicDieReveal } from './magic/useMagicDieReveal';
 import { createMagicDicePlacements } from '../lib/magic/magic-dice';
-import { applyMagicPostMove, resolveMagicForcedMove } from '../lib/magic/magic-post-move';
+import { applyMagicPostMove, applyRedBackwardMove, resolveMagicForcedMove } from '../lib/magic/magic-post-move';
 import type { GameConfig } from './GameConfigOverlay';
 import { supportsDvh } from '../lib/utils';
 import {
@@ -1817,6 +1817,37 @@ function buildHopPath(
     }
   }
 
+  return steps;
+}
+
+// Build a cell-by-cell SVG hop path for a RED magic backward move (step 4B).
+// Each entry is one die-pip hop, descending relPos by 1 per step, so the same
+// PawnToken arc/squash/step-VFX pipeline drives it identically to a forward hop.
+// Lap case (t = pFrom - N < 0): hop down to relPos 0, then wrap directly to
+// relPos TRACK_SIZE-1 (the last track cell before the home column) and continue
+// downward to pTo (= t + TRACK_SIZE). The 0 -> TRACK_SIZE-1 transition is a
+// single direct hop between those two adjacent track cells (visually a small
+// diagonal on the board) — no ghost cells. pFrom/pTo are main-track relPos
+// values (0..TRACK_SIZE-1); a backward move never reaches home column/finish.
+function buildBackwardHopPath(
+  player: number,
+  pFrom: number,
+  pTo: number,
+): HopStep[] {
+  const steps: HopStep[] = [];
+  let r = pFrom;
+  const remaining = pTo <= pFrom
+    ? pFrom - pTo
+    : pFrom + (E.TRACK_SIZE - pTo); // wrapped past 0
+  for (let i = 0; i < remaining; i++) {
+    r -= 1;
+    if (r < 0) r = E.TRACK_SIZE - 1; // lap wrap: 0 -> last track cell
+    // Defensive clamp (should never trigger): keep relPos on 0..TRACK_SIZE-1.
+    if (r < 0) r = 0;
+    if (r >= E.TRACK_SIZE) r = E.TRACK_SIZE - 1;
+    const gp = E.getGridPos(player, r);
+    if (gp) steps.push({ x: gp[1] + 0.5, y: gp[0] + 0.5 });
+  }
   return steps;
 }
 
@@ -5607,8 +5638,10 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   // ── triggerMove — async-safe, decoupled animation from state resolution ──
   // Uses refs for game/isAnimating so it is stable (no deps) and never stale.
   // `forcedMove` carries the magic-forced move's synthetic pre-move state and
-  // rule-3 (a) flag (Magic Mode step 4A); every ordinary caller omits it.
-  const triggerMove = useCallback((pid: string, forcedMove?: { preState: E.GameState; earnedExtra: boolean }) => {
+  // rule-3/4 (a) flag (Magic Mode step 4A/4B); every ordinary caller omits it.
+  // `landingState` is the real committed landing state (before preState's
+  // activePlayer override) so the red backward move can keep rule 4's turn.
+  const triggerMove = useCallback((pid: string, forcedMove?: { preState: E.GameState; landingState?: E.GameState; earnedExtra: boolean }) => {
     // Fix: set the ref synchronously FIRST (atomic lock) to prevent a second
     // rapid click from entering before the React state update has rendered.
     if (isAnimatingRef.current) return;
@@ -5624,36 +5657,53 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
 
     // Pre-compute the logical outcome WITHOUT applying it to React state yet.
     // Game state is only committed once the captor's last animation step lands.
-    const rawNext = E.doMove(currentGame, pid);
-
     const [ps, is] = pid.split(':').map(Number);
     const piece    = currentGame.pieces.find(p => p.player === ps && p.index === is)!;
     const pFrom    = piece.relPos;
-    const pTo      = rawNext.pieces.find(p => p.player === ps && p.index === is)!.relPos;
 
-    // ── Magic Mode step 4A — the single landing-outcome seam ────────────────
+    // ── Magic Mode step 4A/4B — the single landing-outcome seam ─────────────
     // applyMagicPostMove runs ONCE here, right where the landing outcome is
     // computed, so every downstream consumer (capture diff, voice lines, hop
     // animation, commit closures, moveCommitRef, the recovery timer, the Neon
     // exit-modal re-commit) sees the SAME final state. With magicMode off it
     // returns rawNext itself (same object reference) and nothing else
-    // changes. The magic-forced move resolves through resolveMagicForcedMove
-    // instead (rule 3 + pending cleared inside this move's commit) and never
-    // chains another magic effect.
+    // changes. A pending magic-forced move resolves here instead (4A normal:
+    // forward via doMove + resolveMagicForcedMove; 4B red: backward via the
+    // pure applyRedBackwardMove) and never chains another magic effect.
     const magicForcedNow = currentGame.magicForced;
     let nextState: E.GameState;
     let magicValue: number | null;
-    if (magicForcedNow && magicForcedNow.pawnId === pid) {
-      nextState = resolveMagicForcedMove(currentGame, rawNext, forcedMove?.earnedExtra);
-      magicValue = null;
-    } else {
-      ({ state: nextState, magicValue } = applyMagicPostMove(currentGame, rawNext, {
-        pid, pFrom, pTo, magicMode: magicModeOn,
-      }));
-    }
+    let pTo: number;
+    let steps: HopStep[];
 
-    // Build the corner-smoothed hop path
-    const steps = buildHopPath(ps, is, pFrom, pTo);
+    if (magicForcedNow && magicForcedNow.pawnId === pid && magicForcedNow.kind === 'red') {
+      // 4B RED: backward forced move (pure). Commits once and clears magicForced.
+      // Use the real landing-committed state (not the synthetic preState, which
+      // overrides activePlayer to the mover for doMove/voice-line comparisons)
+      // so rule 4(a)/(turn-stays-as-decided) is evaluated against the truth.
+      const redBase = forcedMove?.landingState ?? currentGame;
+      const redResult = applyRedBackwardMove(redBase, pid, magicForcedNow.value, forcedMove?.earnedExtra);
+      nextState = redResult.state;
+      magicValue = null;
+      pTo = redResult.toRel;
+      steps = buildBackwardHopPath(ps, redResult.fromRel, redResult.toRel);
+    } else {
+      const rawNext = E.doMove(currentGame, pid);
+      pTo = rawNext.pieces.find(p => p.player === ps && p.index === is)!.relPos;
+
+      if (magicForcedNow && magicForcedNow.pawnId === pid) {
+        // 4A NORMAL: forward forced move, turn fixed up by rule 3.
+        nextState = resolveMagicForcedMove(currentGame, rawNext, forcedMove?.earnedExtra);
+        magicValue = null;
+      } else {
+        ({ state: nextState, magicValue } = applyMagicPostMove(currentGame, rawNext, {
+          pid, pFrom, pTo, magicMode: magicModeOn,
+        }));
+      }
+
+      // Build the corner-smoothed hop path
+      steps = buildHopPath(ps, is, pFrom, pTo);
+    }
 
     // Seed startX/startY from the actual rendered position (getPieceXY) so that
     // stacking offsets are reflected — avoids off-lane axis-diff on first step.
@@ -6089,30 +6139,39 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     return () => clearTimeout(t);
   }, [appHidden, showExitConfirm, isHumanTurn, game.activePlayer, game.phase, game.movable.length, game.winner, isAnimating, triggerMove, magicBusy]);
 
-  // ── Magic Mode step 4A: the magic-forced move ─────────────────────────────
+  // ── Magic Mode step 4A/4B: the magic-forced move ──────────────────────────
   // Fires once the reveal has finished — or directly at load/resume, where no
   // reveal is replayed — while game.magicForced is pending. Exactly once per
   // landing: the pending record is cleared inside the forced move's single
-  // commit (resolveMagicForcedMove at the triggerMove seam), and triggerMove's
-  // synchronous isAnimatingRef lock absorbs StrictMode double-invocations and
-  // every effect re-run while the hop is in flight.
+  // commit (resolveMagicForcedMove / applyRedBackwardMove at the triggerMove
+  // seam), and triggerMove's synchronous isAnimatingRef lock absorbs
+  // StrictMode double-invocations and every effect re-run while the hop is in
+  // flight.
   useEffect(() => {
     const mf = game.magicForced;
     if (!mf) return;
     if (magicRevealController.active || isAnimatingRef.current || appHidden || showExitConfirm) return;
     const piece = game.pieces.find(p => E.pieceId(p.player, p.index) === mf.pawnId);
-    // Rule 4: pos + N overshooting the finish loses the forced move — just
-    // clear the pending effect; the turn outcome stays the landing move's.
-    if (game.winner !== null || !piece || piece.relPos === -1 || piece.relPos + mf.value > E.FINISHED_POS) {
+    // Normal (4A, rule 4): pos + N overshooting the finish loses the forced
+    // move. Red (4B): backward move is only defined on the main track (0..50)
+    // and the formula always lands on 0..50, so only an off-track/missing piece
+    // is invalid. Either way: just clear the pending effect; the turn outcome
+    // stays the landing move's.
+    const invalid = game.winner !== null || !piece
+      || (mf.kind === 'red'
+        ? (piece.relPos < 0 || piece.relPos >= E.TRACK_SIZE)
+        : (piece.relPos === -1 || piece.relPos + mf.value > E.FINISHED_POS));
+    if (invalid) {
       setGame(prev => (prev.magicForced ? { ...prev, magicForced: undefined } : prev));
       return;
     }
-    // Rule 3 (a): had the landing move already earned an extra roll?
+    // Rule 3/4 (a): had the landing move already earned an extra roll?
     const earnedExtra = game.activePlayer === mf.mover;
     // The mover's die DISPLAYS N for the forced move (same lastDice/animDice
     // state a resolved roll sets) — no tumble, no sound, no voice.
-    setAnimDice(mf.value);
+    if (game.activePlayer === mf.mover) setAnimDice(mf.value);
     setLastDice(prev => {
+      if (prev[mf.mover] === mf.value) return prev;
       const next = [...prev];
       next[mf.mover] = mf.value;
       return next;
@@ -6124,11 +6183,11 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       diceRolled: true,
       phase: 'selecting',
       movable: [mf.pawnId],
-      // Rule 3: the magic value can never grow the six streak nor trip the
+      // Rule 3/4: the magic value can never grow the six streak nor trip the
       // three-sixes forfeit — the carried streak stays below the forfeit edge.
       consecutiveSixes: Math.min(game.consecutiveSixes, 2),
     };
-    triggerMove(mf.pawnId, { preState, earnedExtra });
+    triggerMove(mf.pawnId, { preState, landingState: game, earnedExtra });
   }, [game, magicRevealController.active, isAnimating, appHidden, showExitConfirm, triggerMove]);
 
   // ── Human idle reminder: 10s without rolling or moving ──────────────────
