@@ -49,14 +49,14 @@ function isValidGameConfig(value: unknown): value is GameConfig {
 }
 
 /**
- * Optional step-4A pending forced move: absent in old saves (accepted), and
- * rejected wholesale when present but malformed.
+ * Optional pending magic forced move (step 4A normal / 4B red): absent in old
+ * saves (accepted), and rejected wholesale when present but malformed.
  */
 function isValidMagicForced(value: unknown): value is MagicForcedMove {
   if (!isRecord(value)) return false;
   return typeof value.pawnId === 'string'
     && /^\d+:\d+$/.test(value.pawnId)
-    && value.kind === 'normal'
+    && (value.kind === 'normal' || value.kind === 'red')
     && typeof value.value === 'number'
     && Number.isInteger(value.value)
     && value.value >= 1

@@ -1,4 +1,4 @@
-// ─── Magic Mode step 4A — post-move resolution (pure) ─────────────────────────
+// ─── Magic Mode step 4A/4B — post-move resolution (pure) ──────────────────────
 //
 // One seam, one mint, one final state. `applyMagicPostMove` runs exactly once
 // per move, at the single place where the landing outcome is computed
@@ -6,13 +6,22 @@
 // animation, commit closures, moveCommitRef, the move-recovery timer and the
 // Neon exit-modal re-commit — sees the SAME final state.
 //
-// NORMAL (ivory) die only: a move that ENDS on the normal marker mints a value
-// N once (the very N the reveal shows), records a pending forced move of
-// exactly N steps for the same pawn, and relocates the marker to a new random
-// eligible cell with a new random face. The RED die keeps today's reveal-only
-// behaviour and never enters this module.
+// NORMAL (ivory, 4A): a move that ENDS on the normal marker mints a value N
+// once (the very N the reveal shows), records a pending forced move of exactly
+// N forward steps for the same pawn, and relocates the marker to a new random
+// eligible cell with a new random face.
+//
+// RED (4B): a move that ENDS on the red marker mints a value N once, records a
+// pending forced BACKWARD move of exactly N steps for the same pawn, and
+// relocates the red marker. The backward move itself is applied by
+// `applyRedBackwardMove` (pure) at the forced-execution trigger; it never
+// chains another magic effect.
 import {
   FINISHED_POS,
+  MAIN_PATH,
+  MAIN_PATH_SIZE,
+  PLAYER_STARTS,
+  SAFE_SET,
   TRACK_SIZE,
   autoPassTurn,
   getGridPos,
@@ -23,6 +32,7 @@ import {
   magicDieEligibleCells,
   magicKindAtRelPos,
   rollMagicDieValue,
+  type MagicDieKind,
   type MagicDiePlacement,
   type MagicForcedMove,
 } from './magic-dice';
@@ -51,21 +61,22 @@ function cellKey(cell: readonly [number, number]): string {
 }
 
 /**
- * Relocate the NORMAL marker after it was used: a NEW random eligible cell
- * (the initial-placement rule minus the vacated cell, the other marker's cell,
- * every cell a pawn currently occupies, and the forced move's destination) and
- * a NEW random face. When no eligible cell exists the marker stays where it is
- * (still refreshed to a new face).
+ * Relocate a magic marker after it was used: a NEW random eligible cell (the
+ * initial-placement rule minus the vacated cell, the other marker's cell, every
+ * cell a pawn currently occupies, and the forced move's destination) and a NEW
+ * random face. When no eligible cell exists the marker stays where it is
+ * (still refreshed to a new face). Shared by NORMAL (4A) and RED (4B).
  */
-function relocateNormalDie(
+function relocateMagicDie(
   placements: readonly MagicDiePlacement[],
+  kind: MagicDieKind,
   pieces: readonly Piece[],
   mover: number,
   vacatedRel: number,
   destRel: number | null,
 ): readonly MagicDiePlacement[] {
-  const normal = placements.find(d => d.kind === 'normal');
-  if (!normal) return placements;
+  const target = placements.find(d => d.kind === kind);
+  if (!target) return placements;
 
   const blocked = new Set<string>();
   // The vacated cell — the one the mover's landing move just left.
@@ -75,7 +86,7 @@ function relocateNormalDie(
   }
   // The other marker's cell.
   for (const d of placements) {
-    if (d.kind !== 'normal') blocked.add(cellKey(d.cell));
+    if (d.kind !== kind) blocked.add(cellKey(d.cell));
   }
   // Every cell currently occupied by a pawn (the mover sits on the marker's
   // own cell right now, which is what forces the marker to a NEW cell).
@@ -93,11 +104,11 @@ function relocateNormalDie(
   const candidates = magicDieEligibleCells().filter(c => !blocked.has(cellKey(c)));
   const face = rollMagicDieValue();
   if (candidates.length === 0) {
-    return placements.map(d => (d.kind === 'normal' ? { ...d, face } : d));
+    return placements.map(d => (d.kind === kind ? { ...d, face } : d));
   }
   const cell = candidates[Math.floor(Math.random() * candidates.length)];
   return placements.map(d =>
-    d.kind === 'normal'
+    d.kind === kind
       ? { ...d, cell: [cell[0], cell[1]] as [number, number], face }
       : d,
   );
@@ -162,11 +173,157 @@ function withoutMagicForced(state: GameState): GameState {
 }
 
 /**
+ * Compute the RED backward-move landing relPos (step 4B, rule 2).
+ *   t = relPos - N.
+ *   t > 0  -> land on t.
+ *   t == 0 -> land exactly on the start cell (no lap, no capture).
+ *   t < 0  -> "completed a full lap" backward: land on t + TRACK_SIZE
+ *             (always 46..50, the last track cells before the home column).
+ * The result is defensively clamped to [0, TRACK_SIZE-1] so malformed input can
+ * never produce a negative relPos or a home-column/finished relPos (either of
+ * which breaks getGridPos/calcMovable and the save validator). No console.warn.
+ */
+export function computeRedBackwardTarget(relPos: number, value: number): number {
+  const t = relPos - value;
+  let dest: number;
+  if (t > 0) dest = t;
+  else if (t === 0) dest = 0;
+  else dest = t + TRACK_SIZE; // t < 0: backward lap wrap -> 46..50 for N in 1..6
+  // Defensive clamp (console.warn-free assertion path): keep on main track.
+  if (!Number.isFinite(dest) || dest < 0) dest = 0;
+  if (dest >= TRACK_SIZE) dest = TRACK_SIZE - 1;
+  return dest;
+}
+
+export interface RedBackwardMoveResult {
+  /** Final state (magicForced cleared, piece moved, capture/turn rule 4 applied). */
+  state: GameState;
+  /** True if at least one opponent was captured by the backward move. */
+  captured: boolean;
+  /** Mover's relPos before the backward move (the landing cell). */
+  fromRel: number;
+  /** Mover's relPos after the backward move (0..TRACK_SIZE-1, never home column). */
+  toRel: number;
+}
+
+/**
+ * Apply a RED magic backward forced move (step 4B). Pure, never mutates input.
+ *
+ * - Computes the target (rule 2) and moves the pawn backward.
+ * - Capture sweep (rule 3): main-track only, non-safe squares; ALL opponent
+ *   pawns on the landing cell go back to base. Own pawns never affected.
+ *   Mirrors E.doMove's capture block (do not refactor doMove); uses the real
+ *   SAFE_SET constant (its comment in ludo-engine.ts is misleading).
+ * - Turn rule 4: extra roll ONLY if (a) the landing move already earned one
+ *   (the landing state's activePlayer was already the mover) OR (b) this
+ *   backward move captured. A magic value of 6 NEVER grants an extra turn and
+ *   never touches consecutiveSixes. On (b) grant the same extra-turn shape as
+ *   doMove. Else the turn stays exactly as the landing move decided. magicForced
+ *   is cleared in the returned state (the same commit that resolves the move).
+ * - A backward move cannot win the game and cannot end in the home column.
+ *
+ * `earnedByLanding` is rule-4 (a) as observed on the real landing-committed
+ * state (before the forced-move preState override). When omitted it falls back
+ * to `state.activePlayer === mover`.
+ */
+export function applyRedBackwardMove(
+  state: GameState,
+  pawnId: string,
+  value: number,
+  earnedByLanding?: boolean,
+): RedBackwardMoveResult {
+  const [mover, index] = pawnId.split(':').map(Number);
+  const piece = state.pieces.find(p => p.player === mover && p.index === index);
+  const fromRel = piece?.relPos ?? 0;
+  // Defensive: a red backward move is only defined for a pawn on the main track.
+  if (!piece || fromRel < 0 || fromRel >= TRACK_SIZE) {
+    return {
+      state: withoutMagicForced(state),
+      captured: false,
+      fromRel,
+      toRel: fromRel,
+    };
+  }
+
+  const toRel = computeRedBackwardTarget(fromRel, value);
+
+  // Move the pawn (pure: new pieces array). A backward move can never finish
+  // and never enter the home column (toRel is always 0..TRACK_SIZE-1).
+  let captured = false;
+  let pieces = state.pieces.map(p => {
+    if (p.player === mover && p.index === index) return { ...p, relPos: toRel };
+    return { ...p };
+  });
+
+  // Capture sweep — identical to E.doMove's block (ludo-engine.ts). Main track
+  // only, non-safe squares. Uses the real SAFE_SET constant.
+  if (toRel >= 1 && toRel < TRACK_SIZE) {
+    const abs = (PLAYER_STARTS[mover] + toRel) % MAIN_PATH_SIZE;
+    if (!SAFE_SET.has(abs)) {
+      const [pr, pc] = MAIN_PATH[abs];
+      pieces = pieces.map(op => {
+        if (op.player === mover || op.relPos < 0 || op.relPos >= TRACK_SIZE) return op;
+        const oAbs = (PLAYER_STARTS[op.player] + op.relPos) % MAIN_PATH_SIZE;
+        const [or, oc] = MAIN_PATH[oAbs];
+        if (or === pr && oc === pc) { captured = true; return { ...op, relPos: -1 }; }
+        return op;
+      });
+    }
+  }
+
+  const base = withoutMagicForced(state);
+
+  // Rule 4 (a)/(b). consecutiveSixes is never touched by a magic value.
+  // (a) must come from the real landing-committed state (earnedByLanding),
+  // because the forced-move preState overrides activePlayer to the mover.
+  const landingEarned = earnedByLanding ?? (state.activePlayer === mover);
+  const earned = landingEarned || captured;
+  if (earned) {
+    // (b) capture (or (a) keep) -> extra-turn shape identical to doMove's.
+    return {
+      state: {
+        ...base,
+        pieces,
+        activePlayer: mover,
+        phase: 'rolling',
+        dice: 0,
+        diceRolled: false,
+        movable: [],
+        lastCapture: captured,
+        message: captured ? '🎯 Capturé !' : '',
+      },
+      captured,
+      fromRel,
+      toRel,
+    };
+  }
+
+  // No extra turn: the landing move already passed the turn. Keep that
+  // decision; reflect this move's own (non-)capture.
+  return {
+    state: {
+      ...base,
+      pieces,
+      lastCapture: false,
+      message: '',
+    },
+    captured,
+    fromRel,
+    toRel,
+  };
+}
+
+/**
  * The single landing-outcome seam. See MagicPostMoveResult.state for the
  * contract every consumer relies on. No-op conditions (same object reference
- * out, magicValue null): Magic Mode off, the move did not END on the NORMAL
+ * out, magicValue null): Magic Mode off, the move did not END on a magic
  * marker (main track only, real movement), the move won the match, or the move
  * was a forfeited third six.
+ *
+ * Handles both markers (step 4A normal / step 4B red): mints N once, relocates
+ * the landed-on marker (excluding the vacated cell, the other marker's cell,
+ * all occupied pawn cells, and the forced-move destination cell), and records
+ * a pending forced move (kind normal=forward, red=backward) carrying that N.
  */
 export function applyMagicPostMove(
   prevState: GameState,
@@ -180,25 +337,30 @@ export function applyMagicPostMove(
     return { state: nextState, magicValue: null };
   }
   const [mover] = ctx.pid.split(':').map(Number);
-  if (magicKindAtRelPos(nextState.magicDice, mover, ctx.pTo) !== 'normal') {
+  const kind = magicKindAtRelPos(nextState.magicDice, mover, ctx.pTo);
+  if (kind !== 'normal' && kind !== 'red') {
     return { state: nextState, magicValue: null };
   }
 
-  // Mint N exactly once — the SAME value drives the reveal face and the
-  // forced move below, so the number shown always equals the number applied.
+  // Mint N exactly once — the SAME value drives the reveal face and the forced
+  // move, so the number shown always equals the number applied.
   const value = rollMagicDieValue();
-  const destRel = ctx.pTo + value;
+  const destRel = kind === 'normal'
+    ? ctx.pTo + value
+    : computeRedBackwardTarget(ctx.pTo, value);
   const placements = nextState.magicDice ?? prevState.magicDice;
-  const magicDice = relocateNormalDie(
+  const magicDice = relocateMagicDie(
     placements ?? [],
+    kind,
     nextState.pieces,
     mover,
     ctx.pFrom,
-    destRel <= FINISHED_POS && destRel < TRACK_SIZE ? destRel : null,
+    // Exclude the forced-move destination cell when it is on the track.
+    destRel >= 0 && destRel < TRACK_SIZE ? destRel : null,
   );
   const magicForced: MagicForcedMove = {
     pawnId: ctx.pid,
-    kind: 'normal',
+    kind,
     value,
     mover,
   };
