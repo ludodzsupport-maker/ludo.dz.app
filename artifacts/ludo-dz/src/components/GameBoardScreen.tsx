@@ -19,6 +19,7 @@ import { FlagBaseGround, FlagEmblemPlate } from './flag/FlagBase';
 import { FlagSplatLayer } from './flag/FlagSplatLayer';
 import { MagicDiceLayer } from './magic/MagicDiceLayer';
 import { MagicGate } from './magic/MagicGate';
+import { GateArrivalFX, GateSwallowFX } from './magic/MagicTeleportFX';
 import { MagicDieRevealOverlay } from './magic/MagicDieRevealOverlay';
 import { useMagicDieReveal } from './magic/useMagicDieReveal';
 import { createMagicDicePlacements } from '../lib/magic/magic-dice';
@@ -1853,6 +1854,64 @@ function buildBackwardHopPath(
   return steps;
 }
 
+// ─── Magic gate teleport — the pawn's own body animation ─────────────────────
+// Two one-shot CSS animations on a pawn, Magic Mode only:
+//   swallow — the pawn spirals down into the gate (shrink + turn + fade);
+//   arrive  — it pops back at its destination: squashed out of nothing, a tiny
+//             overshoot, then a landing squash. The "landing weight" comes
+//             entirely from these body scales.
+// Both animate a transform + opacity only, so the browser keeps them on the
+// compositor thread. They live on the INNER stack-scale group (the outer group
+// owns the x/y of tile-to-tile movement, so it is never touched here), and the
+// classes exist only while a teleport is in flight — resting pawns and every
+// ordinary move stay byte-for-byte unchanged.
+//
+// Why nothing needs to travel: the swallow has already taken the pawn to
+// opacity 0, and the arrival beat places it at its new cell with a zero-
+// duration write (see Effect 2) *before* the arrival animation starts. So the
+// player never sees the pawn move between the two cells — it vanishes into the
+// gate and reappears, already on the destination, springing back into shape.
+const PAWN_TELEPORT_CSS = `
+.pawn-tp-swallow {
+  animation: pawn-tp-swallow 230ms cubic-bezier(0.5, 0, 0.8, 0.4) forwards;
+}
+.pawn-tp-arrive {
+  animation: pawn-tp-arrive 330ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+@keyframes pawn-tp-swallow {
+  0%   { transform: scale(1) rotate(0deg); opacity: 1; }
+  55%  { transform: scale(0.62) rotate(-26deg); opacity: 0.92; }
+  100% { transform: scale(0.04) rotate(-62deg); opacity: 0; }
+}
+@keyframes pawn-tp-arrive {
+  0%   { transform: scale(0.20) scaleX(1.26); opacity: 0; }
+  22%  { transform: scaleY(1.14) scaleX(0.92); opacity: 1; }
+  44%  { transform: scale(1.07); opacity: 1; }
+  64%  { transform: scaleY(0.94) scaleX(1.04); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pawn-tp-swallow {
+    animation: pawn-tp-swallow-fade 110ms linear forwards;
+  }
+  .pawn-tp-arrive {
+    animation: pawn-tp-arrive-fade 170ms linear forwards;
+  }
+  @keyframes pawn-tp-swallow-fade {
+    from { opacity: 1; }
+    to   { opacity: 0; }
+  }
+  @keyframes pawn-tp-arrive-fade {
+    from { opacity: 0; }
+    to   { opacity: 1; }
+  }
+}
+`;
+
+// One <style> for every pawn that is teleporting (the CSS above is mounted by
+// the teleporting pawn only, and disappears with it).
+const PAWN_TELEPORT_STYLE = <style>{PAWN_TELEPORT_CSS}</style>;
+
 // ─── PawnToken ────────────────────────────────────────────────────────────────
 // Self-animating piece using two nested motion groups:
 //   Outer motion.g → moves tile-to-tile in x/y (cubic-bezier STEP_EASE)
@@ -1864,6 +1923,7 @@ const PawnToken = memo(function PawnToken({
   pid, player, finalX, finalY, startX, startY, hopSteps, hopMs, springCfg, isMovable, onPieceClick,
   onLastHopLand, onDefeatArrived, isClassic, isDz, isNormal, isFlag, onStepLand, onDustStep, onDzSparkleStep,
   stackScale, showSafeStar, paused, speakPulse, threatRole, escapeMarkerId, onEscapeMarkerDone,
+  teleport,
 }: {
   pid: string; player: number;
   finalX: number; finalY: number;
@@ -1890,6 +1950,7 @@ const PawnToken = memo(function PawnToken({
   threatRole?: ThreatRole | null; // التهديد board-state marker: 'target' = this piece is under threat (amber "!" danger beacon), 'attacker' = this piece threatens someone (crimson predatory-eye glyph), null = no threat involvement. See ThreatTargetBeacon / ThreatPredatorEye.
   escapeMarkerId?: number | null; // الهروب one-shot marker: the id of the relief puff this pawn is currently breathing out, null when it is not escaping. See EscapeReliefMarker.
   onEscapeMarkerDone?: (id: number) => void; // fires once the puff's single exhale has finished — removes the marker from the board.
+  teleport?: true | 'arrive'; // Magic gate teleport only (see PieceAnim.teleport). Undefined for every ordinary move.
 }) {
   const baseCtrl  = useAnimationControls();
   const arcCtrl   = useAnimationControls();
@@ -1950,6 +2011,16 @@ const PawnToken = memo(function PawnToken({
     baseCtrl.stop();
     arcCtrl.stop();
     scaleCtrl.stop();
+  }, [paused]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ── Effect 0c: drop in-flight teleport stages on pause/leave ──────────────
+  // The exit modal can open in the middle of a teleport. The pausing parent
+  // re-applies the move on close (see resumePausedMove), so the teleport's own
+  // stages must not also play out underneath it: put the pawn where its
+  // committed state says it is. No-op for ordinary moves.
+  useEffect(() => {
+    if (!paused) return;
+    baseCtrl.start({ x: finalX, y: finalY, transition: { duration: 0 } });
   }, [paused]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Effect 1: hop sequence or defeat arc ────────────────────────────────────
@@ -2118,8 +2189,12 @@ const PawnToken = memo(function PawnToken({
   // ── Effect 2: non-hop position updates ─────────────────────────────────────
   useEffect(() => {
     if (hopSteps !== null) return;
+    // Whenever the pawn's x/y changes (a committed destination, a restored
+    // save), write it directly. A teleporting pawn is placed with no tween at
+    // all: it is at opacity 0 at that instant (just swallowed), so the jump is
+    // invisible, and its arrival animation then plays right where it lands.
     baseCtrl.start({ x: finalX, y: finalY,
-      transition: { type: 'spring', ...springCfgRef.current } });
+      transition: teleport ? { duration: 0 } : { type: 'spring', ...springCfgRef.current } });
   }, [finalX, finalY, hopSteps]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Effect 2b: "Ready lift" — pop the piece up when it becomes selectable ──
@@ -2213,6 +2288,22 @@ const PawnToken = memo(function PawnToken({
   // cool relief mint that closes the threat pair (never the player palette).
   const escapeTok = ESCAPE_RELIEF_TOKENS[threatTheme];
 
+  // Magic gate teleport (Magic Mode only): the body animation class for the
+  // inner stack-scale group. Undefined for every ordinary move, so a normal
+  // pawn has no teleport class at all.
+  //
+  // `tpSettled` drops the class as soon as the arrival has finished playing:
+  // that releases the animation's `forwards` fill (and its compositor layer),
+  // so a pawn standing on its destination at rest is exactly the plain pawn it
+  // always was — no class, no filled animation, nothing to pay for.
+  const [tpSettled, setTpSettled] = useState(false);
+  useEffect(() => { setTpSettled(false); }, [teleport]);
+  const teleportClass =
+    tpSettled ? null
+    : teleport === true ? 'pawn-tp-swallow'
+    : teleport === 'arrive' ? 'pawn-tp-arrive'
+    : null;
+
   return (
     // Outer group: tile-to-tile x/y movement — GPU-composited layer
     <motion.g
@@ -2227,12 +2318,24 @@ const PawnToken = memo(function PawnToken({
         // and all game behavior stay unchanged.
         touchAction: 'manipulation',
       }}>
+      {teleportClass ? PAWN_TELEPORT_STYLE : null}
 
       {/* Stack-scale group: Neon premium multi-pawn shrink (1 → 0.70 → 0.55).
           Wraps the shadow + arc/body so the shadow shrinks in lockstep with
           the pawn. Sits outside the arc group so it never fights the
-          transient landing squash/stretch — the two scales simply compose. */}
-      <motion.g animate={scaleCtrl} initial={{ scale: stackScaleVal }} style={{ willChange: 'transform' }}>
+          transient landing squash/stretch — the two scales simply compose.
+          Magic Mode teleports run their body animation here (see
+          PAWN_TELEPORT_CSS): this group is untouched by every other system. */}
+      <motion.g animate={scaleCtrl} initial={{ scale: stackScaleVal }}
+        className={teleportClass ?? undefined}
+        onAnimationEnd={(e) => {
+          // Both the normal arrival and its reduced-motion fade end with the
+          // pawn fully back on the board.
+          if (e.animationName === 'pawn-tp-arrive' || e.animationName === 'pawn-tp-arrive-fade') {
+            setTpSettled(true);
+          }
+        }}
+        style={{ willChange: 'transform' }}>
 
         {/* Ground shadow — anchored to base elevation, NOT lifted by arc.
             Part 3 of the "Ready lift": when the piece is selectable its contact
@@ -2881,7 +2984,28 @@ type PieceAnim = {
   startY?: number;   // piece's visual Y before the hop starts
   onLastHop?: () => void;
   onArrival?: () => void;
+  /**
+   * Magic gate teleport only: true = the pawn is being swallowed (shrink into
+   * the gate, then hide), 'arrive' = it re-materialises at its destination
+   * (scale up from nothing). Absent for every ordinary move, so all other
+   * animation paths are untouched.
+   */
+  teleport?: true | 'arrive';
 };
+
+// ─── Magic gate teleport: board effects & gate relocation cascade ────────────
+// One swallow flash at the gate, one arrival flash at the destination, and a
+// two-step gate relocation (out at the old cell → in at the new one). Each
+// entry is a plain id so the FX component unmounts itself completely when its
+// short animation ends — nothing is left on the board afterwards.
+type GateSwallowEvent = { x: number; y: number; id: number };
+type GateArrivalEvent = { x: number; y: number; id: number };
+/** 'out' / 'in' dress the gate's own relocation; 'idle' is the resting gate. */
+type GatePhase = 'idle' | 'out' | 'in';
+const RELOCATE_OUT_MS = 90;
+const RELOCATE_IN_MS = 330;
+/** How long the pawn takes to implode into the gate before it re-materialises. */
+const SWALLOW_MS = 230;
 
 // ─── Capture speaking pulse target ────────────────────────────────────────────
 // Which board pawn carries a capture voice line right now: the captor's pawn
@@ -2937,6 +3061,13 @@ interface BoardSVGProps {
   // in normal games, so nothing about BoardSVG changes with magicMode OFF.
   hiddenMagicKind?: 'normal' | 'red' | null;
   magicMode?: boolean;
+  // Magic gate teleport FX (Magic Mode only; null/[] otherwise).
+  gateSwallow: GateSwallowEvent | null;
+  gateArrival: GateArrivalEvent | null;
+  onGateSwallowDone: () => void;
+  onGateArrivalDone: () => void;
+  /** The gate's own relocation cascade: 'out' → 'in' → 'idle'. */
+  gatePhase: GatePhase;
 }
 
 const BoardSVG = memo(function BoardSVG({
@@ -2949,6 +3080,7 @@ const BoardSVG = memo(function BoardSVG({
   boardStyle, paused, captureSpeakPulse,
   escapeMarkers, onEscapeMarkerDone,
   hiddenMagicKind, magicMode,
+  gateSwallow, gateArrival, onGateSwallowDone, onGateArrivalDone, gatePhase,
 }: BoardSVGProps) {
   const activeNeon  = E.PLAYER_NEONS[game.activePlayer];
   const activeColor = E.PLAYER_COLORS[game.activePlayer];
@@ -4826,11 +4958,30 @@ const BoardSVG = memo(function BoardSVG({
         />
       )}
 
+      {/* ── Teleport FX — mounted only for the ~0.3 s each one plays ── */}
+      {magicMode && gateSwallow && (
+        <GateSwallowFX
+          key={gateSwallow.id}
+          x={gateSwallow.x}
+          y={gateSwallow.y}
+          onDone={onGateSwallowDone}
+        />
+      )}
+      {magicMode && gateArrival && (
+        <GateArrivalFX
+          key={gateArrival.id}
+          x={gateArrival.x}
+          y={gateArrival.y}
+          onDone={onGateArrivalDone}
+        />
+      )}
+
       {magicMode && (
         <MagicGate
           x={magicGateCell[1] + 0.5}
           y={magicGateCell[0] + 0.5}
           paused={isPaused}
+          phase={gatePhase}
         />
       )}
       {isFlag && <FlagSplatLayer pieceAnims={pieceAnims} />}
@@ -4872,6 +5023,7 @@ const BoardSVG = memo(function BoardSVG({
             threatRole={threatRoles?.get(pid) ?? null}
             escapeMarkerId={escapeMarker?.id ?? null}
             onEscapeMarkerDone={onEscapeMarkerDone}
+            teleport={anim.teleport}
           />
         );
       })}
@@ -5255,6 +5407,14 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     captured: { pid: string; player: number; index: number } | null;
     /** Gate teleports are already fully decided before their hop animation. */
     teleported: boolean;
+    /** Magic gate teleport only: the live stage, for a recovered sequence. */
+    teleport?: {
+      moverPid: string;
+      arrivalX: number;
+      arrivalY: number;
+      gateX: number;
+      gateY: number;
+    };
   } | null>(null);
 
   // ── Match stats (additive, local to this screen) — feeds VictoryScreen ────
@@ -5321,6 +5481,23 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   }, []);
   const clearShockwave = useCallback(() => setShockwave(null), []);
   const clearHomeFinishVFX = useCallback(() => setHomeFinishVFX(null), []);
+  // ── Magic gate teleport FX (Magic Mode only) ──────────────────────────────
+  // One swallow flash, one arrival flash and the gate's relocation phase.
+  // All three are 'idle'/null for every ordinary move, so with Magic Mode OFF
+  // (or on a move that never reaches the gate) nothing here is ever set.
+  const [gateSwallow, setGateSwallow] = useState<GateSwallowEvent | null>(null);
+  const [gateArrival, setGateArrival] = useState<GateArrivalEvent | null>(null);
+  const [gatePhase, setGatePhase] = useState<GatePhase>('idle');
+  const clearGateSwallow = useCallback(() => setGateSwallow(null), []);
+  const clearGateArrival = useCallback(() => setGateArrival(null), []);
+  // Teleport stage flags (all false for every ordinary move). `gateFxRef`
+  // marks the live swallow/arrival window — it is what saveGameState tests, so
+  // a save taken mid-sequence persists the teleport's already-decided final
+  // state (see saveGameState). `gateAwaitingArrivalRef` marks the one beat
+  // between the swallow and the arrival, during which the gate's fade-out has
+  // already begun but the game state is still the pre-move one.
+  const gateFxRef = useRef(false);
+  const gateAwaitingArrivalRef = useRef(false);
 
   // ── Magic Mode: magic die reveal (animation only, step 3) ─────────────────
   // Entirely owned by the isolated magic module. With magicMode OFF the hook's
@@ -5359,6 +5536,55 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     setIsAnimating(false);
   }, [clearMoveRecoveryTimer]);
 
+  // ── Gate teleport timers ───────────────────────────────────────────────────
+  // The one-shot "pawn has been swallowed → now apply the arrival" timer, and
+  // the gate relocation cascade's own timer. Both are cleared on unmount.
+  const gateArrivalTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clearGateArrivalTimer = useCallback(() => {
+    if (gateArrivalTimer.current) clearTimeout(gateArrivalTimer.current);
+    gateArrivalTimer.current = null;
+  }, []);
+  // The gate's relocation is dressed in two one-shot halves: 'out' is applied
+  // a beat EARLIER, while the pawn is still being swallowed (the cell is still
+  // the old one on screen, so it twists away exactly where it was), and 'in'
+  // runs from opacity 0 at the already-committed new cell. That is what makes
+  // the relocation read as a glide rather than a jump, without ever delaying
+  // the state change itself. 'idle' afterwards is the plain resting gate.
+  const gateRelocateTimers = useRef<number[]>([]);
+  const clearGateRelocateTimers = useCallback(() => {
+    gateRelocateTimers.current.forEach(clearTimeout);
+    gateRelocateTimers.current = [];
+  }, []);
+  const runGateArrivalCascade = useCallback(() => {
+    clearGateRelocateTimers();
+    setGatePhase('in');
+    gateRelocateTimers.current.push(
+      window.setTimeout(() => setGatePhase('idle'), RELOCATE_IN_MS),
+    );
+  }, [clearGateRelocateTimers]);
+
+  // ── Recovered teleport ─────────────────────────────────────────────────────
+  // A teleport whose arrival half was lost (the exit modal opened on it, an
+  // unmount, a resumed save) must still finish where the game state says it
+  // does. This dresses the surviving stage directly: the arrival flash at the
+  // recorded destination, the pawn re-materialised there, the gate arriving at
+  // its already-committed cell. Runs at most once per recovery and is a no-op
+  // when nothing is pending.
+  const restoreTeleportStage = useCallback(() => {
+    const pending = moveCommitRef.current;
+    if (!pending?.teleported || !pending.teleport) return;
+    const fx = pending.teleport;
+    gateFxRef.current = true;
+    gateAwaitingArrivalRef.current = false;
+    setGateSwallow(null);
+    setGateArrival({ x: fx.arrivalX, y: fx.arrivalY, id: Date.now() });
+    runGateArrivalCascade();
+    setPieceAnims(prev => ({
+      ...prev,
+      [fx.moverPid]: { steps: null, teleport: 'arrive' },
+    }));
+  }, [runGateArrivalCascade]);
+
   // Re-apply the move that was in flight when the Neon exit modal paused the
   // board: commit the pre-computed outcome now (the moving pawn springs to
   // its final square; if the move captured, the victim plays the defeat arc
@@ -5366,8 +5592,28 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   const resumePausedMove = useCallback(() => {
     const pending = moveCommitRef.current;
     if (!pending) return;
-    if (!isAnimatingRef.current) { moveCommitRef.current = null; return; }
+    if (!isAnimatingRef.current) {
+      // The move's own callbacks were invalidated by the pause. A teleport
+      // still needs its arrival dressed (the state is already final), so it is
+      // recovered here instead of being dropped.
+      if (pending.teleported) {
+        pending.commit();
+        restoreTeleportStage();
+        unlockMoveInteraction();
+      }
+      moveCommitRef.current = null;
+      return;
+    }
     pending.commit();
+    // A teleport's commit already re-applied its own arrival visuals (and, if
+    // anything was captured at the destination, its defeat arc); a game with
+    // Magic Mode off never reaches this branch with `teleported` set, so it
+    // keeps its original re-apply path byte for byte.
+    if (pending.teleported) {
+      unlockMoveInteraction();
+      moveCommitRef.current = null;
+      return;
+    }
     if (pending.captured) {
       const { pid, player, index } = pending.captured;
       setPieceAnims({
@@ -5387,7 +5633,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       unlockMoveInteraction();
       moveCommitRef.current = null;
     }
-  }, [unlockMoveInteraction]);
+  }, [unlockMoveInteraction, restoreTeleportStage]);
 
   const isComputer  = config.modeId === 'computer';
   const humanPlayer = config.humanColor ?? playerSlots[0];
@@ -5449,10 +5695,15 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       config,
       boardStyle,
       // A teleport's destination and relocated gate are chosen before the
-      // ordinary hop animation starts. If the player saves during that hop,
+      // ordinary hop animation starts. If the player saves during that hop —
+      // or during the swallow/arrival flashes that follow it (gateFxRef) —
       // persist that already-decided final state instead of rolling either
       // random choice again after resume.
-      game: moveCommitRef.current?.teleported && isAnimatingRef.current
+      // A teleport whose gate has already begun to fade at its old cell must
+      // persist its final state too — the pre-move gate cell on screen is
+      // purely decorative by then.
+      game: moveCommitRef.current?.teleported
+        && (isAnimatingRef.current || gateFxRef.current || gateAwaitingArrivalRef.current)
         ? moveCommitRef.current.state
         : gameRef.current,
       lastDice,
@@ -5774,7 +6025,11 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     // stacking offsets are reflected — avoids off-lane axis-diff on first step.
     const [startX, startY] = getPieceXY(piece, currentGame.pieces);
 
-    // Find which piece (if any) is captured in this move
+    // Find which piece (if any) is captured in this move. A gate teleport never
+    // captures at the gate itself (applyMagicGatePostMove rebuilds the landing
+    // from the pre-move pieces); only an opponent still eaten in the FINAL
+    // state — i.e. at the teleport destination — counts, and its visuals stay
+    // deferred until the pawn has arrived, exactly like every other capture.
     const capturedP = currentGame.pieces.find(p => {
       if (p.player === ps || p.relPos < 1 || p.relPos >= E.TRACK_SIZE) return false;
       const np = nextState.pieces.find(q => q.player === p.player && q.index === p.index);
@@ -5782,16 +6037,171 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     }) ?? null;
     const capturedPid = capturedP ? E.pieceId(capturedP.player, capturedP.index) : null;
 
+    // ── Magic gate teleport: the two visual anchors ───────────────────────────
+    // The gate's cell BEFORE it swallows (prevState) and the pawn's final
+    // landing cell (nextState) — both already decided by the pure post-move
+    // seam above, so the animation never has to re-roll anything.
+    const gateSourceCell = teleported ? (currentGame.magicGate?.cell ?? MAGIC_GATE_INITIAL_CELL) : null;
+    const gateReturnToX = teleported ? gateSourceCell![1] + 0.5 : 0;
+    const gateReturnToY = teleported ? gateSourceCell![0] + 0.5 : 0;
+    const teleportLanding = teleported ? E.getGridPos(ps, pTo) : null;
+    const arrivalX = teleportLanding ? teleportLanding[1] + 0.5 : 0;
+    const arrivalY = teleportLanding ? teleportLanding[0] + 0.5 : 0;
+    // A recovered teleport (see restoreTeleportStage) never re-ran the code
+    // above, so it reads its anchors from the recovered record.
+    let recovered: { swallow: boolean } | null = null;
+
+    // Per-move guards (local, so they die with this move): which halves have
+    // already run. Used only by the self-heal recovery timer below, so an
+    // interrupted/missed callback can never replay a stage twice.
+    let resolvedCommitted = false;
+    let visualsDone = false;
+
+    // ── The commit, split in two halves ──────────────────────────────────────
+    // `commitResolvedMove` is everything that must happen the instant the pawn
+    // physically finishes its move: the landing-tile effects, the logical state
+    // commit (the gate is ALREADY at its final cell in it), the voice lines and
+    // the magic-die reveal hook. It runs on exactly the same tick as before.
+    //
+    // `finishMoveVisuals` is the tail: the captured victim's defeat arc, the
+    // unlock — and, on a teleport, the arrival flash / the arriving pawn's
+    // scale-up / the gate's relocation cascade. Splitting them is what lets a
+    // teleport dress the ARRIVAL a beat after the gate has swallowed the pawn,
+    // while every other move still runs both halves back to back (unchanged).
+    const commitResolvedMove = () => {
+      // Trigger shockwave / home-finish VFX at the landing tile. (A teleport
+      // skips the shockwave: at the gate nothing was captured, and at the
+      // destination the arrival flash below is the landing cue.)
+      if (capturedPid && lastStep && !teleported) {
+        setShockwave({ x: lastStep.x, y: lastStep.y, neon: captorNeon, id: Date.now() });
+        if (isClassic) playClassicCapture();
+        else if (isNormal) playNormalCapture();
+        else if (isFlag) playNormalCapture();
+        // Haptics are theme-independent: fires on every capture regardless
+        // of which board style's SFX is gated above.
+        vibrateCaptureOrWin();
+      }
+      if (isHomeFinish) {
+        setHomeFinishVFX({ x: 7.5, y: 7.5, neon: captorNeon, id: Date.now() });
+      }
+
+      // NOW commit logical game state: captured piece's relPos → -1,
+      // finalXY resolves to its home base, turn advances, etc.
+      setGame(nextState);
+      playResolvedVoiceLines();
+      // Magic Mode: never chained by the forced move. The helper's minted
+      // value rides along so the face shown equals the value applied; red and
+      // non-marker landings pass no value and keep today's reveal behaviour.
+      if (!magicForcedNow) triggerMagicReveal(pid, pTo, String(moveSeq), magicValue ?? undefined);
+      resolvedCommitted = true;
+    };
+
+    const finishMoveVisuals = () => {
+      visualsDone = true;
+      // Magic gate teleport — the arrival dressing. The pawn is standing on
+      // its destination by now: one flash at the landing cell, the pawn
+      // scaling up from nothing, the gate's relocation cascade, and only then
+      // the captured victim's defeat arc (which therefore never starts before
+      // the pawn has arrived).
+      if (teleported) {
+        const arrival = { x: arrivalX, y: arrivalY };
+        gateFxRef.current = true;
+        gateAwaitingArrivalRef.current = false;
+        setGateSwallow(null);
+        setGateArrival({ ...arrival, id: Date.now() });
+        // Always restart the relocation cascade from the arriving end: on a
+        // normal run this continues the fade-out begun at the gate, and on a
+        // re-commit (exit modal closed mid-teleport) it is what brings a
+        // half-faded gate back at its new cell.
+        runGateArrivalCascade();
+        // Re-materialise the pawn at its destination: the frame that hid it at
+        // the gate gives way to the arrival scale-up (the position is already
+        // final in the state committed above, so the CSS starts from exactly
+        // the destination). A captured victim starts its defeat arc in this
+        // SAME update — doing it in a second one is what used to wipe the
+        // arrival flag (and the pawn with it).
+        const defeatTarget = capturedPid && capturedP
+          ? { pid: capturedPid, player: capturedP.player, index: capturedP.index }
+          : null;
+        setPieceAnims(prev => ({
+          ...prev,
+          ...(defeatTarget
+            ? {
+                [defeatTarget.pid]: {
+                  steps: 'defeat' as const,
+                  onArrival: () => {
+                    if (moveSequenceRef.current !== moveSeq) return;
+                    setHomeImpact({ player: defeatTarget.player, index: defeatTarget.index, id: Date.now() });
+                    setTimeout(() => setHomeImpact(null), 750);
+                    unlockMoveInteraction();
+                    setPieceAnims({});
+                  },
+                },
+              }
+            : {}),
+          [pid]: { ...(prev[pid] ?? { steps: null }), steps: null, teleport: 'arrive' as const },
+        }));
+        // Note: the mover's `teleport: 'arrive'` flag is intentionally left in
+        // place for the ~0.3 s its animation plays. It is cleared by the next
+        // move's animation init (and by the swallow stage of a later
+        // teleport), so it can never leak onto ordinary movement.
+        if (!capturedPid || !capturedP) unlockMoveInteraction();
+        return;
+      }
+
+      if (capturedPid && capturedP) {
+        const cp = capturedP;
+        // Start defeat arc — captured piece now knows finalXY = home base
+        // because game state was just updated with relPos = -1.
+        setPieceAnims(prev => ({
+          ...prev,
+          [capturedPid]: {
+            steps: 'defeat',
+            onArrival: () => {
+              if (moveSequenceRef.current !== moveSeq) return;
+              setHomeImpact({ player: cp.player, index: cp.index, id: Date.now() });
+              setTimeout(() => setHomeImpact(null), 750);
+              unlockMoveInteraction();
+              setPieceAnims({});
+            },
+          },
+        }));
+      } else {
+        // No capture — animation sequence is complete
+        unlockMoveInteraction();
+        setPieceAnims({});
+      }
+    };
+
+    // The whole move in one call — used by every path that resolves without
+    // waiting for the pawn to land (zero-step, and the exit-modal re-commit).
+    const commitMove = () => {
+      commitResolvedMove();
+      finishMoveVisuals();
+    };
+
     // Record this move's resolution for the Neon exit-modal pause path: when
     // the modal opens mid-move, the commit below is invalidated and re-applied
-    // verbatim on close (see resumePausedMove). Overwritten by each new move.
+    // verbatim on close (see resumePausedMove) — on a teleport that re-applies
+    // the arrival dressing too, so the pawn always ends on its destination.
     moveCommitRef.current = {
-      commit: () => setGame(nextState),
+      commit: commitMove,
       state: nextState,
       captured: capturedPid && capturedP
         ? { pid: capturedPid, player: capturedP.player, index: capturedP.index }
         : null,
       teleported,
+      // Magic Mode teleport only. Enough to dress — or re-dress — the sequence
+      // if its callbacks were lost (pause, a stale expiry, an unmount, a
+      // resumed save): which stage was on screen, and both anchors in board
+      // units. Ignored by every other move.
+      teleport: teleported
+        ? {
+            moverPid: pid,
+            arrivalX, arrivalY,
+            gateX: gateReturnToX, gateY: gateReturnToY,
+          }
+        : undefined,
     };
 
     // ── Match stats — increments exactly once per real move (this function
@@ -5803,7 +6213,6 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     }
 
     const captorNeon = E.PLAYER_NEONS[ps];
-    const teleportLanding = teleported ? E.getGridPos(ps, pTo) : null;
     const lastStep = teleported && teleportLanding
       ? { x: teleportLanding[1] + 0.5, y: teleportLanding[0] + 0.5 }
       : (steps.length > 0 ? steps[steps.length - 1] : null);
@@ -5963,25 +6372,11 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     // Fix: handle zero-step edge case (piece already at destination, e.g. relPos=0
     // on a 6-roll from base). Apply state immediately and unlock — no animation needed.
     if (steps.length === 0) {
-      if (capturedPid && lastStep) {
-        setShockwave({ x: lastStep.x, y: lastStep.y, neon: captorNeon, id: Date.now() });
-        if (isClassic) playClassicCapture();
-        else if (isNormal) playNormalCapture();
-        else if (isFlag) playNormalCapture();
-        // Haptics are theme-independent: fires on every capture regardless
-        // of which board style's SFX is gated above.
-        vibrateCaptureOrWin();
-      }
-      if (isHomeFinish) {
-        setHomeFinishVFX({ x: 7.5, y: 7.5, neon: captorNeon, id: Date.now() });
-      }
-      setGame(nextState);
-      playResolvedVoiceLines();
-      // Magic Mode: never chained by the forced move. The helper's minted
-      // value rides along so the face shown equals the value applied; red and
-      // non-marker landings pass no value and keep today's reveal behaviour.
-      if (!magicForcedNow) triggerMagicReveal(pid, pTo, String(moveSeq), magicValue ?? undefined);
-      unlockMoveInteraction();
+      // Nothing hops, so a gate teleport can never have fired here (every
+      // teleport ends on the gate, which takes at least one hop to reach).
+      gateFxRef.current = false;
+      gateAwaitingArrivalRef.current = false;
+      commitMove();
       return;
     }
 
@@ -5991,7 +6386,17 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     clearMoveRecoveryTimer();
     moveRecoveryTimer.current = setTimeout(() => {
       if (moveSequenceRef.current !== moveSeq) return;
-      setGame(nextState);
+      // Safety net only (an animation callback never fired). Replay just the
+      // half that is missing, so nothing is ever applied twice:
+      //   • not committed  → commit the move (this also dresses a teleport's
+      //                      arrival, so the pawn and the gate still end up on
+      //                      their final places instead of the pawn staying
+      //                      hidden at the gate);
+      //   • committed, but the visuals never finished → finish them.
+      clearGateArrivalTimer();
+      gateAwaitingArrivalRef.current = false;
+      if (!resolvedCommitted) commitResolvedMove();
+      if (!visualsDone) finishMoveVisuals();
       setPieceAnims({});
       setHomeImpact(null);
       unlockMoveInteraction();
@@ -6001,51 +6406,37 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     // This is the earliest safe moment to resolve captures and pass the turn.
     const onLastHop = () => {
       if (moveSequenceRef.current !== moveSeq) return;
-      // Trigger shockwave / home-finish VFX at the landing tile
-      if (capturedPid && lastStep) {
-        setShockwave({ x: lastStep.x, y: lastStep.y, neon: captorNeon, id: Date.now() });
-        if (isClassic) playClassicCapture();
-        else if (isNormal) playNormalCapture();
-        else if (isFlag) playNormalCapture();
-        // Haptics are theme-independent: fires on every capture regardless
-        // of which board style's SFX is gated above.
-        vibrateCaptureOrWin();
-      }
-      if (isHomeFinish) {
-        setHomeFinishVFX({ x: 7.5, y: 7.5, neon: captorNeon, id: Date.now() });
-      }
+      commitResolvedMove();
 
-      // NOW commit logical game state: captured piece's relPos → -1,
-      // finalXY resolves to its home base, turn advances, etc.
-      setGame(nextState);
-      playResolvedVoiceLines();
-      // Magic Mode: never chained by the forced move. The helper's minted
-      // value rides along so the face shown equals the value applied; red and
-      // non-marker landings pass no value and keep today's reveal behaviour.
-      if (!magicForcedNow) triggerMagicReveal(pid, pTo, String(moveSeq), magicValue ?? undefined);
-
-      if (capturedPid && capturedP) {
-        const cp = capturedP;
-        // Start defeat arc — captured piece now knows finalXY = home base
-        // because game state was just updated with relPos = -1.
+      if (teleported) {
+        // The pawn has landed ON the gate: it implodes into the spiral (the
+        // gate's own swallow light, fired here because the pawn is only now
+        // physically on the cell), and the arrival half is applied one beat
+        // later — after the swallow has read. Nothing else touches the board
+        // in between: the gate relocation waits for the arrival, so it can
+        // never start before the pawn has left.
+        // The gate starts twisting away at its OLD cell now (state has not
+        // moved yet, so this paints exactly there), finishing before the
+        // arrival commits the new position — hence no visible jump.
+        gateFxRef.current = true;
+        gateAwaitingArrivalRef.current = true;
+        setGatePhase('out');
+        setGateSwallow({ x: gateReturnToX, y: gateReturnToY, id: Date.now() });
         setPieceAnims(prev => ({
           ...prev,
-          [capturedPid]: {
-            steps: 'defeat',
-            onArrival: () => {
-              if (moveSequenceRef.current !== moveSeq) return;
-              setHomeImpact({ player: cp.player, index: cp.index, id: Date.now() });
-              setTimeout(() => setHomeImpact(null), 750);
-              unlockMoveInteraction();
-              setPieceAnims({});
-            },
-          },
+          // Drop any stale arrival flag HERE (never from the normal init path,
+          // which would clear it on the same tick the arrival is created).
+          [pid]: { steps: null, teleport: true },
         }));
-      } else {
-        // No capture — animation sequence is complete
-        unlockMoveInteraction();
-        setPieceAnims({});
+        clearGateArrivalTimer();
+        gateArrivalTimer.current = setTimeout(() => {
+          if (moveSequenceRef.current !== moveSeq || visualsDone) return;
+          finishMoveVisuals();
+        }, SWALLOW_MS);
+        return;
       }
+
+      finishMoveVisuals();
     };
 
     // Set initial animation state:
@@ -6058,9 +6449,13 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       initAnims[E.pieceId(p.player, p.index)] = { steps: null };
     });
     initAnims[pid] = { steps, startX, startY, onLastHop };
-    // Do NOT set capturedPid to 'defeat' here — it waits for onLastHop
+    // Do NOT set capturedPid to 'defeat' here — it waits for onLastHop.
+    // A teleport needs no special seeding: it hops to the gate like any other
+    // move, and the swallow/arrival stages are applied from onLastHop and its
+    // timer, so the saved snapshot already carries the final state (see
+    // saveGameState) for the whole sequence.
     setPieceAnims(initAnims);
-  }, [clearMoveRecoveryTimer, pawnTiming.hopMs, isClassic, unlockMoveInteraction, spawnEscapeMarker, triggerMagicReveal, magicModeOn]); // stable — reads game/isAnimating via refs
+  }, [clearMoveRecoveryTimer, clearGateArrivalTimer, pawnTiming.hopMs, isClassic, unlockMoveInteraction, spawnEscapeMarker, triggerMagicReveal, magicModeOn, runGateArrivalCascade]); // stable — reads game/isAnimating via refs
 
   // ── Piece click ───────────────────────────────────────────────────────────
   // Non-movable pawns no longer swallow the tap — their onClick now calls here
@@ -6113,6 +6508,9 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     // Seed the threat baseline (also covers saved-game loads): pre-existing
     // threats never fire on entry, only threats created by a real move.
     threatPairsRef.current = E.detectThreats(gameRef.current.pieces);
+    // A magic gate teleport has no stage to resume: the saved state already
+    // holds the pawn's and the gate's final cells, so the board simply opens
+    // with both in place — nothing is re-rolled, nothing is lost.
     return () => { stopVoiceLines(); resumeBgmForMenu(); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -6274,7 +6672,9 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     rollingRef.current = false;
     clearRollTimers();
     clearMoveRecoveryTimer();
-  }, [clearMoveRecoveryTimer, clearRollTimers]);
+    clearGateArrivalTimer();
+    clearGateRelocateTimers();
+  }, [clearMoveRecoveryTimer, clearRollTimers, clearGateArrivalTimer, clearGateRelocateTimers]);
 
   // ── Neon only: fully pause the board while the exit modal is open ─────────
   // The modal's backdrop is intentionally semi-transparent (the board shows
@@ -6304,10 +6704,19 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       setHomeImpact(null);
       setHomeFinishVFX(null);
       setHopBursts([]);
+      // Teleport FX must not run behind the modal: stop the pending arrival and
+      // drop the flashes. The gate is left at rest; on close the move is
+      // re-applied and the sequence is recovered (see resumePausedMove).
+      clearGateArrivalTimer();
+      gateFxRef.current = false;
+      gateAwaitingArrivalRef.current = false;
+      setGateSwallow(null);
+      setGateArrival(null);
+      setGatePhase('idle');
     } else {
       resumePausedMove();
     }
-  }, [showExitConfirm, isNeon, clearMoveRecoveryTimer, resumePausedMove]);
+  }, [showExitConfirm, isNeon, clearMoveRecoveryTimer, clearGateArrivalTimer, resumePausedMove]);
 
   // ── Continue after a finish (placement play) ──────────────────────────────
   // Lifts the victory pause: the finished colour leaves the rotation (its
@@ -6335,6 +6744,13 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     setShockwave(null);
     setHomeImpact(null);
     setHomeFinishVFX(null);
+    clearGateArrivalTimer();
+    clearGateRelocateTimers();
+    gateFxRef.current = false;
+    gateAwaitingArrivalRef.current = false;
+    setGateSwallow(null);
+    setGateArrival(null);
+    setGatePhase('idle');
     const freshGame = E.createGame(config.players, config.rule === 'quick' ? 2 : 4, playerSlots);
     const newGame = config.magicMode
       ? (() => {
@@ -6355,7 +6771,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     setCaptureCounts([0, 0, 0, 0]);
     setMatchDurationMs(0);
     matchStartRef.current = Date.now();
-  }, [clearRollTimers, config.players, config.rule, config.magicMode, playerSlots, unlockMoveInteraction]);
+  }, [clearRollTimers, clearGateArrivalTimer, clearGateRelocateTimers, config.players, config.rule, config.magicMode, playerSlots, unlockMoveInteraction]);
 
   // ── Placement play availability — while the victory pause is up, how many
   // colours are still on the board? Two or more → the match can be continued
@@ -6535,6 +6951,11 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
               onEscapeMarkerDone={removeEscapeMarker}
               hiddenMagicKind={magicRevealController.active?.kind ?? null}
               magicMode={config.magicMode === true}
+              gateSwallow={gateSwallow}
+              gateArrival={gateArrival}
+              onGateSwallowDone={clearGateSwallow}
+              onGateArrivalDone={clearGateArrival}
+              gatePhase={gatePhase}
             />
           </div>
 
