@@ -1,4 +1,5 @@
 import { MAIN_PATH, PLAYER_STARTS, SAFE_SET, TRACK_SIZE, getGridPos } from '../ludo-engine';
+import { magicGateCellKey, magicGateEligibleCells } from './magic-gate';
 
 export type MagicDieKind = 'normal' | 'red';
 export type MagicDieFace = 1 | 2 | 3 | 4 | 5 | 6;
@@ -28,13 +29,11 @@ export interface MagicForcedMove {
 
 /**
  * The shared eligibility rule for a magic marker's board cell: every regular
- * track cell that is neither a safe square nor a player start. Used for the
- * initial placement and reused verbatim by NORMAL-die relocation.
+ * track cell that is neither a safe square nor a player start. It is shared
+ * with the teleport gate so all board magic items use one placement rule.
  */
 export function magicDieEligibleCells(): readonly (readonly [number, number])[] {
-  return MAIN_PATH.filter((_, index) =>
-    !SAFE_SET.has(index) && !(PLAYER_STARTS as readonly number[]).includes(index),
-  );
+  return magicGateEligibleCells();
 }
 
 /**
@@ -64,13 +63,21 @@ export function rollMagicDieValue(): MagicDieFace {
   return (Math.floor(Math.random() * 6) + 1) as MagicDieFace;
 }
 
-/** Pick two distinct regular track cells; invoked only for a new Magic Mode game. */
-export function createMagicDicePlacements(): readonly MagicDiePlacement[] {
-  const remaining = [...magicDieEligibleCells()];
-  const normalIndex = Math.floor(Math.random() * remaining.length);
-  const [normalCell] = remaining.splice(normalIndex, 1);
-  const redIndex = Math.floor(Math.random() * remaining.length);
-  const [redCell] = remaining.splice(redIndex, 1);
+/**
+ * Pick two distinct regular track cells; invoked only for a new Magic Mode
+ * game. New markers avoid the gate's starting cell so the two gameplay items
+ * never visually overlap at match start.
+ */
+export function createMagicDicePlacements(
+  blockedCells: readonly (readonly [number, number])[] = [],
+): readonly MagicDiePlacement[] {
+  const blocked = new Set(blockedCells.map(magicGateCellKey));
+  const remaining = magicDieEligibleCells().filter(cell => !blocked.has(magicGateCellKey(cell)));
+  const source = remaining.length >= 2 ? remaining : [...magicDieEligibleCells()];
+  const normalIndex = Math.floor(Math.random() * source.length);
+  const [normalCell] = source.splice(normalIndex, 1);
+  const redIndex = Math.floor(Math.random() * source.length);
+  const [redCell] = source.splice(redIndex, 1);
 
   return [
     { kind: 'normal', cell: [normalCell[0], normalCell[1]], face: (Math.floor(Math.random() * 6) + 1) as MagicDieFace },

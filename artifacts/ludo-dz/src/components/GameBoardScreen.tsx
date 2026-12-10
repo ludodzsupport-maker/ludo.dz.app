@@ -22,7 +22,8 @@ import { MagicGate } from './magic/MagicGate';
 import { MagicDieRevealOverlay } from './magic/MagicDieRevealOverlay';
 import { useMagicDieReveal } from './magic/useMagicDieReveal';
 import { createMagicDicePlacements } from '../lib/magic/magic-dice';
-import { applyMagicPostMove, applyRedBackwardMove, resolveMagicForcedMove } from '../lib/magic/magic-post-move';
+import { createMagicGatePlacement, MAGIC_GATE_INITIAL_CELL } from '../lib/magic/magic-gate';
+import { applyMagicGatePostMove, applyMagicPostMove, applyRedBackwardMove, resolveMagicForcedMove } from '../lib/magic/magic-post-move';
 import type { GameConfig } from './GameConfigOverlay';
 import { supportsDvh } from '../lib/utils';
 import {
@@ -2960,6 +2961,7 @@ const BoardSVG = memo(function BoardSVG({
   // Classic palette: uses module-level CL_SOLID / CL_LIGHT / CL_BORDER / CL_ARROW
   // DZ palette: uses ../lib/board-theme-dz (Phase 1 — base colors only)
   const pieces      = game.pieces;
+  const magicGateCell = game.magicGate?.cell ?? MAGIC_GATE_INITIAL_CELL;
 
   const piecePositions = useMemo(
     () => pieces.map(p => {
@@ -4824,7 +4826,13 @@ const BoardSVG = memo(function BoardSVG({
         />
       )}
 
-      {magicMode && <MagicGate x={3.5} y={6.5} paused={isPaused} />}
+      {magicMode && (
+        <MagicGate
+          x={magicGateCell[1] + 0.5}
+          y={magicGateCell[0] + 0.5}
+          paused={isPaused}
+        />
+      )}
       {isFlag && <FlagSplatLayer pieceAnims={pieceAnims} />}
 
       {/* ── Pieces ── each PawnToken manages its own dual-control animation ── */}
@@ -5173,9 +5181,20 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     [config.players, config.humanColor, config.excludedColor],
   );
   const initialGame = useMemo(() => {
-    if (initialSnapshot?.game) return E.normalizeGameState(initialSnapshot.game, playerSlots);
-    const freshGame = E.createGame(config.players, config.rule === 'quick' ? 2 : 4, playerSlots);
-    return config.magicMode ? { ...freshGame, magicDice: createMagicDicePlacements() } : freshGame;
+    const normalized = initialSnapshot?.game
+      ? E.normalizeGameState(initialSnapshot.game, playerSlots)
+      : E.createGame(config.players, config.rule === 'quick' ? 2 : 4, playerSlots);
+    if (!config.magicMode) return normalized;
+
+    // The gate is part of the game state, not a visual constant. Older Magic
+    // Mode saves did not have this field, so upgrade them to the original
+    // visual location without disturbing their pawns, dice or turn.
+    const magicGate = normalized.magicGate ?? createMagicGatePlacement();
+    return {
+      ...normalized,
+      magicGate,
+      magicDice: normalized.magicDice ?? createMagicDicePlacements([magicGate.cell]),
+    };
   }, [initialSnapshot, config.players, config.rule, config.magicMode, playerSlots]);
   const [game, setGame]             = useState<E.GameState>(() => initialGame);
   const [rolling, setRolling]       = useState(false);
@@ -5232,7 +5251,10 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   // board is paused, so without this the move would never complete.
   const moveCommitRef = useRef<{
     commit: () => void;
+    state: E.GameState;
     captured: { pid: string; player: number; index: number } | null;
+    /** Gate teleports are already fully decided before their hop animation. */
+    teleported: boolean;
   } | null>(null);
 
   // ── Match stats (additive, local to this screen) — feeds VictoryScreen ────
@@ -5426,7 +5448,13 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       savedAt: new Date().toISOString(),
       config,
       boardStyle,
-      game: gameRef.current,
+      // A teleport's destination and relocated gate are chosen before the
+      // ordinary hop animation starts. If the player saves during that hop,
+      // persist that already-decided final state instead of rolling either
+      // random choice again after resume.
+      game: moveCommitRef.current?.teleported && isAnimatingRef.current
+        ? moveCommitRef.current.state
+        : gameRef.current,
       lastDice,
       speedDice: diceSpeed,
       speedPawns: pawnSpeed,
@@ -5677,6 +5705,8 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     let nextState: E.GameState;
     let magicValue: number | null;
     let pTo: number;
+    let animationToRel: number;
+    let teleported = false;
     let steps: HopStep[];
 
     if (magicForcedNow && magicForcedNow.pawnId === pid && magicForcedNow.kind === 'red') {
@@ -5689,23 +5719,55 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       nextState = redResult.state;
       magicValue = null;
       pTo = redResult.toRel;
+      animationToRel = pTo;
       steps = buildBackwardHopPath(ps, redResult.fromRel, redResult.toRel);
     } else {
       const rawNext = E.doMove(currentGame, pid);
-      pTo = rawNext.pieces.find(p => p.player === ps && p.index === is)!.relPos;
+      const rawPTo = rawNext.pieces.find(p => p.player === ps && p.index === is)!.relPos;
+      pTo = rawPTo;
+      animationToRel = rawPTo;
 
       if (magicForcedNow && magicForcedNow.pawnId === pid) {
-        // 4A NORMAL: forward forced move, turn fixed up by rule 3.
+        // 4A NORMAL: forward forced move, turn fixed up by rule 3. Forced
+        // magic moves intentionally bypass the gate so one move can never
+        // trigger a second teleport.
         nextState = resolveMagicForcedMove(currentGame, rawNext, forcedMove?.earnedExtra);
         magicValue = null;
       } else {
-        ({ state: nextState, magicValue } = applyMagicPostMove(currentGame, rawNext, {
-          pid, pFrom, pTo, magicMode: magicModeOn,
-        }));
+        // Resolve the gate first. If it fires, the same post-move magic-item
+        // seam is run against the pawn's NEW cell, so a die marker (and future
+        // magic items) works only after teleport arrival. Keep the OFF path on
+        // today's direct landing seam with no gate work at all.
+        if (magicModeOn) {
+          const gateResult = applyMagicGatePostMove(currentGame, rawNext, {
+            pid, pFrom, pTo: rawPTo, magicMode: true,
+          });
+          teleported = gateResult.teleported;
+          if (teleported && gateResult.toRel !== null) {
+            pTo = gateResult.toRel;
+            animationToRel = rawPTo; // animate the ordinary approach to the gate; teleport is instant for now
+            ({ state: nextState, magicValue } = applyMagicPostMove(currentGame, gateResult.state, {
+              pid,
+              pFrom: gateResult.fromRel ?? rawPTo,
+              pTo,
+              magicMode: true,
+            }));
+          } else {
+            ({ state: nextState, magicValue } = applyMagicPostMove(currentGame, rawNext, {
+              pid, pFrom, pTo: rawPTo, magicMode: true,
+            }));
+          }
+        } else {
+          ({ state: nextState, magicValue } = applyMagicPostMove(currentGame, rawNext, {
+            pid, pFrom, pTo: rawPTo, magicMode: false,
+          }));
+        }
       }
 
-      // Build the corner-smoothed hop path
-      steps = buildHopPath(ps, is, pFrom, pTo);
+      // Build the corner-smoothed hop path. A teleport still approaches the
+      // gate through the normal move path, then snaps to the precomputed final
+      // destination when the landing state commits.
+      steps = buildHopPath(ps, is, pFrom, animationToRel);
     }
 
     // Seed startX/startY from the actual rendered position (getPieceXY) so that
@@ -5725,9 +5787,11 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     // verbatim on close (see resumePausedMove). Overwritten by each new move.
     moveCommitRef.current = {
       commit: () => setGame(nextState),
+      state: nextState,
       captured: capturedPid && capturedP
         ? { pid: capturedPid, player: capturedP.player, index: capturedP.index }
         : null,
+      teleported,
     };
 
     // ── Match stats — increments exactly once per real move (this function
@@ -5738,8 +5802,11 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       setCaptureCounts(prev => { const next = [...prev]; next[ps] = (next[ps] ?? 0) + 1; return next; });
     }
 
-    const captorNeon   = E.PLAYER_NEONS[ps];
-    const lastStep     = steps.length > 0 ? steps[steps.length - 1] : null;
+    const captorNeon = E.PLAYER_NEONS[ps];
+    const teleportLanding = teleported ? E.getGridPos(ps, pTo) : null;
+    const lastStep = teleported && teleportLanding
+      ? { x: teleportLanding[1] + 0.5, y: teleportLanding[0] + 0.5 }
+      : (steps.length > 0 ? steps[steps.length - 1] : null);
     const isHomeFinish = pTo === E.FINISHED_POS;
     const previousDanger = dangerPiecesRef.current;
     const nextDanger = getDangerSet(nextState.pieces, nextState.playerSlots);
@@ -6269,7 +6336,12 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     setHomeImpact(null);
     setHomeFinishVFX(null);
     const freshGame = E.createGame(config.players, config.rule === 'quick' ? 2 : 4, playerSlots);
-    const newGame = config.magicMode ? { ...freshGame, magicDice: createMagicDicePlacements() } : freshGame;
+    const newGame = config.magicMode
+      ? (() => {
+          const magicGate = createMagicGatePlacement();
+          return { ...freshGame, magicGate, magicDice: createMagicDicePlacements([magicGate.cell]) };
+        })()
+      : freshGame;
     setGame(newGame);
     dangerPiecesRef.current = getDangerSet(newGame.pieces, newGame.playerSlots);
     threatPairsRef.current = E.detectThreats(newGame.pieces);
