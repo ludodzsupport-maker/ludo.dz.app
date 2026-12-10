@@ -439,7 +439,9 @@ function getPieceXY(piece: E.Piece, all: E.Piece[]): [number, number] {
 
 // ─── Die face — true CSS 3D cube with 6 dot-faces ────────────────────────────
 // Cube rotation (rotateX, rotateY) so each face value faces the camera.
-// Standard dice: 1-front, 6-back, 2-right, 5-left, 3-top, 4-bottom.
+// Layout: 1-front, 6-back, 2-right, 5-left, 3-bottom, 4-top (CSS y points
+// down: rotateX(-90deg) puts face 3 underneath, so +90° X brings it to view).
+// The magic reveal's DiceSpinEnds follows this same layout.
 const FACE_SHOW: Record<number, [number, number]> = {
   1: [0, 0], 2: [0, -90], 3: [90, 0], 4: [-90, 0], 5: [0, 90], 6: [0, 180],
 };
@@ -465,6 +467,11 @@ function DieFace({
   const opacity = dim ? 0.82 : 1;
   const ctrl    = useAnimationControls();
   const half    = size / 2;
+  // Mount pose = current face. framer reads `initial` only at mount, and the
+  // safety-stop's first ctrl.set() creates its motion values without
+  // scheduling a paint — so a die mounted on a value other than 1 (e.g. a
+  // resumed game) would otherwise keep showing face 1 until its next roll.
+  const [rx0, ry0] = FACE_SHOW[Math.max(1, Math.min(6, value))] ?? [0, 0];
 
   // ── Rolling: multi-axis 3D tumble — 9 keyframes that each cycle ends at
   //    (720°, −720°, 0°) so the cube is visually at the neutral orientation
@@ -520,7 +527,7 @@ function DieFace({
     <div style={{ width: size, height: size, position: 'relative', opacity }}>
       <motion.div
         animate={ctrl}
-        initial={{ rotateX: 0, rotateY: 0, rotateZ: 0, scale: 1 }}
+        initial={{ rotateX: rx0, rotateY: ry0, rotateZ: 0, scale: 1 }}
         style={{
           width: size, height: size,
           position: 'relative',

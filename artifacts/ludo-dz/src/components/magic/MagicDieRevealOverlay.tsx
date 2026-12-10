@@ -75,13 +75,15 @@ const EDGE_AIR_CELLS = 1.7;
  * Landing angles per face value: die value → final [rotateX, rotateY], both
  * carrying one to two full turns for the spin. Each pair is the inverse of the
  * face's own placement (magicDieFaceTransform), so the cube finishes with
- * exactly that face towards the camera.
+ * exactly that face towards the camera. Face 3 sits on the cube's BOTTOM and
+ * face 4 on its TOP (see magicDieFaceTransform), so 3 lands on a net +90° X
+ * turn and 4 on a net −90° — the same pairing as the corner die's FACE_SHOW.
  */
 export const DiceSpinEnds = {
   1: [720, 720], // net (  0°,   0°) → 1 front
   2: [720, 630], // net (  0°, 270°) → 2 right
-  3: [630, 720], // net (270°,   0°) → 3 top
-  4: [450, 720], // net ( 90°,   0°) → 4 bottom
+  3: [450, 720], // net ( 90°,   0°) → 3 bottom
+  4: [630, 720], // net (270°,   0°) → 4 top
   5: [720, 450], // net (  0°,  90°) → 5 left
   6: [900, 720], // net (180°,   0°) → 6 back
 } as const satisfies Record<1 | 2 | 3 | 4 | 5 | 6, readonly [number, number]>;
