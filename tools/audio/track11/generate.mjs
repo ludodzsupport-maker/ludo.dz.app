@@ -27,6 +27,17 @@ const PARAMS = {
   bars: 16,
   sampleRate: 44100,
   mp3BitrateKbps: 192,
+  // Track-11-only gapless MP3 frame treatment. The 286-sample silent encoder
+  // pre-roll is included in the LAME delay tag (576 + 286 = 862); decoder
+  // synthesis trims a further 529 samples. One trailing encoder frame is
+  // discarded, leaving no end padding and an exact totalSamples decode.
+  mp3Gapless: {
+    preRollSilenceSamples: 286,
+    baseEncoderDelaySamples: 576,
+    decoderSynthesisDelaySamples: 529,
+    endPaddingSamples: 0,
+    discardTrailingFrames: 1,
+  },
   seed: 20261211,
   swing: 0.04, // slight swing: odd 16th slots delayed by this fraction of a quarter note
 
@@ -61,7 +72,7 @@ const PARAMS = {
       'Cm9': [63, 67, 70, 74],    // Eb4 G4 Bb4 D5
       'Fm9': [68, 72, 75, 79],    // Ab4 C5 Eb5 G5
       'Abmaj9': [72, 75, 79, 82], // C5 Eb5 G5 Bb5
-      'G7(b9)': [71, 74, 77, 80], // B4 D5 F5 Ab5 (raised 7th B + b9 Ab)
+      'G7(b9)': [71, 74, 77], // B4 D5 F5; b9 Ab stays in bass/hook turn, not the sustained Rhodes voicing
     },
     // Vintage string-synth pad voicings (low gain, under the Rhodes).
     padVoicings: {
@@ -179,29 +190,40 @@ const PARAMS = {
     barA: [
       [0, 67, 2],   // G4 (5)
       [2, 70, 1],   // Bb4 (b7)
-      [3, 72, 3],   // C5 (1)
+      [3, 72, 3],   // C5 (1), except on G7(b9) bars
       [6, 70, 2],   // Bb4 (b7)
       [8, 67, 3],   // G4 (5)
       [12, 65, 1],  // F4 (4) — leaves the "and of 4" gap for the answer
     ],
+    // Dominant-only A phrase: keep the contour, but use D5 (2, the G7 fifth)
+    // at slot 3 instead of C5 (11), avoiding C5/B4's semitone rub on G7(b9).
+    barADominant: [
+      [0, 67, 2],   // G4 (5)
+      [2, 70, 1],   // Bb4 (b7)
+      [3, 74, 3],   // D5 (2; G7 fifth), on the shared swung slot
+      [6, 70, 2],   // Bb4 (b7)
+      [8, 67, 3],   // G4 (5)
+      [12, 65, 1],  // F4 (4)
+    ],
     // Bar B: Eb5 D5 C5 Bb4 G4———  (degrees b3 2 1 b7 5———)
     barB: [
-      [0, 75, 3],   // Eb5 (b3)
+      [0, 75, 2.5], // Eb5 (b3), leaves a clean release before swung D5 at slot 3
       [3, 74, 1],   // D5 (2)
       [4, 72, 2],   // C5 (1)
       [6, 70, 2],   // Bb4 (b7)
       [8, 67, 4],   // G4 (5) — held; the answer fills the end of the bar
     ],
-    // Bar B' (phrase-end variation, over G7): Ab4 B4 C5 B4 C5 Ab4 G4——
-    // (degrees b6 7 1 7 1 b6 5) — Hijaz turn Ab-B + raised 7th.
+    // Bar B' (phrase-end variation, over G7): Ab4 B4 D5 B4 D5 Ab4 G4——
+    // (degrees b6 7 2 7 2 b6 5). D5 is the G7 fifth; the former C5 (11)
+    // formed a sustained semitone against B4 on beats 2 and 3.
     barBVariation: [
-      [0, 68, 2],   // Ab4 (b6)
+      [0, 68, 2],   // Ab4 (b6 / G7 b9 colour)
       [2, 71, 2],   // B4 (raised 7th)
-      [4, 72, 2],   // C5 (1)
+      [4, 74, 2],   // D5 (2; G7 fifth)
       [6, 71, 1],   // B4 (raised 7th)
-      [8, 72, 2],   // C5 (1)
+      [8, 74, 2],   // D5 (2; G7 fifth)
       [10, 68, 2],  // Ab4 (b6)
-      [12, 67, 2],  // G4 (5) — small gap for the answer fill
+      [12, 67, 1],  // G4 (5) — leaves a clean gap before the phrase-end answer
     ],
     // Bar B2 (light bounce variation): Eb5 F5 Eb5 C5 Bb4 G4———
     barBVariation2: [
@@ -219,7 +241,6 @@ const PARAMS = {
   // Algerian modal ornaments: quick grace notes, a touch of the raised 7th.
   // [phrase name, slot, grace MIDI, optional list of repeats]
   hookGraceNotes: [
-    ['A', 3, 71, [4, 8]],   // B4 raised-7th grace into C5, G7 phrase ends only
     ['B', 0, 74, null],     // D5 grace into Eb5 (raï appoggiatura)
     ["B'", 2, 68, null],    // Ab4 grace into B4 (Hijaz lean)
   ],
@@ -246,21 +267,25 @@ const PARAMS = {
   // stabs answer some B bars; the B' phrase ends get a short Hijaz flute fill.
   answerPhrases: {
     barA: [
-      [14, 72, 1.2], // C5 (offbeat answer)
-      [15, 70, 1.2], // Bb4
+      [14, 72, 1.0], // C5 (offbeat answer)
+      [15, 70, 0.5], // Bb4; short tail clears the next downbeat
+    ],
+    barADominant: [
+      [14, 74, 1.0], // D5 (G7 fifth)
+      [15, 67, 0.5], // G4 (root); clears the B' pickup at the next bar
     ],
     barB: [], // answered by a soft brass stab instead (see brassStabs.hits)
     barBVariation: [
       [14, 68, 0.5],   // Ab4
       [14.5, 71, 0.5], // B4 (raised 7th)
-      [15, 72, 1.2],   // C5 — Hijaz fill leads back to the hook
+      [15, 72, 0.6],   // C5 — short Hijaz resolution before the loop join
     ],
     barBVariation2: [], // answered by the bar-12 brass stab
   },
   answerFluteLevelDb: -19.5,
   answerFluteTimbre: {
     attackSec: 0.03,
-    releaseSec: 0.12,
+    releaseSec: 0.02,
     vibratoDelaySec: 0.1,
     vibratoHz: 5.6,
     vibratoCents: 15,
@@ -316,6 +341,84 @@ const PARAMS = {
     harmonicGains: [1, 0.52, 0.3, 0.17, 0.09, 0.05], // string-machine saw stack
     lowpassHz: 2300,
     outputSoftness: 0.9,
+  },
+
+  // ── Continuous low-mid counter-melody (warm analog string/flute lead) ──────
+  // One monophonic 4-bar A/B/A/B motif, reharmonized to each 2-bar chord cell,
+  // entering at bar 7. Bar-A cells use three long chord tones; bar-B cells
+  // answer them, thinning to one held tone under the busy B' hook/answer. A
+  // small variation begins 8 bars after entry (bars 15-16); the final G3 slide
+  // is folded onto the loop start.
+  // Note event format: [16th-slot, MIDI note, duration in 16th slots].
+  counterMelody: {
+    entryBar: 7,
+    arrangementBars: [7,8,9,10,11,12,13,14,15,16],
+    phraseBars: 4,
+    variationEveryBars: 8,
+    variationBars: [15,16],
+    variationNotesByBar: {
+      15: [[4, 55, 4], [8, 62, 4], [12, 62, 1.4]], // phrase-end D4 lift; yields to the D5 answer
+      16: [[4, 55, 4.5]], // gentle shorter G3 hold under the final B' turn
+    },
+    levelDb: -22.5, // 9.5 dB below the hook's normal-note level
+    pan: -0.12,
+    notesByHarmony: {
+      'Cm9': {
+        // bar A motif: G3 C4 G3; bar B: G3 G3 C4 (Bb3 grace) C4
+        barA: [[4, 55, 4], [8, 60, 4], [12, 55, 3]],
+        barB: [[0, 55, 4], [4, 55, 4], [8, 60, 3.66], [12, 60, 3]],
+      },
+      'Fm9': {
+        // bar A motif: Eb3 F3 Eb3; light-bounce B2: Ab3 G3 F3 Eb3
+        barA: [[4, 51, 4], [8, 53, 4], [12, 51, 3]],
+        barBVariation2: [[0, 56, 4], [4, 55, 4], [8, 53, 4], [12, 51, 3]],
+      },
+      'Abmaj9': {
+        // bar A motif: Ab3 C4 G3; bar B: G3 G3 C4 C4 Bb3
+        // Lower chord tones clear the hook's C5/Bb4 pickup at beat 2.
+        barA: [[4, 56, 4], [8, 60, 4], [12, 55, 4]],
+        barB: [[0, 55, 4], [4, 55, 4], [8, 60, 3.66], [12, 58, 2]],
+      },
+      'G7(b9)': {
+        // Dominant A: rest through hook pickup, then G3-D4-G3.
+        // B': one sustained G3 response in the hook's open middle.
+        barA: [[4, 55, 4], [8, 62, 4], [12, 55, 1.4]],
+        barBVariation: [[4, 55, 5]],
+      },
+    },
+    // Phrase-end raï grace notes, each stepping into the following chord tone:
+    // [bar, slot, MIDI, durationSlots, levelDbOffset]
+    phraseEndGraceNotes: [
+      [10, 11.5, 58, 0.34, -4], // Bb3 -> C4 at the Cm9 phrase end
+      [14, 11.5, 60, 0.34, -4], // C4 -> Bb3 at the Abmaj9 phrase end
+    ],
+    // Final short portamento is part of the loop tail; tail-fold puts its G3
+    // resolution on bar 1 without adding a second voice or a new arrangement.
+    loopTailSlide: {
+      bar: 16,
+      slot: 15.5,
+      note: 55, // G3 (5)
+      durationSlots: 1.5,
+      slideFromMidi: 62, // D4 (2)
+      slideSec: 0.045,
+      levelDbOffset: -4,
+    },
+    timbre: {
+      attackSec: 0.038,
+      releaseSec: 0.075,
+      graceAttackSec: 0.006,
+      portamentoSec: 0.065,
+      portamentoMaxSemitones: 4,
+      swingLegatoToleranceSec: 0.026,
+      vibratoDelaySec: 0.18,
+      vibratoHz: 4.4,
+      vibratoCents: 4,
+      detuneCents: 3,
+      detunedMix: 0.16,
+      harmonicGains: [1, 0.25, 0.09, 0.03, 0.01],
+      lowpassHz: 2400,
+      outputSoftness: 0.9,
+    },
   },
 
   // ── Rhythm / percussion (4/4, 16th grid, slight swing) ────────────────────
@@ -490,6 +593,7 @@ const PARAMS = {
   // ceiling/ratio are set to keep true peak below -3 dBTP at -16 LUFS.
   masterLimiter: { ceiling: 0.5, ratio: 8 },
   seamCrossfadeMs: 50,
+  seamRepairMs: 5, // smooth residual end-to-start difference after the cyclic blend
   // Release/reverb tail overhang folded back onto the loop start (seconds).
   tailFoldSec: 2.0,
 };
@@ -753,6 +857,88 @@ function padChord(chordName, timeSec) {
   });
 }
 
+// ── Monophonic warm analog-string counter-melody ─────────────────────────────
+function renderCounterMelody(events) {
+  const T = PARAMS.counterMelody.timbre;
+  const out = new Float32Array(left.length);
+  if (!events.length) return out;
+
+  const ordered = events
+    .map((event) => ({ ...event, startSample: Math.round(stepTime(event.bar, event.slot) * sr) }))
+    .sort((a, b) => a.startSample - b.startSample || a.note - b.note);
+  const filterAlpha = 1 - Math.exp(-2 * Math.PI * T.lowpassHz / sr);
+  const detuneRatio = 2 ** (T.detuneCents / 1200);
+  const vibratoRatio = 2 ** (T.vibratoCents / 1200) - 1;
+  let phase = 0;
+  let detunedPhase = 0;
+  let low = 0;
+  let previousEndSample = null;
+  let previousNote = null;
+  const maxLegatoGap = Math.round(T.swingLegatoToleranceSec * sr);
+  const releaseSamplesTotal = Math.round(T.releaseSec * sr);
+
+  for (let eventIndex = 0; eventIndex < ordered.length; eventIndex++) {
+    const event = ordered[eventIndex];
+    const next = ordered[eventIndex + 1];
+    const nextStartSample = next ? next.startSample : left.length;
+    const declaredEnd = event.startSample + Math.max(1, Math.round(event.durationSlots * sixteenthSec * sr));
+    const declaredGap = nextStartSample - declaredEnd;
+    const isSwingLegato = declaredGap > 0 && declaredGap <= maxLegatoGap;
+    const noteEndSample = Math.min(nextStartSample, isSwingLegato ? nextStartSample : declaredEnd);
+    const releaseSamples = noteEndSample < nextStartSample
+      ? Math.min(releaseSamplesTotal, nextStartSample - noteEndSample)
+      : 0;
+    const renderEndSample = Math.min(left.length, noteEndSample + releaseSamples);
+    const connected = previousEndSample !== null && Math.abs(event.startSample - previousEndSample) <= 1;
+    const targetMidi = event.note;
+    const sourceMidi = event.slideFromMidi ?? (
+      connected && Math.abs(targetMidi - previousNote) <= T.portamentoMaxSemitones
+        ? previousNote
+        : targetMidi
+    );
+    const sourceHz = midiHz(sourceMidi);
+    const targetHz = midiHz(targetMidi);
+    const slideSec = event.slideSec ?? (sourceMidi !== targetMidi ? T.portamentoSec : 0);
+    const slideSamples = Math.max(1, Math.round(slideSec * sr));
+    const eventLevel = amp(PARAMS.counterMelody.levelDb + (event.levelDbOffset || 0));
+    const attackSec = event.isGrace ? T.graceAttackSec : T.attackSec;
+    const attackSamples = Math.max(1, Math.round(attackSec * sr));
+    if (!connected) low = 0;
+
+    for (let sample = event.startSample; sample < renderEndSample; sample++) {
+      const sinceStart = sample - event.startSample;
+      const inNote = sample < noteEndSample;
+      const attack = connected ? 1 : Math.min(1, sinceStart / attackSamples);
+      const release = inNote || releaseSamples === 0
+        ? 1
+        : Math.max(0, 1 - (sample - noteEndSample + 1) / releaseSamples);
+      const envelope = attack * release;
+      const glide = slideSec > 0 && sinceStart < slideSamples
+        ? Math.min(1, sinceStart / slideSamples)
+        : 1;
+      const frequency = sourceHz * (targetHz / sourceHz) ** glide;
+      const vibratoEnvelope = Math.max(0, Math.min(1, (sinceStart / sr - T.vibratoDelaySec) / T.vibratoDelaySec));
+      const vibrato = 1 + vibratoRatio * vibratoEnvelope * Math.sin(2 * Math.PI * T.vibratoHz * sinceStart / sr);
+      phase += 2 * Math.PI * frequency * vibrato / sr;
+      detunedPhase += 2 * Math.PI * frequency * detuneRatio * vibrato / sr;
+      let tone = 0;
+      for (let harmonic = 0; harmonic < T.harmonicGains.length; harmonic++) {
+        const multiplier = harmonic + 1;
+        tone += T.harmonicGains[harmonic] * (
+          Math.sin(phase * multiplier) * (1 - T.detunedMix) +
+          Math.sin(detunedPhase * multiplier) * T.detunedMix
+        );
+      }
+      low += filterAlpha * (tone - low);
+      out[sample] = Math.tanh(low * T.outputSoftness) * envelope * eventLevel;
+    }
+
+    previousEndSample = noteEndSample;
+    previousNote = targetMidi;
+  }
+  return out;
+}
+
 // ── Tight 808-style kick ────────────────────────────────────────────────────
 function kickHit(timeSec, levelDb, pan = PARAMS.instrumentPans.kick) {
   const T = PARAMS.percussionTimbres.kick;
@@ -946,6 +1132,8 @@ function chordForBar(bar) {
   return PARAMS.harmony.chordNames[chordIndex];
 }
 
+const counterMelodyEvents = [];
+
 // ── Render 16 bars (plus tail overhang for the fold-back) ───────────────────
 for (let bar = 1; bar <= PARAMS.bars; bar++) {
   const timeAt = (slot) => stepTime(bar, slot);
@@ -1017,12 +1205,47 @@ for (let bar = 1; bar <= PARAMS.bars; bar++) {
   const useVariation2 = isSecondBar && PARAMS.hookVariation2OnRepeats.includes(repeatNumber);
   const phraseName = !isSecondBar ? 'A' : (useVariation ? "B'" : useVariation2 ? 'B2' : 'B');
   const hookPhrase = !isSecondBar
-    ? PARAMS.hookPhrases.barA
+    ? (chordName === 'G7(b9)' ? PARAMS.hookPhrases.barADominant : PARAMS.hookPhrases.barA)
     : (useVariation ? PARAMS.hookPhrases.barBVariation : useVariation2 ? PARAMS.hookPhrases.barBVariation2 : PARAMS.hookPhrases.barB);
   const answerKey = !isSecondBar
-    ? 'barA'
+    ? (chordName === 'G7(b9)' ? 'barADominant' : 'barA')
     : (useVariation ? 'barBVariation' : useVariation2 ? 'barBVariation2' : 'barB');
   const answerPhrase = PARAMS.answerPhrases[answerKey];
+
+  // The counter-line shares the exact stepTime swing grid used by hook, bass,
+  // drums and keys; it has no per-note humanization or hidden timing offset.
+  if (isActive(bar, PARAMS.counterMelody.arrangementBars)) {
+    const phraseBar = (bar - PARAMS.counterMelody.entryBar) % PARAMS.counterMelody.phraseBars;
+    const isPhraseSecondBar = phraseBar % 2 === 1;
+    const linePhraseKey = !isPhraseSecondBar
+      ? 'barA'
+      : (useVariation ? 'barBVariation' : useVariation2 ? 'barBVariation2' : 'barB');
+    const lineHarmony = PARAMS.counterMelody.notesByHarmony[chordName];
+    const firstVariationBar = PARAMS.counterMelody.entryBar + PARAMS.counterMelody.variationEveryBars;
+    const inVariationWindow = bar >= firstVariationBar && PARAMS.counterMelody.variationBars.includes(bar);
+    const barOverride = inVariationWindow ? PARAMS.counterMelody.variationNotesByBar[bar] : null;
+    const lineNotes = barOverride || lineHarmony[linePhraseKey] || [];
+    for (const [slot, note, durationSlots, levelDbOffset = 0] of lineNotes) {
+      counterMelodyEvents.push({ bar, slot, note, durationSlots, levelDbOffset });
+    }
+    for (const [ornamentBar, slot, note, durationSlots, levelDbOffset] of PARAMS.counterMelody.phraseEndGraceNotes) {
+      if (ornamentBar === bar) {
+        counterMelodyEvents.push({ bar, slot, note, durationSlots, levelDbOffset, isGrace: true });
+      }
+    }
+    const tailSlide = PARAMS.counterMelody.loopTailSlide;
+    if (tailSlide.bar === bar) {
+      counterMelodyEvents.push({
+        bar: tailSlide.bar,
+        slot: tailSlide.slot,
+        note: tailSlide.note,
+        durationSlots: tailSlide.durationSlots,
+        slideFromMidi: tailSlide.slideFromMidi,
+        slideSec: tailSlide.slideSec,
+        levelDbOffset: tailSlide.levelDbOffset,
+      });
+    }
+  }
 
   if (isActive(bar, PARAMS.arrangement.hookBars)) {
     for (const [slot, note, lengthSixteenths] of hookPhrase) {
@@ -1059,6 +1282,10 @@ for (let bar = 1; bar <= PARAMS.bars; bar++) {
     doot(timeAt(PARAMS.cartoonAccents.slot));
   }
 }
+
+// Render one continuous monophonic lane, including the phrase-end graces and
+// the final slide into the tail buffer. No layered note voices are created.
+placeMono(0, renderCounterMelody(counterMelodyEvents), 1, PARAMS.counterMelody.pan);
 
 // Fold the release tail that rings past the loop end back onto the loop start,
 // so sustained material (pad/Rhodes/hook releases) wraps exactly as it would
@@ -1109,6 +1336,24 @@ for (let i = 0; i < totalSamples; i++) {
   right[i] = sampleR;
 }
 
+// The equal-power cyclic blend works on a head/tail window. Its last sample
+// can still differ slightly from sample zero, so taper that residual over a
+// short PARAMS-sized edge window without changing the loop length.
+const wrapJumpBeforeRepair = Math.max(
+  Math.abs(left[0] - left[totalSamples - 1]),
+  Math.abs(right[0] - right[totalSamples - 1]),
+);
+const seamRepairSamples = Math.min(totalSamples, Math.round(sr * PARAMS.seamRepairMs / 1000));
+const seamCorrectionLeft = left[0] - left[totalSamples - 1];
+const seamCorrectionRight = right[0] - right[totalSamples - 1];
+for (let i = 0; i < seamRepairSamples; i++) {
+  const u = (i + 1) / seamRepairSamples;
+  const weight = u * u * (3 - 2 * u);
+  const index = totalSamples - seamRepairSamples + i;
+  left[index] += seamCorrectionLeft * weight;
+  right[index] += seamCorrectionRight * weight;
+}
+
 // PCM-domain seam diagnostics (pre-encode), for the loop-join report.
 const rms = (from, to) => {
   let sum = 0;
@@ -1119,17 +1364,23 @@ const wrapJump = Math.max(Math.abs(left[0] - left[totalSamples - 1]), Math.abs(r
 const first50 = rms(0, fadeSamples * 2);
 const last50 = rms(totalSamples - fadeSamples * 2, totalSamples);
 
-// Stereo 192 kb/s MP3, matching the existing procedural background tracks.
+// Stereo 192 kb/s MP3. Track 11 adds a short silent pre-roll only to the
+// encoder input; the Info/LAME frame below marks it as delay, not audible audio.
 const encoder = new lamejs.Mp3Encoder(2, sr, PARAMS.mp3BitrateKbps);
 const encodedChunks = [];
 const blockSamples = 1152;
-for (let offset = 0; offset < totalSamples; offset += blockSamples) {
-  const count = Math.min(blockSamples, totalSamples - offset);
+const preRollSamples = PARAMS.mp3Gapless.preRollSilenceSamples;
+const samplesToEncode = totalSamples + preRollSamples;
+for (let offset = 0; offset < samplesToEncode; offset += blockSamples) {
+  const count = Math.min(blockSamples, samplesToEncode - offset);
   const blockL = new Int16Array(count);
   const blockR = new Int16Array(count);
   for (let j = 0; j < count; j++) {
-    blockL[j] = Math.max(-32768, Math.min(32767, Math.round(left[offset + j] * 32767)));
-    blockR[j] = Math.max(-32768, Math.min(32767, Math.round(right[offset + j] * 32767)));
+    const sourceSample = offset + j - preRollSamples;
+    if (sourceSample >= 0 && sourceSample < totalSamples) {
+      blockL[j] = Math.max(-32768, Math.min(32767, Math.round(left[sourceSample] * 32767)));
+      blockR[j] = Math.max(-32768, Math.min(32767, Math.round(right[sourceSample] * 32767)));
+    }
   }
   const encoded = encoder.encodeBuffer(blockL, blockR);
   if (encoded.length) encodedChunks.push(Buffer.from(encoded));
@@ -1137,9 +1388,79 @@ for (let offset = 0; offset < totalSamples; offset += blockSamples) {
 const encoderTail = encoder.flush();
 if (encoderTail.length) encodedChunks.push(Buffer.from(encoderTail));
 
+function mpegFrameLength(bytes, offset = 0) {
+  if (offset + 4 > bytes.length || bytes[offset] !== 0xff || (bytes[offset + 1] & 0xe0) !== 0xe0) {
+    throw new Error(`Invalid MPEG frame sync at byte ${offset}`);
+  }
+  const version = (bytes[offset + 1] >> 3) & 0x03;
+  const layer = (bytes[offset + 1] >> 1) & 0x03;
+  if (version !== 0x03 || layer !== 0x01) {
+    throw new Error(`Expected MPEG-1 Layer III at byte ${offset}`);
+  }
+  const bitrateIndex = (bytes[offset + 2] >> 4) & 0x0f;
+  const sampleRateIndex = (bytes[offset + 2] >> 2) & 0x03;
+  const bitrateKbps = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320][bitrateIndex];
+  const sampleRateHz = [44100, 48000, 32000][sampleRateIndex];
+  if (!bitrateKbps || !sampleRateHz) throw new Error(`Unsupported MPEG frame header at byte ${offset}`);
+  const paddingBit = (bytes[offset + 2] >> 1) & 0x01;
+  return Math.floor(144000 * bitrateKbps / sampleRateHz) + paddingBit;
+}
+
+function splitMpegFrames(bytes) {
+  const frames = [];
+  for (let offset = 0; offset < bytes.length;) {
+    const length = mpegFrameLength(bytes, offset);
+    if (offset + length > bytes.length) throw new Error(`Truncated MPEG frame at byte ${offset}`);
+    frames.push(bytes.subarray(offset, offset + length));
+    offset += length;
+  }
+  return frames;
+}
+
+function makeGaplessInfoFrame(audioBytes, audioFrameCount) {
+  const firstAudioFrame = audioBytes.subarray(0, 4);
+  const frameLength = mpegFrameLength(firstAudioFrame);
+  const channelMode = (firstAudioFrame[3] >> 6) & 0x03;
+  const hasCrc = (firstAudioFrame[1] & 0x01) === 0;
+  const sideInfoBytes = channelMode === 0x03 ? 17 : 32;
+  const xingOffset = 4 + (hasCrc ? 2 : 0) + sideInfoBytes;
+  const frame = Buffer.alloc(frameLength);
+  firstAudioFrame.copy(frame, 0);
+  frame.write('Info', xingOffset, 'ascii');
+  frame.writeUInt32BE(0x03, xingOffset + 4); // frame count + byte count fields
+  frame.writeUInt32BE(audioFrameCount + 1, xingOffset + 8); // includes this Info frame
+  frame.writeUInt32BE(frameLength + audioBytes.length, xingOffset + 12);
+
+  const lameOffset = xingOffset + 16;
+  const encoderDelay = PARAMS.mp3Gapless.baseEncoderDelaySamples + preRollSamples;
+  const padding = PARAMS.mp3Gapless.endPaddingSamples;
+  if (encoderDelay > 0x0fff || padding > 0x0fff || lameOffset + 36 > frame.length) {
+    throw new Error('Gapless Info/LAME metadata does not fit the first MPEG frame');
+  }
+  frame.write('LAME3.100', lameOffset, 'ascii');
+  frame[lameOffset + 20] = PARAMS.mp3BitrateKbps;
+  frame[lameOffset + 21] = (encoderDelay >> 4) & 0xff;
+  frame[lameOffset + 22] = ((encoderDelay & 0x0f) << 4) | ((padding >> 8) & 0x0f);
+  frame[lameOffset + 23] = padding & 0xff;
+  return { frame, encoderDelay };
+}
+
+const encoderFrames = splitMpegFrames(Buffer.concat(encodedChunks));
+const dropFrames = PARAMS.mp3Gapless.discardTrailingFrames;
+if (encoderFrames.length <= dropFrames) throw new Error('MP3 encoder returned too few frames for gapless tail trim');
+const audioFrames = encoderFrames.slice(0, encoderFrames.length - dropFrames);
+const audioBytes = Buffer.concat(audioFrames);
+const { frame: infoFrame, encoderDelay } = makeGaplessInfoFrame(audioBytes, audioFrames.length);
+const gaplessTrimSamples = encoderDelay + PARAMS.mp3Gapless.decoderSynthesisDelaySamples + PARAMS.mp3Gapless.endPaddingSamples;
+const decodedSamples = audioFrames.length * 1152 - gaplessTrimSamples;
+if (decodedSamples !== totalSamples) {
+  throw new Error(`Track-11 gapless frame count yields ${decodedSamples} samples; expected ${totalSamples}`);
+}
+const mp3Bytes = Buffer.concat([infoFrame, audioBytes]);
+
 const output = path.resolve(here, '../../../artifacts/ludo-dz/public/sounds', PARAMS.outputFile);
 fs.mkdirSync(path.dirname(output), { recursive: true });
-fs.writeFileSync(output, Buffer.concat(encodedChunks));
+fs.writeFileSync(output, mp3Bytes);
 console.log(JSON.stringify({
   output,
   title: PARAMS.title,
@@ -1152,8 +1473,22 @@ console.log(JSON.stringify({
   samples: totalSamples,
   bytes: fs.statSync(output).size,
   masterGainDb: PARAMS.masterGainDb,
+  mp3Gapless: {
+    encoderFramesBeforeTailTrim: encoderFrames.length,
+    trimmedEncoderFrames: dropFrames,
+    audioFrames: audioFrames.length,
+    xingFrameCount: audioFrames.length + 1,
+    encoderPreRollSamples: preRollSamples,
+    lameEncoderDelaySamples: encoderDelay,
+    decoderSynthesisDelaySamples: PARAMS.mp3Gapless.decoderSynthesisDelaySamples,
+    lamePaddingSamples: PARAMS.mp3Gapless.endPaddingSamples,
+    gaplessTrimSamples: gaplessTrimSamples,
+    decodedSamples,
+  },
   pcmSeam: {
     wrapSampleJumpFoldOnlyDBFS: 20 * Math.log10(Math.max(wrapJumpFoldOnly, 1e-15)),
+    wrapSampleJumpBeforeRepairDBFS: 20 * Math.log10(Math.max(wrapJumpBeforeRepair, 1e-15)),
+    seamRepairSamples,
     wrapSampleJump: wrapJump,
     wrapSampleJumpDBFS: 20 * Math.log10(Math.max(wrapJump, 1e-15)),
     first100msRms: first50,
