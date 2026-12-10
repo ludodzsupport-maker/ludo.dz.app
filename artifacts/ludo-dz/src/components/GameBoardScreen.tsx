@@ -4824,7 +4824,7 @@ const BoardSVG = memo(function BoardSVG({
         />
       )}
 
-      {magicMode && <MagicGate x={3.5} y={6.5} />}
+      {magicMode && <MagicGate x={3.5} y={6.5} paused={isPaused} />}
       {isFlag && <FlagSplatLayer pieceAnims={pieceAnims} />}
 
       {/* ── Pieces ── each PawnToken manages its own dual-control animation ── */}
