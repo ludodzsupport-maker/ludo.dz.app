@@ -18,6 +18,7 @@ import { FlagHomeBase, FlagSafeStar, FlagStartCell, FlagCenterMedallion } from '
 import { FlagBaseGround, FlagEmblemPlate } from './flag/FlagBase';
 import { FlagSplatLayer } from './flag/FlagSplatLayer';
 import { MagicDiceLayer } from './magic/MagicDiceLayer';
+import { MagicGate } from './magic/MagicGate';
 import { MagicDieRevealOverlay } from './magic/MagicDieRevealOverlay';
 import { useMagicDieReveal } from './magic/useMagicDieReveal';
 import { createMagicDicePlacements } from '../lib/magic/magic-dice';
@@ -2934,6 +2935,7 @@ interface BoardSVGProps {
   // Magic Mode: the marker kind hidden while a die reveal plays over it. Null
   // in normal games, so nothing about BoardSVG changes with magicMode OFF.
   hiddenMagicKind?: 'normal' | 'red' | null;
+  magicMode?: boolean;
 }
 
 const BoardSVG = memo(function BoardSVG({
@@ -2945,7 +2947,7 @@ const BoardSVG = memo(function BoardSVG({
   onDzSparkleStep,
   boardStyle, paused, captureSpeakPulse,
   escapeMarkers, onEscapeMarkerDone,
-  hiddenMagicKind,
+  hiddenMagicKind, magicMode,
 }: BoardSVGProps) {
   const activeNeon  = E.PLAYER_NEONS[game.activePlayer];
   const activeColor = E.PLAYER_COLORS[game.activePlayer];
@@ -4822,6 +4824,7 @@ const BoardSVG = memo(function BoardSVG({
         />
       )}
 
+      {magicMode && <MagicGate x={3.5} y={6.5} />}
       {isFlag && <FlagSplatLayer pieceAnims={pieceAnims} />}
 
       {/* ── Pieces ── each PawnToken manages its own dual-control animation ── */}
@@ -6459,6 +6462,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
               escapeMarkers={escapeMarkers}
               onEscapeMarkerDone={removeEscapeMarker}
               hiddenMagicKind={magicRevealController.active?.kind ?? null}
+              magicMode={config.magicMode === true}
             />
           </div>
 
