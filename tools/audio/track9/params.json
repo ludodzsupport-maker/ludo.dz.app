@@ -1,0 +1,157 @@
+{
+  "title": "Hook DZ",
+  "number": 9,
+  "bpm": 100,
+  "meter": "4/4",
+  "bars": 16,
+  "swing": 0.06,
+  "sampleRate": 44100,
+  "mp3BitrateKbps": 192,
+  "keyMode": "A Nahawand (harmonic minor, raised 7th)",
+  "scale": ["A", "B", "C", "D", "E", "F", "G#"],
+  "seed": 20261211,
+  "masterGainDb": 6.5,
+  "masterLimiter": { "ceiling": 0.5, "ratio": 6 },
+  "masterLowpassHz": 15000,
+  "masterPeakCeilingDb": -6.5,
+  "chordRootsMidi": [45, 45, 38, 40],
+  "chordThirdOffsets": [3, 3, 3, 4],
+  "chordFifthOffsets": [7, 7, 7, 7],
+  "hook": {
+    "description": "1-bar earworm motif on every bar of the loop: A (bars 1-8), B answer (bars 9-12, thinned arrangement), A' with slide ornaments (bars 13-16); octave flick on the leap in bar 8",
+    "grid": "[eighth slot 0-7, MIDI note, length in eighths]",
+    "motifA": [[0, 57, 0.9], [1, 59, 0.9], [2, 60, 1.9], [4, 59, 0.9], [5, 64, 0.9], [6, 62, 0.5], [7, 60, 0.9]],
+    "motifB": [[0, 60, 0.9], [1, 59, 0.9], [2, 57, 1.9], [4, 57, 0.9], [5, 62, 0.9], [6, 60, 0.5], [7, 59, 0.9]],
+    "motifAOctaveFlick": [[0, 57, 0.9], [1, 59, 0.9], [2, 60, 1.9], [4, 59, 0.9], [5, 64, 0.4], [5.5, 76, 0.4], [6, 62, 0.5], [7, 60, 0.9]],
+    "degrees": "motifA 1 2 3 | 2 5 4 3  (A3 B3 C4 | B3 E4 D4 C4) · motifB 3 2 1 | 1 4 3 2  (C4 B3 A3 | A3 D4 C4 B3)",
+    "rhythm": "short short LONG (1/8 1/8 1/4) — short LEAP (1/8 on the syncopated 'and of 3') 16th [1/16 breath] final 1/8; the closing 16th+1/8 pair (D4–C4 / C4–B3) with the breath between is the recurring 2-note tag",
+    "signatureLeap": "perfect fourth onto slot 5 ('and of 3'): B3→E4 (motifA), A3→D4 (motifB), followed by a stepwise descent (leap then fill); range A3–E4 = a perfect fifth",
+    "accentSlots": [0, 5],
+    "graceNotes": [[4, 2, 62], [8, 2, 62]],
+    "slideBars": [13, 14, 15, 16],
+    "slideSlot": 5,
+    "timbre": {
+      "voice": "one monophonic note at a time: bright mandole/qanun-like Karplus-Strong pluck blended with a soft mallet body",
+      "pluckMix": 0.68,
+      "pluckBrightness": 0.58,
+      "malletDecay": 8.5,
+      "malletOvertone": 0.26,
+      "octaveMix": 0.12,
+      "chiff": 0.2,
+      "vibratoHz": 5.6,
+      "vibratoCents": 9,
+      "tailFactor": 1.4
+    },
+    "levelsDb": { "note": -8.8, "accent": -7.0, "grace": -17.0 },
+    "drone": {
+      "root": "chord root + 12 (A3 / D3 / E3)",
+      "gainDb": -29,
+      "detuneCents": 4,
+      "lowpassHz": 700,
+      "attackSec": 0.16,
+      "releaseSec": 0.26
+    }
+  },
+  "answer": {
+    "description": "second timbre: short pizzicato/marimba stabs answering the hook on the off-beats; silent on bars 9-10; the 2-note tag (slots 6.5 + 7.5) closes every phrase",
+    "pattern": [[3, 19], [6.5, 12]],
+    "tagNote": [7.5, 19],
+    "tagBars": [4, 8, 12, 16],
+    "silentBars": [9, 10],
+    "timbre": { "pluckMix": 0.55, "pluckBrightness": 0.62, "bodyDecay": 15, "bodyOvertone": 0.24, "chiff": 0.18, "releaseSec": 0.14 },
+    "levelsDb": { "note": -17.5, "tag": -16.5 },
+    "pan": 0.3
+  },
+  "bass": {
+    "description": "2-bar melodic 808 motif: odd bars root-root-fifth, even bars root-third-root (third from chordThirdOffsets, so the E bars play G#); the fifth doubles the leap beat",
+    "patternOdd": [[0, 0], [3, 0], [5, 7]],
+    "patternEven": [[0, 0], [3, 3], [6, 0]],
+    "noteDurationSec": 0.19,
+    "pitchGlide": { "semitones": 2, "ms": 22 },
+    "levelDb": -14
+  },
+  "rhythm": {
+    "eighthNotesPerBar": 8,
+    "secondsPerQuarter": 0.6,
+    "secondsPerBar": 2.4,
+    "feel": "half-time (tak/clap on beat 3), syncopated dum, light 6% swing",
+    "kickSlots": [0, 3, 5],
+    "kickSlotsThin": [0, 3],
+    "snareSlot": 4,
+    "rimSlot": 7,
+    "frameDumSlot": 6,
+    "frameDumBarsEvery": 2,
+    "hatSlots": [0, 1, 2, 3, 4, 5, 6, 7],
+    "hatSlotsThin": [0, 2, 4, 6],
+    "hatSlotsDropOut": [0, 1, 2, 3, 6, 7],
+    "hatRollBarsEvery": 4,
+    "hatRollSlots": [6.5, 7.5]
+  },
+  "variationSchedule": {
+    "bar4": "gasba grace note (D4 into the long C4) + answer tag + hat roll",
+    "bar8": "octave flick on the signature leap (E4 then E5, 16ths) + grace note + tag + hat roll",
+    "bar12": "one-beat drum drop-out on beat 3 (dum, tak and hats silent), drums return on beat 4 with a hat roll; end of the thinned B section",
+    "bar16": "cartoon pitch-slide 'boing' on the last beat (250→520 Hz) + hat roll + tag, leading back into bar 1",
+    "bars13-16": "A' section: every signature leap slides into pitch (short mandole slide)"
+  },
+  "levelsDb": {
+    "bass": -14,
+    "kick": -10,
+    "snare": -13,
+    "rim": -21,
+    "frameDum": -26,
+    "hatAccent": -24,
+    "hatOffAccent": -27,
+    "hatRoll": -30,
+    "boing": -21
+  },
+  "design": {
+    "noVocals": true,
+    "noSamples": true,
+    "noWindInstruments": true,
+    "hook": "bright soft pluck (mandole/qanun + mallet) with grace notes and slides, over a very soft root drone",
+    "answerTone": "short pizzicato (plucked string + mallet body, 140 ms release), off-beat call and response",
+    "bassTone": "sine + soft harmonics with a 22 ms / 2-semitone 808 onset glide, short bouncy envelope",
+    "percussion": "derbouka dum (pitch-drop sine) and tak (noise snap + skin body), bendir frame dum on even bars, qarqabou-like metallic shaker hats (inharmonic partials + highpassed noise)",
+    "seamCrossfadeMs": 50,
+    "sections": [
+      { "bars": "1-8", "parts": "A: motifA every bar over the i–i–iv–V cycle, full groove (kick 0/3/5, tak on beat 3, hats on eighths, frame dum on even bars), grace note on bar 4, octave flick on bar 8" },
+      { "bars": "9-12", "parts": "B (thinned): motifB answer, drone and frame dum out, answer stabs silent on bars 9-10, kick simplified to 0/3 and hats on quarters for bars 9-10, full again on 11-12, beat-3 drum drop-out + hat roll on bar 12" },
+      { "bars": "13-16", "parts": "A': motifA with a slide into every leap, full groove back, boing on the last beat of bar 16, V chord (E, with G#) pulls the loop back into bar 1" }
+    ]
+  },
+  "measuredAfterMp3Decode": {
+    "referenceTrack1": {
+      "file": "bgm-ambient-loop.mp3",
+      "integratedLUFS": -15.9063,
+      "truePeakDBTP_4x": -2.759,
+      "durationSeconds": 50.0
+    },
+    "referenceTrack8": {
+      "file": "bgm-rap-dz-toon-loop.mp3",
+      "integratedLUFS": -16.194,
+      "truePeakDBTP_4x": -2.6129,
+      "durationSeconds": 40.88163
+    },
+    "renderedTrack9": {
+      "file": "bgm-hook-dz-loop.mp3",
+      "integratedLUFS": -16.1283,
+      "differenceFromTrack1LU": -0.222,
+      "samplePeakDBFS": -4.2482,
+      "truePeakDBTP_4x": -4.125,
+      "decodedMp3DurationSeconds": 38.42612,
+      "exactPcmArrangementDurationSeconds": 38.4,
+      "exactPcmSamples": 1693440,
+      "firstToLastSampleJumpDBFS": -47.15,
+      "firstVsLast50msRmsLevelDeltaDB": -0.19,
+      "hookContributionOverBackingDb": { "200-400Hz": 14.5, "400-900Hz": 14.2, "2500-6000Hz": 7.7 },
+      "perBarRmsDbFS": "-19.5 to -17.9",
+      "spectralCentroidHz": 4662,
+      "energyAbove6kHzDb": -17.4,
+      "mp3Bytes": 922226,
+      "bitrateKbps": 192,
+      "decoderErrors": 0
+    },
+    "method": "mpg123-decoder, pyloudnorm BS.1770 integrated LUFS, scipy 4x polyphase true-peak estimate; hook contribution measured as the band-energy difference against a render with hook and drone muted (MUTE_HOOK=1)"
+  }
+}
