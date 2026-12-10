@@ -1,0 +1,146 @@
+{
+  "title": "Old School DZ",
+  "number": 11,
+  "bpm": 106,
+  "meter": "4/4",
+  "slotsPerBar": 16,
+  "bars": 16,
+  "swing": 0.04,
+  "swingNote": "odd 16th slots delayed by 0.04 of a quarter note (slight old-school swing)",
+  "sampleRate": 44100,
+  "mp3BitrateKbps": 192,
+  "keyMode": "C minor (Aeolian) with raised-7th / Hijaz turns at phrase ends",
+  "scale": [
+    "C",
+    "D",
+    "Eb",
+    "F",
+    "G",
+    "Ab",
+    "Bb",
+    "B (raised 7th, phrase-end colour)"
+  ],
+  "seed": 20261211,
+  "harmony": {
+    "loopBars": 8,
+    "playedTwiceOver16Bars": true,
+    "chords": ["Cm9", "Fm9", "Abmaj9", "G7(b9)"],
+    "chordBars": { "Cm9": [1, 2, 9, 10], "Fm9": [3, 4, 11, 12], "Abmaj9": [5, 6, 13, 14], "G7(b9)": [7, 8, 15, 16] },
+    "raiTouch": "G7(b9) carries the raised 7th (B natural) and b9 (Ab): the Hijaz-flavoured V chord at each phrase end"
+  },
+  "bassOstinato": {
+    "description": "2-bar funk ostinato per chord unit (rhythm/contour constant, pitches follow the chord root), round analog-synth bass, syncopated, hummable, locked with the kick (16th slots 0/6/10), no boomy rumble",
+    "canonicalBarA_degrees": "1 . 1 . b3 . 5 . . 4 . b3",
+    "canonicalBarB_degrees": "1 . . b7 1 . 2 . . . b3(pickup)",
+    "cmBarA_midi": [36, 36, 39, 43, 41, 39],
+    "cmBarB_midi": [36, 34, 36, 38, 41],
+    "grid": "4/4 sixteenth slots 0-15; [slot, midi, lengthSixteenths, levelDbOffset]",
+    "anticipation": "each unit's final pickup anticipates the next chord root; the G7 unit's bar-B pickup is the raised 7th B2 resolving up to C2 at bars 1/9"
+  },
+  "hook": {
+    "description": "2-bar phrase on an 80s raï synth-accordion / Casio-style keyboard timbre (bright but soft, never shrill; no plucked timbre, no vocals), repeating across 16 bars with small variations every few repeats",
+    "barA_degrees": "5 b7 1 b7 5—— 4",
+    "barB_degrees": "b3 2 1 b7 5———",
+    "barBVariation_degrees": "b6 7 1 7 1 b6 5 (Hijaz turn, raised 7th)",
+    "barBVariation2_degrees": "b3 4 b3 1 b7 5——— (light bounce)",
+    "variationOnRepeats": [4, 8],
+    "variation2OnRepeats": [2, 6],
+    "graceNotes": [["A", 3, 71, [4, 8]], ["B", 0, 74, null], ["B'", 2, 68, null]],
+    "graceNoteMeaning": "B4 raised-7th grace into C5 on G7 phrase ends; D5 grace into Eb5; Ab4 grace into B4 (Hijaz lean)"
+  },
+  "callAndResponse": {
+    "fluteAnswer": "short gasba/ney-flute phrase with slide-in on the 'and of 4' offbeat of hook bar A (C5 Bb4); Hijaz fill Ab-B-C on B' phrase ends",
+    "brassAnswer": "soft 80s brass stab on the 'and of 4' offbeat of normal B bars (bars 10, 12, 14), sparingly",
+    "fluteLevelDb": -19.5,
+    "brassLevelDb": -19.0
+  },
+  "rhythm": {
+    "meter": "4/4, 16th grid, slight swing",
+    "kickSlots": [0, 6, 10],
+    "kickPushSlots": [14],
+    "kickPushBars": [2, 4, 6, 8, 10, 12, 14, 16],
+    "snareSlots": [4, 12],
+    "clapSlots": [4, 12],
+    "snapSlots": [4, 12],
+    "hatSlots": [0, 2, 4, 6, 8, 10, 12, 14],
+    "hatAccentSlots": [0, 4, 8, 12],
+    "openHatSlots": [14],
+    "openHatBars": [4, 8, 12, 16],
+    "darboukaDumSlots": [0, 10],
+    "darboukaTakSlots": [4, 6, 12],
+    "darboukaGhostTakSlots": [14],
+    "darboukaPatternNote": "maqsoum-derived: dum on 1 and 3+, sharp taks on 2, 2+ and 4, ghost tak on the 'and of 4' of even bars"
+  },
+  "arrangement": {
+    "bars1_2": "drums (kick/snare/claps/snaps/hats/darbouka) + bass",
+    "bars3_4": "+ Rhodes comp + vintage string-synth pad",
+    "bars5_6": "+ hook (synth-accordion)",
+    "bars7_8": "+ gasba/ney answer + brass stabs (full groove)",
+    "bars9_10": "full",
+    "bar11": "DROP-OUT (all drums out; bass/keys/hook/answer keep playing)",
+    "bar12": "light return (kick + hats + darbouka) + brass push on the 'and of 4'",
+    "bars13_16": "full groove; bar 16 (Hijaz turn + flute fill + kick push + bass pickup) anticipates the bar-1 downbeat",
+    "loopSeamNote": "Bar 16 leads seamlessly into bar 1: tail-fold + 50 ms equal-power cyclic blend + player 1.6 s overlap-crossfade looping"
+  },
+  "cartoonAccent": {
+    "type": "tiny 'doot' blip (at most one per 8 bars)",
+    "bars": [8, 16],
+    "slot": 7.2,
+    "levelDb": -31.0
+  },
+  "masterGainDb": -0.5,
+  "masterLimiter": {
+    "ceiling": 0.5,
+    "ratio": 8
+  },
+  "masterLowpassHz": 12500,
+  "masterSaturationDrive": 1.06,
+  "seamCrossfadeMs": 50,
+  "tailFoldSec": 2.0,
+  "measuredPcmSeam": {
+    "exactPcmSamples": 1597585,
+    "exactPcmArrangementDurationSeconds": 36.226417,
+    "wrapSampleJumpTailFoldOnlyDBFS": -55.3337,
+    "wrapSampleJumpAfterBlendAndMasterDBFS": -29.0084,
+    "first100msRms": 0.17724,
+    "last100msRms": 0.10310,
+    "lastVsFirst100msLevelDeltaDB": -4.7060,
+    "note": "tail-fold-only wrap jump shows the physical continuity of the fold; the 50 ms cyclic blend (tracks 9/10 method) then adds the final-beat anticipation of the bar-1 downbeat"
+  },
+  "measuredAfterMp3Decode": {
+    "file": "bgm-old-school-dz-loop.mp3",
+    "integratedLUFS": -16.0965,
+    "samplePeakDBFS": -5.3943,
+    "truePeakDBTP_4x": -5.3888,
+    "decodedMp3DurationSeconds": 36.257959,
+    "exactPcmArrangementDurationSeconds": 36.226417,
+    "exactPcmSamples": 1597585,
+    "firstToLastSampleJumpDBFS": -70.6865,
+    "lastVsFirst50msLevelDeltaDB": -3.0843,
+    "mp3Bytes": 870191,
+    "bitrateKbps": 192,
+    "decoderErrors": 0,
+    "mp3EncoderDelaySamples": 1105,
+    "mp3EncoderDelayMs": 25.06,
+    "mp3EncoderPaddingSamples": 286,
+    "mp3EncoderPaddingMs": 6.49,
+    "mp3DelayPaddingTotalSamples": 1391,
+    "mp3DelayPaddingMethod": "cross-correlation of the decoded MP3 against the deterministic pre-encode PCM",
+    "method": "mpg123-decoder, pyloudnorm BS.1770 integrated LUFS, scipy 4x polyphase true-peak estimate"
+  },
+  "sizeComparison": {
+    "referenceTrack10File": "bgm-diwane-bechar-loop.mp3",
+    "referenceTrack10Bytes": 887118,
+    "track11Bytes": 870191,
+    "differenceBytes": -16927,
+    "smallerPercent": 1.91,
+    "note": "Track 11 is slightly shorter (36.226 s vs 36.923 s) at the same 192 kb/s; bytes-per-second are essentially identical"
+  },
+  "distinctnessCheck": {
+    "track3_Chaabi": "~108 BPM estimated (audio), chroma Bb/A/D/G/B/F, warm mid acoustic texture (centroid ~1.7 kHz) — different key (C minor), groove (swung 16th funk) and palette",
+    "track4_RaiOran": "~57/115 BPM estimated (audio), F/A/D/C prominence — different tempo feel, key and texture (80s funk-pop + Casio hook, not 2000s raï production)",
+    "track8_RapDZToon": "94 BPM 4/4, D Hijaz, mandole/mallet + trap — different tempo/key/palette",
+    "track10_DiwaneBechar": "104 dotted-quarter BPM 12/8, G minor pentatonic + b5, guembri/qraqeb/tbal/ney/kalimba — different tempo/meter/key/palette",
+    "allOthers": "tracks 2/5/6/7/9 use E minor, D modal, C# colour, D minor and A major respectively; C minor is the only untouched tonic, and the Rhodes/brass/string-pad/synth-accordion/drum-machine set duplicates no existing palette"
+  }
+}

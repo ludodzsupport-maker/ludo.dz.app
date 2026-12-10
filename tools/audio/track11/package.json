@@ -1,0 +1,10 @@
+{
+  "name": "ludo-track11-old-school-dz-generator",
+  "private": true,
+  "type": "module",
+  "scripts": { "render": "node generate.mjs" },
+  "dependencies": {
+    "@breezystack/lamejs": "1.2.7",
+    "mpg123-decoder": "1.0.3"
+  }
+}
