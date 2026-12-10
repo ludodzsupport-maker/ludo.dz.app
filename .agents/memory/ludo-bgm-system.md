@@ -30,3 +30,22 @@ Style was changed from relaxed ambient to upbeat/playful/cartoon-casual (marimba
 The Settings track list gained a first row, Auto ("Aléatoire" / "تلقائي"), stored in the same key as before (`ludo-dz:bgm-track`) as the string `auto`. Two module-level values now exist and must not be conflated: `bgmTrackChoice` (what is persisted and shown as selected: `"auto"` or a track id) and `bgmTrack` (what is actually playing). Under Auto the pick is made **once at module init**, synchronously, before any `startBgm` call can run, and `bgmTrack` never changes again for that session — so `resumeBgmForMenu()` (which just re-runs `startBgm` on the current `bgmTrack`) automatically resumes the same track after a match, and `pauseBgmForGameplay()` is untouched. The previous pick lives in its own key (`ludo-dz:bgm-last-auto-track`), written at launch, and is excluded from the next draw. `setBgmTrack("auto")` deliberately does *not* pick, load or crossfade: it only saves the mode, so re-selecting Auto mid-session keeps the current track until the next launch.
 
 **Two migration traps worth remembering:** (1) the pre-Auto `readStoredBgmTrack` only matched `"2"`–`"6"`, so a saved `"7"` silently fell back to Track 1 — the reader is now a generic `isKnownBgmTrackId` check against `BGM_TRACKS`, which also means tracks added to that array are accepted everywhere with no further edits; (2) an absent key must default to Auto, while any *unknown* value must also fall back to Auto without throwing, so the reader validates rather than trusting `Number(raw)`. The Settings picker keeps two separate props (`choice` vs `playingTrack`) precisely so the Auto row can be checked while the equalizer marks the track that is actually playing.
+
+## Track 9 "Hook DZ" — piano-led hook pipeline (added 2026-12-10)
+The Settings list gained a ninth track, `bgm-hook-dz-loop.mp3`, registered purely
+as data (`BgmTrackId`, `musicTrack9` name keys in fr/ar, one `BGM_TRACKS` entry
+and one `BGM_TRACK_URLS` line). No player, picker, storage or auto-draw code was
+touched: `isKnownBgmTrackId` validates against `BGM_TRACKS`, so a saved `"9"`
+just works and a fresh install still defaults to Auto.
+
+It is rendered by `tools/audio/track9/generate.mjs` (same lamejs/decode/measure
+pipeline as track 8, whose beat/derbouka/shaker/sub patterns it reuses) and its
+whole musical definition lives in the labeled `PARAMS` block: melody on a 16th
+grid as `[slot, midi, lengthIn16ths, velocity]`, left hand, ornament schedule,
+per-repeat variation schedule, additive piano timbre, room, and the mix trims
+(`hookTrimDb` for the piano bus, `bedTrimsDb` per backing voice). Two
+mix-balance lessons worth keeping: (1) a narrow band (300–900 Hz) dominated by
+the piano reads as a thin, small track even when the overall LUFS is right —
+check per-band RMS along with loudness; (2) `TRACK9_MEASURE=no-hook` /
+`no-bed` renders stems without touching the shipped MP3, which is the only
+reliable way to measure hook-over-backing separation.

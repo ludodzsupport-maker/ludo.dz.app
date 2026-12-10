@@ -59,3 +59,6 @@ Thumbs.db
 
 # Offline-rendered verification previews (see ludo-sound-architecture.md) — not shipped assets
 artifacts/ludo-dz/sound-preview/
+
+# Local Python venv used only for offline audio measurement (tools/audio/*)
+.venv/
