@@ -85,8 +85,10 @@ export const MAGIC_DIE_FACE_PALETTE: Record<MagicDieKind, MagicDieFacePalette> =
 
 /**
  * Static placement of one cube face, in the cube's own space.
- * Standard die mapping: 1-front, 6-back, 2-right, 5-left, 3-top, 4-bottom —
- * the same convention the corner dice cube uses.
+ * Layout: 1-front, 6-back, 2-right, 5-left, 3-bottom, 4-top — the same layout
+ * the corner dice cube uses. CSS's y axis points DOWN, so rotateX(-90deg)
+ * turns face 3 to the bottom and rotateX(90deg) turns face 4 to the top; any
+ * value → landing-angle table (DiceSpinEnds) must follow this layout.
  *
  * `half` is the face-to-centre depth as a CSS length (e.g. '12px' or
  * 'calc(var(--magic-die-px) / 2)'), so the same table serves any cube size.
