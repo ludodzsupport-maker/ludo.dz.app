@@ -56,16 +56,21 @@ size are recorded in `params.json` after MP3 decode.
   speakers (no boomy rumble).
 - **Hook:** smooth, catchy 2-bar phrase on an 80s raï synth-accordion /
   Casio-style keyboard timbre (bright but soft, never shrill; no plucked
-  timbre). Bar A degrees `5 b7 1 b7 5—— 4`; bar B `b3 2 1 b7 5———`.
-  Variations: B' (repeats 4 and 8, the 8-bar phrase ends over G7) is the
-  Hijaz turn `b6 7 1 7 1 b6 5` with the raised 7th; B2 (repeats 2 and 6) is
-  a light bounce `b3 4 b3 1 b7 5`. Grace-note ornaments: raised-7th grace
-  (B4→C5) on G7 phrase ends, D5 grace into Eb5, Ab4 grace into B4 (Hijaz
-  lean).
+  timbre). Bar A is `5 b7 1 b7 5—— 4`, with a dominant-only D5 (`2`) in place
+  of C5 (`1`) on G7(b9); bar B is `b3 2 1 b7 5———`. Variations: B' (repeats 4
+  and 8, the 8-bar phrase ends over G7) is the Hijaz turn
+  `b6 7 2 7 2 b6 5` with the raised 7th; B2 (repeats 2 and 6) is a light
+  bounce `b3 4 b3 1 b7 5`. Grace notes: D5 into Eb5 and Ab4 into B4; the
+  dominant B' answer resolves Ab–B–C.
 - **Call-and-response:** hook bar A is answered on the "and of 4" offbeat by
-  a short gasba/ney-flute phrase (with a gasba pitch slide-in); normal B bars
-  get a soft 80s brass stab on the same offbeat (3 stabs per loop, sparingly);
-  B' phrase ends get a short Hijaz flute fill (Ab–B–C).
+  a short gasba/ney-flute phrase (C5–Bb4, or D5–G4 over G7(b9), with a gasba
+  pitch slide-in); normal B bars get a soft 80s brass stab on the same offbeat
+  (3 stabs per loop, sparingly); B' phrase ends get a short Hijaz flute fill
+  (Ab–B–C).
+- **Counter-melody:** a quiet, monophonic warm analog-string line enters at bar
+  7 and answers the hook in the lower register (G3–D4). It reharmonizes to
+  Cm9, Fm9, Abmaj9 and G7(b9), stays on chord tones at strong beats, leaves
+  space around the hook and flute, then adds a restrained phrase-end lift.
 - **Rhythm:** old-school drum-machine kit — tight 808-style kick (1, 2+, 3+
   plus a turnaround push on the "and of 4" of even bars), crisp gated-style
   snare on 2 and 4, 808 handclaps + finger snaps layered softly on the
@@ -85,14 +90,16 @@ size are recorded in `params.json` after MP3 decode.
 - **Cartoon touch:** two tiny "doot" accents (bars 8 and 16), at most one
   per 8 bars, very low level.
 - **Loop:** exactly 16 × 4 × 60/106 = 36.226417 s of source PCM (1,597,585
-  samples). The release tail that rings past the loop end is folded back
-  onto the loop start, and a 50 ms equal-power cyclic blend (the same
-  gapless seam method used by tracks 9 and 10) hides the MP3 boundary; the
-  player's 1.6 s overlap-crossfade looping covers the decoded LAME
-  delay/padding (1,105 samples delay + 286 samples padding = 31.5 ms; this
-  encoder writes no gapless LAME header, and frame-level trimming would risk
-  the MP3 bit reservoir, so the tracks 9/10 method remains the best option
-  compatible with the existing player and the Android WebView).
+  samples). The release tail is folded onto the loop start, followed by a
+  50 ms equal-power cyclic blend and a 5 ms endpoint repair. Track 11's CBR
+  MP3 includes an Info/Xing frame and LAME gapless tag: the 286-sample silent
+  pre-roll is included in the 862-sample encoder-delay field, decoder synthesis
+  trims 529 more samples, and one trailing encoder frame is discarded with no
+  end padding. `mpg123-decoder` validates an exact 1,597,585-sample decode with
+  zero errors, aligned at sample 0 to the rendered PCM (global left/right
+  correlations 0.99952/0.99950). The app still uses its 1.6 s
+  overlap-crossfade loop for extra seam protection; the decoded MP3's
+  first-to-last sample jump measures −43.60 dBFS.
 
 ## Distinctness check (before composition)
 
