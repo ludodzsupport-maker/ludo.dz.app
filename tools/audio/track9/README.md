@@ -1,4 +1,4 @@
-# Track 9 — Fête Kabyle
+# Track 9 — Classique 2
 
 Deterministic, seeded procedural renderer for a cheerful Kabyle-dance loop with
 Ludo's light cartoon spirit. Original instrumental composition, generated from

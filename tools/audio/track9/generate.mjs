@@ -1,5 +1,5 @@
 // Deterministic, dependency-light procedural composition and MP3 render.
-// Track 9 — "Fête Kabyle": bright, playful Kabyle-dance instrumental with
+// Track 9 — "Classique 2": bright, playful Kabyle-dance instrumental with
 // Ludo's cartoon spirit. Original composition, no samples and no vocals.
 // Usage: npm ci && npm run render (from this directory)
 import fs from 'node:fs';
@@ -12,7 +12,7 @@ import lamejs from '@breezystack/lamejs';
 // variations, bass, percussion, timbres, gains, mix and loop treatment.
 // Edit PARAMS only; the deterministic synth/render code below reads it.
 const PARAMS = {
-  title: 'Fête Kabyle',
+  title: 'Classique 2',
   number: 9,
   outputFile: 'bgm-fete-kabyle-loop.mp3',
   bpm: 116, // quarter-note BPM; bright, danceable pocket
