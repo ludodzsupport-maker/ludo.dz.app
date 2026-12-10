@@ -29,6 +29,11 @@ import {
   type Piece,
 } from '../ludo-engine';
 import {
+  magicGateRelPos,
+  pickMagicGateTeleportTarget,
+  relocateMagicGate,
+} from './magic-gate';
+import {
   magicDieEligibleCells,
   magicKindAtRelPos,
   rollMagicDieValue,
@@ -74,6 +79,7 @@ function relocateMagicDie(
   mover: number,
   vacatedRel: number,
   destRel: number | null,
+  gateCell?: readonly [number, number],
 ): readonly MagicDiePlacement[] {
   const target = placements.find(d => d.kind === kind);
   if (!target) return placements;
@@ -88,6 +94,9 @@ function relocateMagicDie(
   for (const d of placements) {
     if (d.kind !== kind) blocked.add(cellKey(d.cell));
   }
+  // The gate is another magic board item. Keeping markers apart makes every
+  // item readable and leaves the gate destination unambiguous.
+  if (gateCell) blocked.add(cellKey(gateCell));
   // Every cell currently occupied by a pawn (the mover sits on the marker's
   // own cell right now, which is what forces the marker to a NEW cell).
   for (const p of pieces) {
@@ -112,6 +121,126 @@ function relocateMagicDie(
       ? { ...d, cell: [cell[0], cell[1]] as [number, number], face }
       : d,
   );
+}
+
+/**
+ * A pending teleport resolution. It is returned synchronously with the final
+ * pawn and gate locations so the animation layer can commit one deterministic
+ * state and saved games never have to roll either location again.
+ */
+export interface MagicGatePostMoveResult {
+  state: GameState;
+  teleported: boolean;
+  /** The gate cell in the mover's relative path, for the visual hop endpoint. */
+  fromRel: number | null;
+  /** The pawn's final relative destination after teleport. */
+  toRel: number | null;
+}
+
+/**
+ * Resolve a pawn landing on the teleport gate. The ordinary move to the gate
+ * is still animated by the caller, but its capture/turn result is rebuilt here
+ * so the gate itself never grants a turn and an opponent on the gate is not
+ * captured before the pawn is swallowed. The final destination then receives
+ * the ordinary capture/turn rules exactly once.
+ */
+export function applyMagicGatePostMove(
+  prevState: GameState,
+  nextState: GameState,
+  ctx: MagicPostMoveContext,
+): MagicGatePostMoveResult {
+  const noTeleport = (): MagicGatePostMoveResult => ({
+    state: nextState,
+    teleported: false,
+    fromRel: null,
+    toRel: null,
+  });
+
+  if (!ctx.magicMode || !prevState.magicGate) return noTeleport();
+  // Forced effects resolve after arrival but are not a new ordinary move. This
+  // guard makes the one-trigger-per-move rule hold even if another caller later
+  // routes a forced effect through this seam.
+  if (prevState.magicForced) return noTeleport();
+  if (nextState.winner !== null || ctx.pFrom === ctx.pTo) return noTeleport();
+
+  const [mover, index] = ctx.pid.split(':').map(Number);
+  const gateRel = magicGateRelPos(mover, prevState.magicGate.cell);
+  if (gateRel === null || ctx.pTo !== gateRel) return noTeleport();
+
+  const destinationRel = pickMagicGateTeleportTarget(mover, prevState.magicGate.cell);
+  if (destinationRel === null) return noTeleport();
+  const destinationCell = getGridPos(mover, destinationRel);
+  if (!destinationCell) return noTeleport();
+
+  // Rebuild the landing from the pre-move pieces. This deliberately discards
+  // E.doMove's temporary capture at the gate: only the teleport destination is
+  // a normal landing cell for capture purposes.
+  let pieces = prevState.pieces.map(piece =>
+    piece.player === mover && piece.index === index
+      ? { ...piece, relPos: destinationRel }
+      : { ...piece },
+  );
+
+  let captured = false;
+  if (destinationRel >= 1 && destinationRel < TRACK_SIZE) {
+    const abs = (PLAYER_STARTS[mover] + destinationRel) % MAIN_PATH_SIZE;
+    if (!SAFE_SET.has(abs)) {
+      const [row, column] = MAIN_PATH[abs];
+      pieces = pieces.map(opponent => {
+        if (opponent.player === mover || opponent.relPos < 0 || opponent.relPos >= TRACK_SIZE) return opponent;
+        const opponentAbs = (PLAYER_STARTS[opponent.player] + opponent.relPos) % MAIN_PATH_SIZE;
+        const [opponentRow, opponentColumn] = MAIN_PATH[opponentAbs];
+        if (opponentRow === row && opponentColumn === column) {
+          captured = true;
+          return { ...opponent, relPos: -1 };
+        }
+        return opponent;
+      });
+    }
+  }
+
+  // Gate relocation is a second one-time random decision. It is chosen from
+  // the post-teleport board and cannot reuse the old gate cell or the pawn's
+  // new cell. Existing magic items are passed as soft exclusions as well.
+  const magicGate = relocateMagicGate(
+    prevState.magicGate,
+    pieces,
+    destinationCell,
+    nextState.magicDice ?? [],
+  );
+
+  // Reapply the ordinary move turn rules to the actual landing cell. The gate
+  // has no independent bonus; only a six or a capture can keep the turn, and a
+  // third consecutive six still forfeits it exactly as E.doMove does.
+  const forfeit = prevState.dice === 6 && prevState.consecutiveSixes >= 3;
+  const extraTurn = (prevState.dice === 6 || captured) && !forfeit;
+  const nextActivePlayer = extraTurn
+    ? prevState.activePlayer
+    : autoPassTurn({
+        ...nextState,
+        pieces,
+        activePlayer: prevState.activePlayer,
+        magicGate,
+      }).activePlayer;
+
+  return {
+    state: {
+      ...nextState,
+      pieces,
+      magicGate,
+      activePlayer: nextActivePlayer,
+      dice: 0,
+      diceRolled: false,
+      movable: [],
+      phase: 'rolling',
+      consecutiveSixes: extraTurn ? prevState.consecutiveSixes : 0,
+      lastCapture: captured,
+      message: captured ? '🎯 Capturé !' : forfeit ? '3 fois 6 — tour forfait' : '',
+    },
+    teleported: true,
+    fromRel: gateRel,
+    toRel: destinationRel,
+  };
 }
 
 /**
@@ -357,6 +486,7 @@ export function applyMagicPostMove(
     ctx.pFrom,
     // Exclude the forced-move destination cell when it is on the track.
     destRel >= 0 && destRel < TRACK_SIZE ? destRel : null,
+    nextState.magicGate?.cell,
   );
   const magicForced: MagicForcedMove = {
     pawnId: ctx.pid,

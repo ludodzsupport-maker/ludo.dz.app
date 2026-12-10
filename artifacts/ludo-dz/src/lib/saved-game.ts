@@ -2,6 +2,7 @@ import type { BoardStyle } from '../App';
 import type { GameConfig } from '../components/GameConfigOverlay';
 import { FINISHED_POS, type GameState } from './ludo-engine';
 import { isValidMagicDicePlacements, type MagicForcedMove } from './magic/magic-dice';
+import { isValidMagicGatePlacement } from './magic/magic-gate';
 import { SPEED_MIN, SPEED_MAX, type LegacyAnimSpeed } from './anim-speed';
 
 export const SAVED_GAME_STORAGE_KEY = 'ludo-dz:saved-game';
@@ -78,6 +79,7 @@ function isValidGameState(value: unknown): value is GameState {
     && (value.phase === 'rolling' || value.phase === 'selecting' || value.phase === 'done')
     && Number.isInteger(value.consecutiveSixes)
     && isValidMagicDicePlacements(value.magicDice)
+    && (value.magicGate === undefined || isValidMagicGatePlacement(value.magicGate))
     && (value.magicForced === undefined || isValidMagicForced(value.magicForced))
     && typeof value.lastCapture === 'boolean'
     && typeof value.message === 'string'
