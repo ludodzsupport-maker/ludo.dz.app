@@ -1,0 +1,91 @@
+{
+  "title": "Rap DZ Toon",
+  "number": 8,
+  "bpm": 94,
+  "meter": "4/4",
+  "bars": 16,
+  "swing": 0.06,
+  "sampleRate": 44100,
+  "mp3BitrateKbps": 192,
+  "keyMode": "D Hijaz (Phrygian dominant)",
+  "scale": ["D", "Eb", "F#", "G", "A", "Bb", "C"],
+  "seed": 20261210,
+  "masterGainDb": 5.95,
+  "masterLimiter": { "ceiling": 0.5, "ratio": 6 },
+  "masterLowpassHz": 15000,
+  "chordRootsMidi": [38, 38, 34, 33],
+  "hook": {
+    "barA": [62, 66, 63, 62, 69, 70, 69, 67],
+    "barB": [66, 63, 62, 63, 66, 67, 66, 63],
+    "barBVariation": [67, 69, 70, 69, 67, 66, 63, 62],
+    "variationEveryRepeats": 4,
+    "accentSlots": [0, 4],
+    "graceNotes": { "1": 63, "4": 67, "8": 63, "12": 67 },
+    "slideSlots": [2, 9, 15]
+  },
+  "bassPattern": [[0, 0], [2, 0], [3, 12], [4, 0], [6, 7], [7, 0]],
+  "marimbaPattern": [[1, 12], [3, 7], [5, 12], [7, 4]],
+  "rhythm": {
+    "eighthNotesPerBar": 8,
+    "secondsPerQuarter": 0.6382978723,
+    "secondsPerBar": 2.5531914894,
+    "kickSlots": [0, 3, 4],
+    "snareSlots": [2, 6],
+    "rimSlot": 5,
+    "ghostSnareSlot": 7,
+    "hatSlots": [0, 1, 2, 3, 4, 5, 6, 7],
+    "hatRollBarsEvery": 4,
+    "hatRollSlots": [6.5, 7.5]
+  },
+  "levelsDb": {
+    "hookPluck": -11,
+    "hookPluckOffAccent": -13,
+    "graceNote": -19,
+    "marimba": -18,
+    "bass": -14,
+    "kick": -10,
+    "snare": -13,
+    "ghostSnare": -22,
+    "rim": -20,
+    "hatAccent": -23,
+    "hatOffAccent": -26,
+    "hatRoll": -29
+  },
+  "design": {
+    "noVocals": true,
+    "noSamples": true,
+    "noWindInstruments": true,
+    "hookTone": "Karplus-Strong plucked string (mandole-like), short grace notes and 75 ms upward string bends",
+    "marimbaTone": "sine fundamental + 3.98x overtone + mallet chiff, staccato",
+    "bassTone": "sine + soft harmonics, short bouncy envelope",
+    "percussion": "derbouka dum (pitch-drop sine) and tak (noise snap + skin body), qarqabou-like metallic shaker hi-hat (inharmonic partials + highpassed noise)",
+    "seamCrossfadeMs": 50,
+    "sections": [
+      { "bars": "1-16", "parts": "continuous 4-bar chord cycle (D, D, Bb, A); 2-bar hook over a boom-bap/trap hybrid groove; variation of hook bar B on every 4th repeat (bars 7-8 and 15-16); 16th-note hat doubles on the last beat of bars 4, 8, 12, 16" }
+    ]
+  },
+  "measuredAfterMp3Decode": {
+    "referenceTrack1": {
+      "file": "bgm-ambient-loop.mp3",
+      "integratedLUFS": -15.9063,
+      "truePeakDBTP_4x": -2.759,
+      "durationSeconds": 50.0
+    },
+    "renderedTrack8": {
+      "file": "bgm-rap-dz-toon-loop.mp3",
+      "integratedLUFS": -16.2493,
+      "differenceFromTrack1LU": -0.343,
+      "samplePeakDBFS": -2.3175,
+      "truePeakDBTP_4x": -1.1804,
+      "decodedMp3DurationSeconds": 40.88163,
+      "exactPcmArrangementDurationSeconds": 40.85107,
+      "exactPcmSamples": 1801532,
+      "firstToLastSampleJumpDBFS": -72.65,
+      "firstVsLast50msRmsLevelDeltaDB": -1.15,
+      "mp3Bytes": 981159,
+      "bitrateKbps": 192,
+      "decoderErrors": 0
+    },
+    "method": "mpg123-decoder, pyloudnorm BS.1770 integrated LUFS, scipy 4x polyphase true-peak estimate"
+  }
+}
