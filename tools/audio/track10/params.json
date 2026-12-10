@@ -1,0 +1,108 @@
+{
+  "title": "Diwane Béchar",
+  "number": 10,
+  "bpmDottedQuarter": 104,
+  "meter": "12/8",
+  "eighthNotesPerBar": 12,
+  "bars": 16,
+  "swing": 0,
+  "sampleRate": 44100,
+  "mp3BitrateKbps": 192,
+  "keyMode": "G minor pentatonic with flat-5 blue note (Gnawa blue)",
+  "scale": [
+    "G",
+    "Bb",
+    "C",
+    "Db (b5 blue note)",
+    "D",
+    "F"
+  ],
+  "seed": 20261210,
+  "bassOstinato": {
+    "description": "2-bar guembri-style ostinato, repeating through all 16 bars; deep round plucked low string with short percussive attack and soft thump, no boomy rumble",
+    "barA_degrees": "1 . . | 1 . . | 5 . . | 1 . 5(pickup)",
+    "barB_degrees": "1 . . | b3 . . | 4 . . | 1 . 5(pickup)",
+    "barA_midi": [43, 43, 50, 43, 50],
+    "barB_midi": [43, 46, 48, 43, 50],
+    "noteNames": "G2 G2 D3 G2 D3(pickup) / G2 Bb2 C3 G2 D3(pickup)",
+    "grid": "12/8 eighth slots 0-11; [slot, midi, lengthEighths, levelDbOffset]"
+  },
+  "hook": {
+    "description": "2-bar ney-like reed/flute melody (soft, breathy, never shrill), repeating across 16 bars; circular, mostly stepwise with b5 blue-note colour",
+    "barA_degrees": "1 . . | 4 . b5 | 4 . b3 | 1 . .",
+    "barB_degrees": "b3 . . | 4 . 5 | 4 . b3 | 1 . .",
+    "barBVariation_degrees": "b3 . . | b5 . 4 | b3 . 1 | b7 . .",
+    "variationOnRepeats": [3, 7],
+    "blueNoteUsage": "Db5 (b5) appears as passing colour in bar A (slot 5) and in B' (slot 3); B' ends on F4 (b7) pulling back to G",
+    "graceNotes": [["A", 3, 74], ["B'", 3, 74]]
+  },
+  "callAndResponse": {
+    "instrument": "soft kalimba/marimba-like pluck",
+    "description": "Two short answer notes per bar in the hook gaps; B' includes a low Db4 blue-note echo",
+    "barA_midi": [70, 65],
+    "barB_midi": [67, 70],
+    "barBVariation_midi": [67, 66]
+  },
+  "rhythm": {
+    "meter": "12/8 (4 groups of 3 eighths)",
+    "qraqebGallopSlots": [0, 2, 3, 5, 6, 8, 9, 11],
+    "qraqebAccentSlots": [0, 6],
+    "tbalDumSlots": [0, 6],
+    "handClapOffbeatSlots": [3, 9],
+    "darboukaTakAccentSlots": [5, 11],
+    "darboukaDumSlots_sparse": [0]
+  },
+  "arrangement": {
+    "bars1_8": "full (bass + tbal + qraqeb + hook + kalimba + claps + darbouka)",
+    "bar9": "DROP-OUT (bass + tbal only) - small breathing moment",
+    "bar10": "qraqeb returns (light) + bass + tbal",
+    "bar11": "hook + kalimba return",
+    "bar12": "claps return",
+    "bars13_16": "darbouka returns; full groove; bar 16 anticipates bar 1 downbeat",
+    "loopSeamNote": "Bar 16 is full and bar 1 is full; 50ms equal-power cyclic PCM crossfade + player 1.6s overlap-crossfade looping = seamless join"
+  },
+  "cartoonAccent": {
+    "type": "tiny boing (sine up-then-down)",
+    "bars": [4, 16],
+    "slot": 10.5,
+    "levelDb": -28.5
+  },
+  "masterGainDb": -0.1,
+  "masterLimiter": {
+    "ceiling": 0.72,
+    "ratio": 6
+  },
+  "masterLowpassHz": 12500,
+  "masterSaturationDrive": 1.08,
+  "seamCrossfadeMs": 50,
+  "measuredAfterMp3Decode": {
+    "file": "bgm-diwane-bechar-loop.mp3",
+    "integratedLUFS": -16.2081,
+    "samplePeakDBFS": -5.3202,
+    "truePeakDBTP_4x": -5.3070,
+    "decodedMp3DurationSeconds": 36.963265,
+    "exactPcmArrangementDurationSeconds": 36.9230839,
+    "exactPcmSamples": 1628308,
+    "firstToLastSampleJumpDBFS": -66.1251,
+    "lastVsFirst50msRmsLevelDeltaDB": -0.8832,
+    "mp3Bytes": 887118,
+    "bitrateKbps": 192,
+    "decoderErrors": 0,
+    "method": "mpg123-decoder, pyloudnorm BS.1770 integrated LUFS, scipy 4x polyphase true-peak estimate"
+  },
+  "sizeComparison": {
+    "referenceTrack9File": "bgm-fete-kabyle-loop.mp3",
+    "referenceTrack9Bytes": 795585,
+    "track10Bytes": 887118,
+    "differenceBytes": 91533,
+    "largerPercent": 11.51,
+    "note": "Track 10 is longer (36.923s vs 33.103s) at the same 192kbps; bytes-per-second are comparable"
+  },
+  "distinctnessCheck": {
+    "track2_Hoggar": "100 dotted-quarter BPM 6/8, E minor pentatonic, plucked guitar/tindi/frame drum/shaker — different tempo/key/instruments",
+    "track3_Chaabi": "~108 BPM estimated (audio), chroma A/D/C/G/F prominence, no source pipeline — different groove/texture",
+    "track6_NocesChaouies": "~68 BPM (136 double-time feel) estimated (audio), chroma D/C/A/F/G with C# colour, no source pipeline — different tempo/mode/texture",
+    "track8_RapDZToon": "94 BPM 4/4, D Hijaz, mandole/mallet+trap — different meter/mode/palette",
+    "track9_Classique2": "116 BPM 4/4, A major pentatonic, flute+bowed answer — different meter/mode/palette"
+  }
+}
