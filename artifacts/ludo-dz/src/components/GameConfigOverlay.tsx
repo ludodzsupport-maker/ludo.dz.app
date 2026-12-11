@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, type MotionProps } from "framer-motion";
 import { RotateCcw, X, Check } from "lucide-react";
 import { playIconTap, playNavBack, playSelection, playStartPress, playToggleClick } from "../lib/sound-manager";
 import { supportsDvh } from "../lib/utils";
@@ -128,6 +128,26 @@ const RULES: Array<{ id: Rule; neon: string; cardBg: string }> = [
   { id: "quick",   neon: "#FFD700", cardBg: "linear-gradient(145deg,#1a1200 0%,#352400 100%)" },
   { id: "teamup",  neon: "#FF2855", cardBg: "linear-gradient(145deg,#180008 0%,#32000f 100%)" },
 ];
+
+// ─── Selection animation constants ───────────────────────────────────────────
+// Immutable shared references: framer-motion restarts an animation whenever its
+// `animate`/`transition` value changes. The old code rebuilt keyframe literals
+// on every selection change, which restarted the 2.2s glow pulse from its first
+// keyframe on each reselect (the visible blink), while AnimatePresence exit
+// copies plus the shared-layout (`layoutId`) dot morph piled up during fast
+// switching (the growing dot). These constants keep the pulse permanently
+// running and never restarted — selection only fades an envelope in/out, and
+// the dot retargets one spring on one persistent node per card. The spring is
+// damped to ζ≈0.8 (was 0.5): springs carry velocity between retargets, and a
+// bouncy spring rings up bigger and bigger when retargeted at speed — ζ≥0.707
+// is provably free of retarget resonance, so fast switching can never grow the
+// dot, while the pop keeps a small overshoot of its own.
+const DOT_SPRING: MotionProps["transition"] = { type: "spring", stiffness: 400, damping: 32 };
+const GLOW_PULSE_LO: MotionProps["animate"] = { opacity: [1, 0, 1] };
+const GLOW_PULSE_HI: MotionProps["animate"] = { opacity: [0, 1, 0] };
+const GLOW_PULSE_T: MotionProps["transition"] = { duration: 2.2, repeat: Infinity, ease: "easeOut" };
+/** CSS crossfade for selection layers — interruptible, retargets from the live value. */
+const FADE = "opacity 0.22s ease";
 
 // ─── SVG Icons ────────────────────────────────────────────────────────────────
 
@@ -707,61 +727,68 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
                     transition: "box-shadow 0.22s ease, background 0.22s ease",
                   }}
                 >
-                  <AnimatePresence>
-                    {active && (
-                      <motion.div
-                        key="stripe"
-                        className="absolute top-0 left-0 right-0 h-[2.5px]"
-                        style={{ background: `linear-gradient(90deg, transparent, ${r.neon}, transparent)` }}
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                      />
-                    )}
-                  </AnimatePresence>
-                  {active && (
-                    <div
-                      className="absolute inset-0 pointer-events-none"
-                      style={{ background: `radial-gradient(circle at top left, ${r.neon}18, transparent 65%)` }}
-                    />
-                  )}
+                  {/* Selection stripe — one persistent layer, opacity-only
+                      0.22s crossfade. Retargets from the live value, so fast
+                      switching can never stack or restart it. */}
+                  <div
+                    className="absolute top-0 left-0 right-0 h-[2.5px] pointer-events-none"
+                    style={{
+                      background: `linear-gradient(90deg, transparent, ${r.neon}, transparent)`,
+                      opacity: active ? 1 : 0,
+                      transition: FADE,
+                      willChange: "opacity",
+                    }}
+                  />
+                  {/* Corner tint — same treatment: fades instead of hard mount/unmount. */}
+                  <div
+                    className="absolute inset-0 pointer-events-none"
+                    style={{
+                      background: `radial-gradient(circle at top left, ${r.neon}18, transparent 65%)`,
+                      opacity: active ? 1 : 0,
+                      transition: FADE,
+                    }}
+                  />
                   {/* Option B (keeps Option D's no-layer-churn guarantee):
                       animating `filter: drop-shadow` re-rasters the icon layer
                       every frame even when WAAPI drives it. Paint the 5px and
                       12px halos once on small `will-change: opacity` layers that
                       exist from mount, over one active icon body, and animate
                       only opacity: same 2.2s easeOut pulse and neon values.
-                      Switching crossfades over 0.22s so the new colour fades in
-                      and the old glow fades out instead of sticking on grey. */}
+                      The pulse runs permanently from constant keyframes (it is
+                      never restarted on reselect — that was the blink); the
+                      selection envelope crossfades over 0.22s so the new
+                      colour's glow fades in and the old one fades out. */}
                   <div className="w-12 h-12 mb-2.5 relative z-10">
-                    {/* Shadow-only endpoint layers (see glow <defs> above the grid):
-                        CSS drop-shadow blurs SourceAlpha then floods neon. Keeping
-                        the icon body out of these layers avoids compositing the
-                        SVG's translucent fills/highlights twice. */}
-                    <motion.div
+                    {/* Selection envelope: fades the pulsing halos in/out; the
+                        pulse itself is oblivious to selection. */}
+                    <div
                       aria-hidden="true"
                       className="absolute inset-0 pointer-events-none"
-                      style={{ filter: `url(#gco-${r.id}-glow-lo)`, willChange: "opacity" }}
-                      initial={{ opacity: active ? 1 : 0 }}
-                      animate={active ? { opacity: [1, 0, 1] } : { opacity: 0 }}
-                      transition={active
-                        ? { duration: 2.2, repeat: Infinity, ease: "easeOut" }
-                        : { duration: 0.22, ease: "easeInOut" }}
+                      style={{ opacity: active ? 1 : 0, transition: FADE, willChange: "opacity" }}
                     >
-                      {ruleIcon(r.id, r.neon)}
-                    </motion.div>
-                    <motion.div
-                      aria-hidden="true"
-                      className="absolute inset-0 pointer-events-none"
-                      style={{ filter: `url(#gco-${r.id}-glow-hi)`, willChange: "opacity" }}
-                      initial={{ opacity: 0 }}
-                      animate={active ? { opacity: [0, 1, 0] } : { opacity: 0 }}
-                      transition={active
-                        ? { duration: 2.2, repeat: Infinity, ease: "easeOut" }
-                        : { duration: 0.22, ease: "easeInOut" }}
-                    >
-                      {ruleIcon(r.id, r.neon)}
-                    </motion.div>
+                      {/* Shadow-only endpoint layers (see glow <defs> above the grid):
+                          CSS drop-shadow blurs SourceAlpha then floods neon. Keeping
+                          the icon body out of these layers avoids compositing the
+                          SVG's translucent fills/highlights twice. */}
+                      <motion.div
+                        className="absolute inset-0"
+                        style={{ filter: `url(#gco-${r.id}-glow-lo)`, willChange: "opacity" }}
+                        initial={{ opacity: 1 }}
+                        animate={GLOW_PULSE_LO}
+                        transition={GLOW_PULSE_T}
+                      >
+                        {ruleIcon(r.id, r.neon)}
+                      </motion.div>
+                      <motion.div
+                        className="absolute inset-0"
+                        style={{ filter: `url(#gco-${r.id}-glow-hi)`, willChange: "opacity" }}
+                        initial={{ opacity: 0 }}
+                        animate={GLOW_PULSE_HI}
+                        transition={GLOW_PULSE_T}
+                      >
+                        {ruleIcon(r.id, r.neon)}
+                      </motion.div>
+                    </div>
                     {/* Exactly one body is visible at rest; the two bodies only
                         overlap during the 0.22s selection crossfade. */}
                     <motion.div
@@ -797,20 +824,19 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
                   >
                     {ruleSub(r.id)}
                   </span>
-                  <AnimatePresence>
-                    {active && (
-                      <motion.div
-                        key="dot"
-                        className="w-1.5 h-1.5 rounded-full mt-2 relative z-10 flex-shrink-0"
-                        style={{ background: r.neon, boxShadow: `0 0 6px ${r.neon}` }}
-                        initial={{ scale: 0, opacity: 0 }}
-                        animate={{ scale: 1, opacity: 1 }}
-                        exit={{ scale: 0, opacity: 0 }}
-                        transition={{ type: "spring", stiffness: 400, damping: 20 }}
-                        layoutId="ruleIndicator"
-                      />
-                    )}
-                  </AnimatePresence>
+                  {/* Selection dot — exactly one persistent node per card. It
+                      springs between scale 0 ⇄ 1 on the same element,
+                      retargeting from the live spring state, so fast switching
+                      can never stack dots, grow them, or blink: no layoutId
+                      morph copies, no AnimatePresence exit copies. */}
+                  <motion.div
+                    aria-hidden="true"
+                    className="w-1.5 h-1.5 rounded-full mt-2 relative z-10 flex-shrink-0"
+                    style={{ background: r.neon, boxShadow: `0 0 6px ${r.neon}`, pointerEvents: "none" }}
+                    initial={{ scale: 0, opacity: 0 }}
+                    animate={{ scale: active ? 1 : 0, opacity: active ? 1 : 0 }}
+                    transition={DOT_SPRING}
+                  />
                 </motion.button>
               );
             })}
@@ -895,12 +921,16 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
                       transition: "all 0.22s ease",
                     }}
                   >
-                    {active && (
-                      <div
-                        className="absolute top-0 left-0 right-0 h-[2px] rounded-t-2xl"
-                        style={{ background: `linear-gradient(90deg, transparent, ${mode.neon}, transparent)` }}
-                      />
-                    )}
+                    {/* Selection stripe — persistent layer, same 0.22s fade as
+                        the rule cards, so fast tapping never blinks it. */}
+                    <div
+                      className="absolute top-0 left-0 right-0 h-[2px] rounded-t-2xl pointer-events-none"
+                      style={{
+                        background: `linear-gradient(90deg, transparent, ${mode.neon}, transparent)`,
+                        opacity: active ? 1 : 0,
+                        transition: FADE,
+                      }}
+                    />
                     <div className="flex gap-1 items-end">
                       {PLAYER_COLORS.slice(0, n).map((col, i) => (
                         <PawnSilhouette key={i} color={active ? col : "rgba(255,255,255,0.22)"} size={n === 4 ? 9 : 11}/>

@@ -16,3 +16,4 @@
 - [Ludo dice-roll + movable-glow measurements](ludo-dice-glow-measurements.md) — how to profile the Classic dice roll in the sandbox, which causes were falsified, and the values that shipped.
 - [Ludo DZ selectable-piece indicator](ludo-selectable-piece-indicator.md) — one behaviour, three languages (brass inlay / khatem star / HUD brackets); marker motion is one-shot for measured perf; Normal untouched.
 - [Ludo DZ board frame shadow](ludo-board-frame-shadow.md) — DZ/Neon used to run an infinite 2.6s box-shadow loop on the board wrapper; static now, with measured before/after.
+- [Ludo DZ setup-sheet selection effects](ludo-config-sheet-selection-effects.md) — fast switching grew the rule-card dot (layoutId+AnimatePresence+spring retargeting) and blinked the glow (keyframe restarts); persistent fading layers + ζ≈0.8 spring fix it.
