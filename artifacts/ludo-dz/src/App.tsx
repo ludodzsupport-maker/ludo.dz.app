@@ -1,4 +1,4 @@
-import { Suspense, lazy, useState, useEffect, useCallback, useTransition } from 'react';
+import { Suspense, lazy, useState, useEffect, useCallback, useRef, useTransition } from 'react';
 import { tryUnlockBgm } from '@/lib/sound-manager';
 import { SplashScreen } from '@/components/SplashScreen';
 import { WelcomeScreen } from '@/components/WelcomeScreen';
@@ -6,6 +6,8 @@ import { GameModeScreen } from '@/components/GameModeScreen';
 import { SettingsScreen } from '@/components/SettingsScreen';
 import { AboutScreen } from '@/components/AboutScreen';
 import { LoadingOverlay } from '@/components/LoadingOverlay';
+import { ScreenCurtain, type CurtainPhase } from '@/components/transition/ScreenCurtain';
+import { preloadPairImages } from '@/components/transition/preloadPairImages';
 import { AnimatePresence } from 'framer-motion';
 import type { GameConfig } from '@/components/GameConfigOverlay';
 import { clearSavedGame, type SavedGameSnapshot } from '@/lib/saved-game';
@@ -20,6 +22,17 @@ export type BoardStyle = 'neon' | 'classic' | 'dz' | 'normal' | 'flag';
 const MIN_SPLASH_MS = 2700;
 const MAX_SPLASH_MS = 4200;
 const PREPARING_MATCH_MS = 800;
+
+// Pair-only curtain: idle -> covering -> (swap) -> revealing -> idle.
+// `curtainPair` is the AnimatePresence custom value: the outgoing screen's
+// dynamic exit variant reads it, so the swap is instant under the opaque
+// curtain while every non-pair destination keeps its original exit.
+type CurtainState =
+  | { phase: 'idle' }
+  | { phase: CurtainPhase; target: Screen };
+
+const DECODE_SAFETY_MS = 300;
+const CURTAIN_SAFETY_MS = 600;
 
 // The board (6544 lines + four board skins + the victory screen) is the single
 // biggest module in the app and nothing before the "preparing match" curtain
@@ -52,13 +65,135 @@ function AppContent() {
   // and writes the preference back in one step.
   const [boardStyle, setBoardStyle]   = useState<BoardStyle>(() => readStoredBoardStyle() ?? DEFAULT_BOARD_STYLE);
   const [resumingSnapshot, setResumingSnapshot] = useState<SavedGameSnapshot | null>(null);
+  const [curtain, setCurtain] = useState<CurtainState>({ phase: 'idle' });
+  const [curtainPair, setCurtainPair] = useState(false);
   const [, startScreenTransition]      = useTransition();
 
+  // Synchronous guards: a second tap cannot slip in before React commits the
+  // covering phase, and a stale render cannot read an old curtain phase.
+  const curtainRef = useRef(curtain);
+  curtainRef.current = curtain;
+  const screenRef = useRef(screen);
+  screenRef.current = screen;
+  const busyRef = useRef(false);
+  const safetyRef = useRef<number | null>(null);
+
+  const forceIdle = useCallback(() => {
+    if (safetyRef.current !== null) {
+      clearTimeout(safetyRef.current);
+      safetyRef.current = null;
+    }
+    busyRef.current = false;
+    setCurtain({ phase: 'idle' });
+    // Reset the pair flag too, so any later non-pair exit (board entry,
+    // resume flow, settings) resolves the original exit variant even after
+    // an aborted or completed pair transition.
+    setCurtainPair(false);
+  }, []);
+
   const navigate = useCallback((nextScreen: Screen) => {
+    const from = screenRef.current;
+    const isPair =
+      (from === 'welcome' && nextScreen === 'mode-select') ||
+      (from === 'mode-select' && nextScreen === 'welcome');
+
+    if (isPair) {
+      // Cover first; the screen is swapped only when the curtain is opaque.
+      if (busyRef.current || curtainRef.current.phase !== 'idle') return;
+      busyRef.current = true;
+      curtainRef.current = { phase: 'covering', target: nextScreen };
+      setCurtain({ phase: 'covering', target: nextScreen });
+      safetyRef.current = window.setTimeout(forceIdle, CURTAIN_SAFETY_MS);
+      return;
+    }
+
+    // Non-pair navigation (Settings, About, board entry, resume flow, back
+    // from game): no curtain, original AnimatePresence choreography. Any
+    // leftover curtain state is cleared inside the same transition callback,
+    // so there is still exactly one render.
     startScreenTransition(() => {
+      if (safetyRef.current !== null) {
+        clearTimeout(safetyRef.current);
+        safetyRef.current = null;
+      }
+      busyRef.current = false;
+      setCurtain((prev) => (prev.phase === 'idle' ? prev : { phase: 'idle' }));
+      setCurtainPair(false);
       setScreen(nextScreen);
     });
   }, [startScreenTransition]);
+
+  // Cover finished: swap the screen AND the pair flag in ONE startScreenTransition
+  // render. The outgoing screen never re-renders; AnimatePresence hands the
+  // fresh `custom` value to its dynamic exit variant, so it leaves instantly.
+  const handleCurtainCovered = useCallback(() => {
+    const current = curtainRef.current;
+    if (current.phase !== 'covering') return;
+    const target = current.target;
+    startScreenTransition(() => {
+      setCurtainPair(true);
+      setScreen(target);
+      setCurtain({ phase: 'swapped', target });
+    });
+  }, [startScreenTransition]);
+
+  const handleCurtainRevealed = useCallback(() => {
+    if (curtainRef.current.phase !== 'revealing') return;
+    forceIdle();
+  }, [forceIdle]);
+
+  // Warm the pair's raster artwork once, after the first paint. Mode's icons
+  // are inline SVGs and need no decoding.
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => { void preloadPairImages(); });
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
+  // After the new screen has committed (and one paint frame) and its images are
+  // decoded (or 300 ms have elapsed), lift the curtain. No loops: one rAF, one
+  // safety timer, one state change to `revealing`.
+  useEffect(() => {
+    if (curtain.phase !== 'swapped') return;
+    let cancelled = false;
+    let raf = 0;
+    let timeout = 0;
+
+    const painted = new Promise<void>((resolve) => {
+      raf = requestAnimationFrame(() => resolve());
+    });
+    const decodedOrTimedOut = Promise.race([
+      preloadPairImages(),
+      new Promise<void>((resolve) => { timeout = window.setTimeout(resolve, DECODE_SAFETY_MS); }),
+    ]);
+
+    void Promise.all([painted, decodedOrTimedOut]).then(() => {
+      if (cancelled) return;
+      setCurtain((prev) => prev.phase === 'swapped' ? { ...prev, phase: 'revealing' } : prev);
+    });
+
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(raf);
+      clearTimeout(timeout);
+    };
+  }, [curtain.phase, screen]);
+
+  // Hardware/back button while covering or revealing: drop the curtain at
+  // once instead of leaving it up over a screen that has been dismissed.
+  useEffect(() => {
+    if (curtain.phase === 'idle') return;
+    const cancel = () => forceIdle();
+    window.addEventListener('popstate', cancel);
+    document.addEventListener('backbutton', cancel);
+    return () => {
+      window.removeEventListener('popstate', cancel);
+      document.removeEventListener('backbutton', cancel);
+    };
+  }, [curtain.phase, forceIdle]);
+
+  useEffect(() => () => {
+    if (safetyRef.current !== null) clearTimeout(safetyRef.current);
+  }, []);
 
   // Single mutator for user-driven board-style changes (Settings picker and
   // the pre-match switcher): updates runtime state and persists the choice so
@@ -149,7 +284,7 @@ function AppContent() {
       dir={lang === 'ar' ? 'rtl' : 'ltr'}
     >
       <div className="w-full max-w-[430px] h-viewport-full h-viewport-capped-sm relative bg-deep-blue shadow-[0_0_50px_rgba(0,0,0,0.5)] overflow-hidden text-white sm:rounded-[2rem] sm:border-[8px] sm:border-gray-900 mx-auto" style={SCREEN_LAYER_STYLE}>
-        <AnimatePresence mode="wait" presenceAffectsLayout={false}>
+        <AnimatePresence mode="wait" presenceAffectsLayout={false} custom={curtainPair}>
           {showSplash ? (
             <SplashScreen key="splash" lang={lang} onDismiss={handleSplashDismiss} />
           ) : screen === 'welcome' ? (
@@ -159,6 +294,7 @@ function AppContent() {
               onPlay={() => navigate('mode-select')}
               onSettings={() => navigate('settings')}
               onAbout={() => navigate('about')}
+              curtainPair={curtainPair}
             />
           ) : screen === 'mode-select' ? (
             <GameModeScreen
@@ -169,6 +305,7 @@ function AppContent() {
               onResume={handleResumeSavedGame}
               boardStyle={boardStyle}
               onBoardStyleChange={handleSetBoardStyle}
+              curtainPair={curtainPair}
             />
           ) : screen === 'settings' ? (
             <SettingsScreen
@@ -210,6 +347,13 @@ function AppContent() {
             </Suspense>
           ) : null}
         </AnimatePresence>
+        {curtain.phase !== 'idle' && (
+          <ScreenCurtain
+            phase={curtain.phase}
+            onCovered={handleCurtainCovered}
+            onRevealed={handleCurtainRevealed}
+          />
+        )}
       </div>
     </div>
   );

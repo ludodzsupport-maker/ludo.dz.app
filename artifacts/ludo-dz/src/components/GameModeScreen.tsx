@@ -22,6 +22,8 @@ interface GameModeScreenProps {
   boardStyle: BoardStyle;
   /** Live board-style updates from the pre-match config sheet (same persisted preference as Settings). */
   onBoardStyleChange: (style: BoardStyle) => void;
+  /** True only for the welcome <-> mode-select curtain pair: mount at rest. */
+  curtainPair?: boolean;
 }
 
 // ─── Translations ─────────────────────────────────────────────────────────────
@@ -385,6 +387,20 @@ const screenVariants = {
   exit:    { opacity: 0, x: -60,
     transition: { duration: 0.28, ease: [0.22, 1, 0.36, 1] as [number,number,number,number] }
   },
+};
+
+// Pair curtain (welcome <-> mode-select only): the leaving screen's exit is
+// resolved at exit time with AnimatePresence's `custom` — the pair flag — so
+// it swaps instantly under the opaque curtain even though its element was
+// snapshotted before the flag changed. Non-pair exits return
+// `screenVariants.exit` itself: the original variant object, byte for byte.
+const instantScreenExit = {
+  opacity: 1, scale: 1, x: 0,
+  transition: { duration: 0 },
+};
+const pairAwareScreenVariants = {
+  ...screenVariants,
+  exit: (curtainPair: boolean) => (curtainPair ? instantScreenExit : screenVariants.exit),
 };
 
 const containerVariants = {
@@ -831,7 +847,7 @@ function ComingSoonPopup({
 }
 
 // ─── Main Screen ──────────────────────────────────────────────────────────────
-export function GameModeScreen({ lang, onBack, onStart, onResume, boardStyle, onBoardStyleChange }: GameModeScreenProps) {
+export function GameModeScreen({ lang, onBack, onStart, onResume, boardStyle, onBoardStyleChange, curtainPair = false }: GameModeScreenProps) {
   const t = TRANSLATIONS[lang];
   const dir = lang === 'ar' ? 'rtl' : 'ltr';
 
@@ -870,8 +886,8 @@ export function GameModeScreen({ lang, onBack, onStart, onResume, boardStyle, on
     <motion.div
       className="absolute inset-0 z-10 flex flex-col overflow-hidden"
       style={{ background: "linear-gradient(175deg, #1a1040 0%, #0d2a5e 42%, #003a1c 100%)" }}
-      variants={screenVariants}
-      initial="hidden"
+      variants={pairAwareScreenVariants}
+      initial={curtainPair ? "visible" : "hidden"}
       animate="visible"
       exit="exit"
       dir={dir}
@@ -906,9 +922,9 @@ export function GameModeScreen({ lang, onBack, onStart, onResume, boardStyle, on
       {/* ── Header ── */}
       <motion.div
         className="relative z-20 flex items-center gap-3 px-4 pt-10 pb-3 flex-shrink-0"
-        initial={{ opacity: 0, y: -16 }}
+        initial={curtainPair ? { opacity: 1, y: 0 } : { opacity: 0, y: -16 }}
         animate={{ opacity: 1,  y:   0 }}
-        transition={{ duration: 0.32, delay: 0.05 }}
+        transition={curtainPair ? { duration: 0 } : { duration: 0.32, delay: 0.05 }}
       >
         <motion.button
           onClick={() => { playNavBack(); onBack(); }}
@@ -957,7 +973,7 @@ export function GameModeScreen({ lang, onBack, onStart, onResume, boardStyle, on
         <motion.div
           className="flex flex-col gap-3"
           variants={containerVariants}
-          initial="hidden"
+          initial={curtainPair ? "visible" : "hidden"}
           animate="visible"
         >
           {savedGame && (
