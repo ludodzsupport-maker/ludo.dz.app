@@ -9,6 +9,8 @@ interface WelcomeScreenProps {
   onPlay?: () => void;
   onSettings?: () => void;
   onAbout?: () => void;
+  /** True only for the welcome <-> mode-select curtain pair: mount at rest. */
+  curtainPair?: boolean;
 }
 
 // ─── Board watermark (identical to Settings / GameMode) ───────────────────────
@@ -44,6 +46,20 @@ const screenVariants = {
     opacity: 0, x: -60,
     transition: { duration: 0.28, ease: [0.22, 1, 0.36, 1] as [number, number, number, number] },
   },
+};
+
+// Pair curtain (welcome <-> mode-select only): the leaving screen's exit is
+// resolved at exit time with AnimatePresence's `custom` — the pair flag — so
+// it swaps instantly under the opaque curtain even though its element was
+// snapshotted before the flag changed. Non-pair exits return
+// `screenVariants.exit` itself: the original variant object, byte for byte.
+const instantScreenExit = {
+  opacity: 1, scale: 1, x: 0,
+  transition: { duration: 0 },
+};
+const pairAwareScreenVariants = {
+  ...screenVariants,
+  exit: (curtainPair: boolean) => (curtainPair ? instantScreenExit : screenVariants.exit),
 };
 
 const containerVariants = {
@@ -464,7 +480,7 @@ function LeaderboardComingSoonPopup({
 }
 
 // ─── Main Screen ──────────────────────────────────────────────────────────────
-export function WelcomeScreen({ lang, onPlay, onSettings, onAbout }: WelcomeScreenProps) {
+export function WelcomeScreen({ lang, onPlay, onSettings, onAbout, curtainPair = false }: WelcomeScreenProps) {
   const logoPath        = import.meta.env.BASE_URL + "ludo-logo.png";
   const pawnCharPath    = import.meta.env.BASE_URL + "pawn-character.png";
   const pawnCharWebp    = import.meta.env.BASE_URL + "pawn-character.webp";
@@ -514,8 +530,8 @@ export function WelcomeScreen({ lang, onPlay, onSettings, onAbout }: WelcomeScre
     <motion.div
       className="absolute inset-0 z-10 flex flex-col overflow-hidden"
       style={{ background: "linear-gradient(175deg, #1a1040 0%, #0d2a5e 42%, #003a1c 100%)" }}
-      variants={screenVariants}
-      initial="hidden"
+      variants={pairAwareScreenVariants}
+      initial={curtainPair ? "visible" : "hidden"}
       animate="visible"
       exit="exit"
       dir={dir}
@@ -554,7 +570,7 @@ export function WelcomeScreen({ lang, onPlay, onSettings, onAbout }: WelcomeScre
         <motion.div
           className="flex flex-col items-center"
           variants={containerVariants}
-          initial="hidden"
+          initial={curtainPair ? "visible" : "hidden"}
           animate="visible"
         >
           {/* Floating trio */}
@@ -745,7 +761,7 @@ export function WelcomeScreen({ lang, onPlay, onSettings, onAbout }: WelcomeScre
         <motion.div
           className="w-full flex flex-col gap-3 mt-8"
           variants={containerVariants}
-          initial="hidden"
+          initial={curtainPair ? "visible" : "hidden"}
           animate="visible"
         >
           {/* ── Play — featured-card style ── */}
@@ -939,9 +955,9 @@ export function WelcomeScreen({ lang, onPlay, onSettings, onAbout }: WelcomeScre
         <motion.p
           className="absolute bottom-2 font-heading text-white/25"
           style={{ fontSize: "10px", letterSpacing: "0.18em" }}
-          initial={{ opacity: 0 }}
+          initial={curtainPair ? false : { opacity: 0 }}
           animate={{ opacity: 1 }}
-          transition={{ delay: 1.4 }}
+          transition={curtainPair ? { duration: 0 } : { delay: 1.4 }}
         >
           v1.0.0
         </motion.p>
