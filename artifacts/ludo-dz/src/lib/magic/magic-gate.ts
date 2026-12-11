@@ -39,6 +39,30 @@ export function createMagicGatePlacement(): MagicGatePlacement {
   return { cell: [MAGIC_GATE_INITIAL_CELL[0], MAGIC_GATE_INITIAL_CELL[1]] };
 }
 
+/**
+ * Create a gate placement for a game that already has pieces (e.g. resume
+ * repair of an old save missing the gate). Prefers the canonical initial cell
+ * when it is free; otherwise picks any eligible cell that is not occupied by a
+ * pawn or another magic item. Never places on a pawn or another magic marker.
+ */
+export function createMagicGatePlacementSafe(
+  pieces: readonly Piece[],
+  magicItems: readonly { cell: readonly [number, number] }[] = [],
+): MagicGatePlacement {
+  const initial = createMagicGatePlacement();
+  const blocked = new Set<string>();
+  for (const piece of pieces) {
+    if (piece.relPos < 0 || piece.relPos >= FINISHED_POS) continue;
+    const grid = getGridPos(piece.player, piece.relPos);
+    if (grid) blocked.add(magicGateCellKey(grid));
+  }
+  for (const item of magicItems) blocked.add(magicGateCellKey(item.cell));
+  if (!blocked.has(magicGateCellKey(initial.cell))) return initial;
+  const free = magicGateEligibleCells().filter(c => !blocked.has(magicGateCellKey(c)));
+  const pick = free.length > 0 ? free[Math.floor(Math.random() * free.length)] : initial.cell;
+  return { cell: [pick[0], pick[1]] as [number, number] };
+}
+
 export function magicGateCellKey(cell: readonly [number, number]): string {
   return `${cell[0]},${cell[1]}`;
 }
@@ -103,11 +127,11 @@ export function isValidMagicGatePlacement(
 }
 
 /**
- * Move the gate after it swallows a pawn. The current cell and the pawn's new
- * cell are hard exclusions. Occupied cells and existing magic markers are
- * preferred exclusions so the gate remains easy to read, then relaxed only as
- * a defensive fallback; every returned cell is still a valid gate cell and is
- * never the pawn's destination.
+ * Move the gate after it swallows a pawn. The new cell must never hold a pawn,
+ * the gate's current cell, the teleported pawn's destination, or another magic
+ * die marker. If the board is pathologically full (practically impossible: 44
+ * eligible cells vs at most 16 pawns + 2 dice + 1 gate) the gate stays on its
+ * current, now-empty cell rather than overlapping a pawn or a magic item.
  */
 export function relocateMagicGate(
   current: MagicGatePlacement,
@@ -115,37 +139,52 @@ export function relocateMagicGate(
   pawnDestination: readonly [number, number] | null,
   magicItems: readonly { cell: readonly [number, number] }[] = [],
 ): MagicGatePlacement {
-  const hardBlocked = new Set<string>([magicGateCellKey(current.cell)]);
-  if (pawnDestination) hardBlocked.add(magicGateCellKey(pawnDestination));
+  const currentKey = magicGateCellKey(current.cell);
+  const destinationKey = pawnDestination ? magicGateCellKey(pawnDestination) : null;
 
-  const softlyBlocked = new Set<string>();
+  const occupiedPawnCells = new Set<string>();
   for (const piece of pieces) {
     if (piece.relPos < 0 || piece.relPos >= FINISHED_POS) continue;
     const grid = getGridPos(piece.player, piece.relPos);
-    if (grid) softlyBlocked.add(magicGateCellKey(grid));
+    if (grid) occupiedPawnCells.add(magicGateCellKey(grid));
   }
-  for (const item of magicItems) softlyBlocked.add(magicGateCellKey(item.cell));
+  const occupiedItemCells = new Set<string>();
+  for (const item of magicItems) occupiedItemCells.add(magicGateCellKey(item.cell));
 
   const eligible = magicGateEligibleCells();
+  const isFreeOfPawnsAndItems = (key: string) =>
+    !occupiedPawnCells.has(key) && !occupiedItemCells.has(key);
+
+  // Hard rule: no pawn, no other magic item, not the pawn destination, not the
+  // gate's own current cell.
   const preferred = eligible.filter((cell) => {
     const key = magicGateCellKey(cell);
-    return !hardBlocked.has(key) && !softlyBlocked.has(key);
+    return key !== currentKey && key !== destinationKey && isFreeOfPawnsAndItems(key);
   });
-  const fallback = eligible.filter(
-    (cell) => !hardBlocked.has(magicGateCellKey(cell)),
+
+  // Safe fallback: keep "no pawn / no magic item / no destination" and only
+  // relax "must move away from the current cell" (the current cell is empty
+  // once the pawn has been teleported away).
+  const stayPutSafe = eligible.filter((cell) => {
+    const key = magicGateCellKey(cell);
+    return key !== destinationKey && isFreeOfPawnsAndItems(key);
+  });
+
+  // Absolute last resort (should be unreachable in real play): never overlap the
+  // teleported pawn's destination.
+  const notDestination = eligible.filter(
+    (cell) => magicGateCellKey(cell) !== destinationKey,
   );
-  const candidates = preferred.length > 0 ? preferred : fallback;
 
-  // The board has substantially more eligible gate cells than it can hold
-  // pawns/items, but retain a valid defensive fallback for malformed/extended
-  // future states rather than ever returning an invalid or occupied destination.
-  const cell =
-    candidates[Math.floor(Math.random() * candidates.length)] ??
-    eligible.find(
-      (candidate) => !hardBlocked.has(magicGateCellKey(candidate)),
-    ) ??
-    eligible[0] ??
-    MAGIC_GATE_INITIAL_CELL;
+  const candidates =
+    preferred.length > 0
+      ? preferred
+      : stayPutSafe.length > 0
+        ? stayPutSafe
+        : notDestination.length > 0
+          ? notDestination
+          : eligible;
 
+  const cell = candidates[Math.floor(Math.random() * candidates.length)] ?? current.cell;
   return { cell: [cell[0], cell[1]] as [number, number] };
 }

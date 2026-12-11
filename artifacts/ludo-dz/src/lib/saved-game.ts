@@ -65,7 +65,9 @@ function isValidMagicForced(value: unknown): value is MagicForcedMove {
     && typeof value.mover === 'number'
     && Number.isInteger(value.mover)
     && value.mover >= 0
-    && value.mover <= 3;
+    && value.mover <= 3
+    && (value.chain === undefined
+      || (typeof value.chain === 'number' && Number.isInteger(value.chain) && value.chain >= 1));
 }
 
 function isValidGameState(value: unknown): value is GameState {

@@ -34,6 +34,7 @@ import {
   relocateMagicGate,
 } from './magic-gate';
 import {
+  MAX_MAGIC_CHAIN,
   magicDieEligibleCells,
   magicKindAtRelPos,
   rollMagicDieValue,
@@ -51,6 +52,16 @@ export interface MagicPostMoveContext {
   pTo: number;
   /** The game config's Magic Mode flag. False → byte-for-byte inert. */
   magicMode: boolean;
+  /**
+   * Present only when this move is the execution of a pending magic forced move
+   * (4A normal / 4B red). Carries the rule-3/4 (a) flag: the landing move had
+   * already earned the mover an extra roll before the forced move was queued.
+   * When present, the gate (and turn resolution) must use forced-move turn rules
+   * (earnedExtra || capture-at-destination; the magic value of 6 never grants an
+   * extra turn and never grows/trips the six-streak) instead of normal dice
+   * rules. When absent, this is an ordinary dice move.
+   */
+  forcedMoveEarnedExtra?: boolean;
 }
 
 export interface MagicPostMoveResult {
@@ -66,11 +77,11 @@ function cellKey(cell: readonly [number, number]): string {
 }
 
 /**
- * Relocate a magic marker after it was used: a NEW random eligible cell (the
- * initial-placement rule minus the vacated cell, the other marker's cell, every
- * cell a pawn currently occupies, and the forced move's destination) and a NEW
- * random face. When no eligible cell exists the marker stays where it is
- * (still refreshed to a new face). Shared by NORMAL (4A) and RED (4B).
+ * Relocate a magic marker after it was used. The new cell must never hold a
+ * pawn, the gate, or the other magic marker (the rule that applies to every
+ * placement/relocation). Soft preferences (also avoid the vacated cell and the
+ * forced-move destination) are applied first, then relaxed only when needed.
+ * The marker keeps a new face either way. Shared by NORMAL (4A) and RED (4B).
  */
 function relocateMagicDie(
   placements: readonly MagicDiePlacement[],
@@ -84,35 +95,42 @@ function relocateMagicDie(
   const target = placements.find(d => d.kind === kind);
   if (!target) return placements;
 
-  const blocked = new Set<string>();
-  // The vacated cell — the one the mover's landing move just left.
-  if (vacatedRel >= 0 && vacatedRel < TRACK_SIZE) {
-    const vacated = getGridPos(mover, vacatedRel);
-    if (vacated) blocked.add(cellKey(vacated));
-  }
-  // The other marker's cell.
+  // Hard rule: never on a pawn, never on the gate, never on the other marker.
+  const hardBlocked = new Set<string>();
   for (const d of placements) {
-    if (d.kind !== kind) blocked.add(cellKey(d.cell));
+    if (d.kind !== kind) hardBlocked.add(cellKey(d.cell));
   }
-  // The gate is another magic board item. Keeping markers apart makes every
-  // item readable and leaves the gate destination unambiguous.
-  if (gateCell) blocked.add(cellKey(gateCell));
-  // Every cell currently occupied by a pawn (the mover sits on the marker's
-  // own cell right now, which is what forces the marker to a NEW cell).
+  if (gateCell) hardBlocked.add(cellKey(gateCell));
   for (const p of pieces) {
     if (p.relPos < 0 || p.relPos >= TRACK_SIZE) continue;
     const cell = getGridPos(p.player, p.relPos);
-    if (cell) blocked.add(cellKey(cell));
-  }
-  // The destination cell of the forced move (null when it leaves the track).
-  if (destRel !== null && destRel >= 0 && destRel < TRACK_SIZE) {
-    const dest = getGridPos(mover, destRel);
-    if (dest) blocked.add(cellKey(dest));
+    if (cell) hardBlocked.add(cellKey(cell));
   }
 
-  const candidates = magicDieEligibleCells().filter(c => !blocked.has(cellKey(c)));
+  // Soft preferences: avoid the vacated cell and the forced-move destination so
+  // the marker doesn't sit where the pawn just came from or is about to land.
+  const softBlocked = new Set<string>();
+  if (vacatedRel >= 0 && vacatedRel < TRACK_SIZE) {
+    const vacated = getGridPos(mover, vacatedRel);
+    if (vacated) softBlocked.add(cellKey(vacated));
+  }
+  if (destRel !== null && destRel >= 0 && destRel < TRACK_SIZE) {
+    const dest = getGridPos(mover, destRel);
+    if (dest) softBlocked.add(cellKey(dest));
+  }
+
+  const eligible = magicDieEligibleCells();
+  const preferred = eligible.filter((c) => {
+    const k = cellKey(c);
+    return !hardBlocked.has(k) && !softBlocked.has(k);
+  });
+  const safe = eligible.filter((c) => !hardBlocked.has(cellKey(c)));
+  const candidates = preferred.length > 0 ? preferred : safe;
+
   const face = rollMagicDieValue();
   if (candidates.length === 0) {
+    // Pathologically full board (practically impossible). Keep the marker in
+    // place but refresh its face rather than overlapping a pawn/gate/marker.
     return placements.map(d => (d.kind === kind ? { ...d, face } : d));
   }
   const cell = candidates[Math.floor(Math.random() * candidates.length)];
@@ -157,10 +175,12 @@ export function applyMagicGatePostMove(
   });
 
   if (!ctx.magicMode || !prevState.magicGate) return noTeleport();
-  // Forced effects resolve after arrival but are not a new ordinary move. This
-  // guard makes the one-trigger-per-move rule hold even if another caller later
-  // routes a forced effect through this seam.
-  if (prevState.magicForced) return noTeleport();
+  // A stale/defensive call that carries a pending forced-move record but is NOT
+  // the explicit forced-move execution must not trigger the gate. An actual
+  // forced-move execution (earnedExtra provided) is allowed to land on the gate
+  // and teleport, exactly like a normal move.
+  const isForcedMoveExecution = ctx.forcedMoveEarnedExtra !== undefined;
+  if (prevState.magicForced && !isForcedMoveExecution) return noTeleport();
   if (nextState.winner !== null || ctx.pFrom === ctx.pTo) return noTeleport();
 
   const [mover, index] = ctx.pid.split(':').map(Number);
@@ -209,23 +229,56 @@ export function applyMagicGatePostMove(
     nextState.magicDice ?? [],
   );
 
-  // Reapply the ordinary move turn rules to the actual landing cell. The gate
-  // has no independent bonus; only a six or a capture can keep the turn, and a
-  // third consecutive six still forfeits it exactly as E.doMove does.
-  const forfeit = prevState.dice === 6 && prevState.consecutiveSixes >= 3;
-  const extraTurn = (prevState.dice === 6 || captured) && !forfeit;
-  const nextActivePlayer = extraTurn
-    ? prevState.activePlayer
-    : autoPassTurn({
-        ...nextState,
-        pieces,
-        activePlayer: prevState.activePlayer,
-        magicGate,
-      }).activePlayer;
+  // Reapply turn rules for the actual landing cell. The gate itself never
+  // grants a turn and a capture on the gate was already discarded above.
+  //
+  // Forced-move execution (4A/4B): the magic value (even a 6) never earns an
+  // extra turn and never grows/trips the six-streak. The mover keeps the roll
+  // only if (a) the landing move had already earned one, or (b) this move
+  // captured at the teleport destination. On "not earned", a normal-forward
+  // forced move must also void an engine-granted extra turn caused by a magic 6
+  // (same rule as resolveMagicForcedMove), while a red-backward forced move must
+  // keep the landing move's already-decided turn.
+  //
+  // Ordinary move: only a real rolled 6 or a destination capture keeps the turn,
+  // and a third consecutive six still forfeits it exactly as E.doMove does.
+  let extraTurn: boolean;
+  let nextActivePlayer: number;
+  let forfeit = false;
+  // Always drop a consumed forced-move record; a fresh one (if the teleport
+  // destination lands on a magic die) is added later by applyMagicPostMove.
+  const { magicForced: _consumedForced, ...nextBase } = nextState;
+  if (isForcedMoveExecution) {
+    const mover = Number(ctx.pid.split(':')[0]);
+    extraTurn = (ctx.forcedMoveEarnedExtra ?? false) || captured;
+    if (extraTurn) {
+      nextActivePlayer = mover;
+    } else if (prevState.activePlayer === mover) {
+      // Normal-forward forced move: undo an engine extra turn that came only
+      // from the magic value being 6; otherwise keep the engine's passed turn.
+      nextActivePlayer = nextState.activePlayer === mover
+        ? autoPassTurn({ ...nextBase, pieces, activePlayer: mover, magicGate }).activePlayer
+        : nextState.activePlayer;
+    } else {
+      // Red-backward forced move: the landing move already passed the turn.
+      nextActivePlayer = prevState.activePlayer;
+    }
+  } else {
+    forfeit = prevState.dice === 6 && prevState.consecutiveSixes >= 3;
+    extraTurn = (prevState.dice === 6 || captured) && !forfeit;
+    nextActivePlayer = extraTurn
+      ? prevState.activePlayer
+      : autoPassTurn({
+          ...nextBase,
+          pieces,
+          activePlayer: prevState.activePlayer,
+          magicGate,
+        }).activePlayer;
+  }
 
   return {
     state: {
-      ...nextState,
+      ...nextBase,
       pieces,
       magicGate,
       activePlayer: nextActivePlayer,
@@ -471,6 +524,22 @@ export function applyMagicPostMove(
     return { state: nextState, magicValue: null };
   }
 
+  // Finite-chain guarantee (gate <-> die). A normal move starts at 1; a
+  // forced-move execution that continued the chain (gate teleported the pawn
+  // onto a die) increments it. When the cap is reached we stop: no new forced
+  // move is minted and no reveal is shown. The marker is relocated so it does
+  // not remain under the pawn, and the pawn simply stays on that cell — a safe,
+  // finite outcome that cannot loop.
+  const prevChain = prevState.magicForced ? (prevState.magicForced.chain ?? 1) : 0;
+  const nextChain = prevChain + 1;
+  if (nextChain > MAX_MAGIC_CHAIN) {
+    const placements = nextState.magicDice ?? prevState.magicDice;
+    const magicDice = relocateMagicDie(
+      placements ?? [], kind, nextState.pieces, mover, ctx.pFrom, null, nextState.magicGate?.cell,
+    );
+    return { state: { ...nextState, magicDice }, magicValue: null };
+  }
+
   // Mint N exactly once — the SAME value drives the reveal face and the forced
   // move, so the number shown always equals the number applied.
   const value = rollMagicDieValue();
@@ -493,6 +562,7 @@ export function applyMagicPostMove(
     kind,
     value,
     mover,
+    chain: nextChain,
   };
   return {
     // The landing state is exactly what E.doMove returned — turn decisions
