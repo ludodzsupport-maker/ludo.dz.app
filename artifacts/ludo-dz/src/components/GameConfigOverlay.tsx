@@ -667,8 +667,20 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
                       style={{ background: `radial-gradient(circle at top left, ${r.neon}18, transparent 65%)` }}
                     />
                   )}
+                  {/* Option D — the pulsing glow below is a `filter:
+                      drop-shadow` that only exists while this card is selected.
+                      Toggling a filter on/off makes the browser create (and
+                      destroy) a composited layer exactly when you tap: the most
+                      expensive compositing operation there is, and the reason
+                      the new card's colour used to arrive in one hard step.
+                      Declaring `filter` as always-possible keeps one small layer
+                      alive per card from mount, so a tap only changes paint
+                      inside a layer that already exists. The animation itself is
+                      untouched: same keyframes, same 2.2s, same easing, same
+                      neon values, same pulse. */}
                   <motion.div
                     className="w-12 h-12 mb-2.5 relative z-10"
+                    style={{ willChange: "filter" }}
                     animate={
                       active
                         ? { filter: [`drop-shadow(0 0 5px ${r.neon}55)`, `drop-shadow(0 0 12px ${r.neon}88)`, `drop-shadow(0 0 5px ${r.neon}55)`] }

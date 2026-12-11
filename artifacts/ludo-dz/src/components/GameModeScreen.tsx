@@ -401,10 +401,19 @@ const cardVariants = {
 };
 
 // ─── Featured Card ─────────────────────────────────────────────────────────────
-function FeaturedCard({ mode, t, onClick }: {
+// `paused` = a sheet or popup is covering this screen. Two of the decorations in
+// here (the icon's glow and the light sweep) animate box-shadow /
+// background-position, which the phone cannot hand to the GPU: every frame of
+// those loops is a real pixel repaint — and while the sheet is up, that repaint
+// is spent on pixels nobody can see (dimmed, blurred and mostly covered). When
+// paused we hold each loop on its own first keyframe, so the frozen picture is
+// literally one of the animation's own frames and resuming (which restarts at
+// that same keyframe) has no jump. Nothing else about the card changes.
+function FeaturedCard({ mode, t, onClick, paused }: {
   mode: ModeConfig;
   t: typeof TRANSLATIONS[keyof typeof TRANSLATIONS];
   onClick: () => void;
+  paused: boolean;
 }) {
   const label    = t[`${mode.id}` as keyof typeof t] as string;
   const sub      = t[`${mode.id}Sub` as keyof typeof t] as string;
@@ -435,8 +444,10 @@ function FeaturedCard({ mode, t, onClick }: {
           background: "linear-gradient(105deg, transparent 30%, rgba(255,255,255,0.055) 50%, transparent 70%)",
           backgroundSize: "200% 100%",
         }}
-        animate={{ backgroundPosition: ["200% 0", "-100% 0"] }}
-        transition={{ duration: 3.2, repeat: Infinity, repeatDelay: 2.5, ease: "easeInOut" }}
+        animate={paused ? { backgroundPosition: "200% 0" } : { backgroundPosition: ["200% 0", "-100% 0"] }}
+        transition={paused
+          ? { duration: 0.25, ease: "easeInOut" }
+          : { duration: 3.2, repeat: Infinity, repeatDelay: 2.5, ease: "easeInOut" }}
       />
 
       {/* Corner glow */}
@@ -471,8 +482,12 @@ function FeaturedCard({ mode, t, onClick }: {
             background: `radial-gradient(circle, ${mode.neon}18 0%, transparent 75%)`,
             boxShadow: `0 0 22px ${mode.neon}40`,
           }}
-          animate={{ boxShadow: [`0 0 18px ${mode.neon}38`, `0 0 30px ${mode.neon}55`, `0 0 18px ${mode.neon}38`] }}
-          transition={{ duration: 2.4, repeat: Infinity, ease: "easeInOut" }}
+          animate={paused
+            ? { boxShadow: `0 0 18px ${mode.neon}38` }
+            : { boxShadow: [`0 0 18px ${mode.neon}38`, `0 0 30px ${mode.neon}55`, `0 0 18px ${mode.neon}38`] }}
+          transition={paused
+            ? { duration: 0.25, ease: "easeInOut" }
+            : { duration: 2.4, repeat: Infinity, ease: "easeInOut" }}
         >
           <div className="w-[54px] h-[54px]">
             <mode.Icon neon={mode.neon}/>
@@ -543,10 +558,15 @@ function FeaturedCard({ mode, t, onClick }: {
 }
 
 // ─── Grid Card ────────────────────────────────────────────────────────────────
-function GridCard({ mode, t, onClick }: {
+// Same `paused` contract as FeaturedCard: the icon's glow loop is a box-shadow
+// animation (a real repaint every frame) and is pointless while a sheet covers
+// the screen. Paused holds it on its own first keyframe; resumed, the loop
+// restarts from that same keyframe, so there is no jump either way.
+function GridCard({ mode, t, onClick, paused }: {
   mode: ModeConfig;
   t: typeof TRANSLATIONS[keyof typeof TRANSLATIONS];
   onClick: () => void;
+  paused: boolean;
 }) {
   const label   = t[`${mode.id}` as keyof typeof t] as string;
   const sub     = t[`${mode.id}Sub` as keyof typeof t] as string;
@@ -602,8 +622,12 @@ function GridCard({ mode, t, onClick }: {
             background: `radial-gradient(circle, ${mode.neon}18, transparent 75%)`,
             boxShadow: `0 0 16px ${mode.neon}35`,
           }}
-          animate={{ boxShadow: [`0 0 12px ${mode.neon}30`, `0 0 22px ${mode.neon}50`, `0 0 12px ${mode.neon}30`] }}
-          transition={{ duration: 2.8, repeat: Infinity, ease: "easeInOut" }}
+          animate={paused
+            ? { boxShadow: `0 0 12px ${mode.neon}30` }
+            : { boxShadow: [`0 0 12px ${mode.neon}30`, `0 0 22px ${mode.neon}50`, `0 0 12px ${mode.neon}30`] }}
+          transition={paused
+            ? { duration: 0.25, ease: "easeInOut" }
+            : { duration: 2.8, repeat: Infinity, ease: "easeInOut" }}
         >
           <div className="w-[38px] h-[38px]">
             <mode.Icon neon={mode.neon}/>
@@ -818,6 +842,15 @@ export function GameModeScreen({ lang, onBack, onStart, onResume, boardStyle, on
   const [wipMode,      setWipMode]      = useState<string | null>(null);
   const [savedGame,    setSavedGame]    = useState<SavedGameSnapshot | null>(() => readSavedGame());
 
+  // True while a sheet or popup covers this screen. The cards' glow and shimmer
+  // loops are paint-only (box-shadow / background-position), so continuing them
+  // under an opaque, blurred sheet repaints pixels nobody can see. Pausing them
+  // here is invisible — and it is what makes the menu stop repainting the whole
+  // screen five times a second while the configuration sheet is open.
+  // The floating pawns are deliberately not paused: they animate transform only
+  // (free on the GPU) and part of them stays visible above the sheet.
+  const glowPaused = selectedMode !== null || wipMode !== null;
+
   const handleModeSelect = (modeId: string) => {
     playModeSelect();
     const mode = MODES.find(m => m.id === modeId);
@@ -984,6 +1017,7 @@ export function GameModeScreen({ lang, onBack, onStart, onResume, boardStyle, on
           <FeaturedCard
             mode={featured}
             t={t}
+            paused={glowPaused}
             onClick={() => handleModeSelect(featured.id)}
           />
 
@@ -994,6 +1028,7 @@ export function GameModeScreen({ lang, onBack, onStart, onResume, boardStyle, on
                 key={mode.id}
                 mode={mode}
                 t={t}
+                paused={glowPaused}
                 onClick={() => handleModeSelect(mode.id)}
               />
             ))}
