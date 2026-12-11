@@ -1,5 +1,5 @@
 import { memo, Suspense, lazy, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { ArrowLeft, RotateCcw, X } from "lucide-react";
 import { GamePiece } from "./GamePiece";
 import type { SelectedMode, GameConfig } from "./GameConfigOverlay";
@@ -377,26 +377,35 @@ const MODES: ModeConfig[] = [
 ];
 
 // ─── Animation variants ────────────────────────────────────────────────────────
+const prefersReducedMotion = () =>
+  typeof window !== "undefined" &&
+  window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
 const screenVariants = {
-  hidden:  { opacity: 0, x: 60 },
-  visible: { opacity: 1, x: 0,
-    transition: { duration: 0.38, ease: [0.22, 1, 0.36, 1] as [number,number,number,number] }
-  },
-  exit:    { opacity: 0, x: -60,
-    transition: { duration: 0.28, ease: [0.22, 1, 0.36, 1] as [number,number,number,number] }
-  },
+  hidden:  (reduceMotion: boolean) => (reduceMotion ? { opacity: 0 } : { opacity: 0, y: 6 }),
+  visible: (reduceMotion: boolean) => ({
+    opacity: 1,
+    y: 0,
+    transition: { duration: reduceMotion ? 0.08 : 0.18, ease: "easeOut" as const },
+  }),
+  exit: () => ({
+    opacity: 0,
+    transition: { duration: prefersReducedMotion() ? 0.08 : 0.13, ease: "easeOut" as const },
+  }),
 };
 
 const containerVariants = {
   hidden:  {},
-  visible: { transition: { staggerChildren: 0.07, delayChildren: 0.18 } },
+  visible: (reduceMotion: boolean) => ({
+    transition: reduceMotion ? { duration: 0 } : { staggerChildren: 0.02, delayChildren: 0 },
+  }),
 };
 
 const cardVariants = {
-  hidden:  { y: 32, opacity: 0, scale: 0.97 },
+  hidden:  { opacity: 0 },
   visible: {
-    y: 0, opacity: 1, scale: 1,
-    transition: { type: "spring" as const, stiffness: 280, damping: 22 },
+    opacity: 1,
+    transition: { duration: 0.14, ease: "easeOut" as const },
   },
 };
 
@@ -834,6 +843,7 @@ function ComingSoonPopup({
 export function GameModeScreen({ lang, onBack, onStart, onResume, boardStyle, onBoardStyleChange }: GameModeScreenProps) {
   const t = TRANSLATIONS[lang];
   const dir = lang === 'ar' ? 'rtl' : 'ltr';
+  const reduceMotion = Boolean(useReducedMotion());
 
   const featured = MODES.find(m => m.featured)!;
   const grid     = MODES.filter(m => !m.featured);
@@ -871,6 +881,7 @@ export function GameModeScreen({ lang, onBack, onStart, onResume, boardStyle, on
       className="absolute inset-0 z-10 flex flex-col overflow-hidden"
       style={{ background: "linear-gradient(175deg, #1a1040 0%, #0d2a5e 42%, #003a1c 100%)" }}
       variants={screenVariants}
+      custom={reduceMotion}
       initial="hidden"
       animate="visible"
       exit="exit"
@@ -904,11 +915,8 @@ export function GameModeScreen({ lang, onBack, onStart, onResume, boardStyle, on
       </div>
 
       {/* ── Header ── */}
-      <motion.div
+      <div
         className="relative z-20 flex items-center gap-3 px-4 pt-10 pb-3 flex-shrink-0"
-        initial={{ opacity: 0, y: -16 }}
-        animate={{ opacity: 1,  y:   0 }}
-        transition={{ duration: 0.32, delay: 0.05 }}
       >
         <motion.button
           onClick={() => { playNavBack(); onBack(); }}
@@ -946,7 +954,7 @@ export function GameModeScreen({ lang, onBack, onStart, onResume, boardStyle, on
             <span className="text-[8px] font-heading font-bold text-white/80" style={{ letterSpacing: "0.05em" }}>DZ</span>
           </div>
         </div>
-      </motion.div>
+      </div>
 
       {/* Divider */}
       <div className="relative z-20 mx-5 h-px flex-shrink-0"
@@ -957,6 +965,7 @@ export function GameModeScreen({ lang, onBack, onStart, onResume, boardStyle, on
         <motion.div
           className="flex flex-col gap-3"
           variants={containerVariants}
+          custom={reduceMotion}
           initial="hidden"
           animate="visible"
         >

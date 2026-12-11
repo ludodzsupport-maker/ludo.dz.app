@@ -149,7 +149,7 @@ function AppContent() {
       dir={lang === 'ar' ? 'rtl' : 'ltr'}
     >
       <div className="w-full max-w-[430px] h-viewport-full h-viewport-capped-sm relative bg-deep-blue shadow-[0_0_50px_rgba(0,0,0,0.5)] overflow-hidden text-white sm:rounded-[2rem] sm:border-[8px] sm:border-gray-900 mx-auto" style={SCREEN_LAYER_STYLE}>
-        <AnimatePresence mode="wait" presenceAffectsLayout={false}>
+        <AnimatePresence mode="wait" presenceAffectsLayout={false} custom={screen}>
           {showSplash ? (
             <SplashScreen key="splash" lang={lang} onDismiss={handleSplashDismiss} />
           ) : screen === 'welcome' ? (

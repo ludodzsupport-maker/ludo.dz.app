@@ -40,10 +40,19 @@ const screenVariants = {
     opacity: 1, scale: 1,
     transition: { duration: 0.42, ease: [0.22, 1, 0.36, 1] as [number, number, number, number] },
   },
-  exit: {
-    opacity: 0, x: -60,
-    transition: { duration: 0.28, ease: [0.22, 1, 0.36, 1] as [number, number, number, number] },
-  },
+  exit: (nextScreen?: string) =>
+    nextScreen === "mode-select"
+      ? {
+          opacity: 0,
+          transition: {
+            duration: typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? 0.08 : 0.13,
+            ease: "easeOut" as const,
+          },
+        }
+      : {
+          opacity: 0, x: -60,
+          transition: { duration: 0.28, ease: [0.22, 1, 0.36, 1] as [number, number, number, number] },
+        },
 };
 
 const containerVariants = {
