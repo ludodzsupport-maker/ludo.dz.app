@@ -895,7 +895,7 @@ export function GameModeScreen({ lang, onBack, onStart, onResume, boardStyle, on
   return (
     <motion.div
       className="absolute inset-0 z-10 flex flex-col overflow-hidden"
-      style={{ background: "linear-gradient(175deg, #1a1040 0%, #0d2a5e 42%, #003a1c 100%)" }}
+      style={{ background: homeModeTransition ? "transparent" : "linear-gradient(175deg, #1a1040 0%, #0d2a5e 42%, #003a1c 100%)" }}
       custom={transitionCustom}
       variants={screenVariants}
       initial="hidden"
@@ -903,32 +903,36 @@ export function GameModeScreen({ lang, onBack, onStart, onResume, boardStyle, on
       exit="exit"
       dir={dir}
     >
-      <BoardWatermark />
+      {!homeModeTransition && (
+        <>
+          <BoardWatermark />
 
-      {/* Floating background pieces */}
-      <div className="absolute inset-0 pointer-events-none overflow-hidden">
-        <motion.div
-          className="absolute -top-8 -right-8 opacity-20 w-28 h-28 blur-[2px]"
-          animate={{ y: [0, 35, 0], rotate: [0, 40, 0], x: [0, -15, 0] }}
-          transition={{ duration: 16, repeat: Infinity, ease: "easeInOut" }}
-        >
-          <GamePiece color="#1E90FF" />
-        </motion.div>
-        <motion.div
-          className="absolute top-1/3 -left-14 opacity-15 w-36 h-36 blur-[3px]"
-          animate={{ y: [0, -45, 0], rotate: [0, -25, 0] }}
-          transition={{ duration: 20, repeat: Infinity, ease: "easeInOut", delay: 3 }}
-        >
-          <GamePiece color="#DC143C" />
-        </motion.div>
-        <motion.div
-          className="absolute -bottom-10 right-1/4 opacity-20 w-24 h-24 blur-[2px]"
-          animate={{ y: [0, 25, 0], rotate: [0, 60, 0] }}
-          transition={{ duration: 13, repeat: Infinity, ease: "easeInOut", delay: 7 }}
-        >
-          <GamePiece color="#FFD700" />
-        </motion.div>
-      </div>
+          {/* Floating background pieces */}
+          <div className="absolute inset-0 pointer-events-none overflow-hidden">
+            <motion.div
+              className="absolute -top-8 -right-8 opacity-20 w-28 h-28 blur-[2px]"
+              animate={{ y: [0, 35, 0], rotate: [0, 40, 0], x: [0, -15, 0] }}
+              transition={{ duration: 16, repeat: Infinity, ease: "easeInOut" }}
+            >
+              <GamePiece color="#1E90FF" />
+            </motion.div>
+            <motion.div
+              className="absolute top-1/3 -left-14 opacity-15 w-36 h-36 blur-[3px]"
+              animate={{ y: [0, -45, 0], rotate: [0, -25, 0] }}
+              transition={{ duration: 20, repeat: Infinity, ease: "easeInOut", delay: 3 }}
+            >
+              <GamePiece color="#DC143C" />
+            </motion.div>
+            <motion.div
+              className="absolute -bottom-10 right-1/4 opacity-20 w-24 h-24 blur-[2px]"
+              animate={{ y: [0, 25, 0], rotate: [0, 60, 0] }}
+              transition={{ duration: 13, repeat: Infinity, ease: "easeInOut", delay: 7 }}
+            >
+              <GamePiece color="#FFD700" />
+            </motion.div>
+          </div>
+        </>
+      )}
 
       {/* ── Header ── */}
       <motion.div

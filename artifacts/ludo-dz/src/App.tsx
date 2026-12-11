@@ -1,4 +1,4 @@
-import { Suspense, lazy, useState, useEffect, useCallback, useTransition } from 'react';
+import { Suspense, lazy, memo, useState, useEffect, useCallback, useTransition } from 'react';
 import { tryUnlockBgm } from '@/lib/sound-manager';
 import { SplashScreen } from '@/components/SplashScreen';
 import { WelcomeScreen } from '@/components/WelcomeScreen';
@@ -6,7 +6,8 @@ import { GameModeScreen } from '@/components/GameModeScreen';
 import { SettingsScreen } from '@/components/SettingsScreen';
 import { AboutScreen } from '@/components/AboutScreen';
 import { LoadingOverlay } from '@/components/LoadingOverlay';
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { GamePiece } from '@/components/GamePiece';
+import { AnimatePresence, motion } from 'framer-motion';
 import type { GameConfig } from '@/components/GameConfigOverlay';
 import { clearSavedGame, type SavedGameSnapshot } from '@/lib/saved-game';
 import { DEFAULT_BOARD_STYLE, readStoredBoardStyle, writeStoredBoardStyle } from '@/lib/board-style-pref';
@@ -40,12 +41,58 @@ const SCREEN_LAYER_STYLE = {
   willChange: 'transform, opacity',
 } as const;
 
+const SharedLudoBackground = memo(function SharedLudoBackground() {
+  return (
+    <div
+      aria-hidden="true"
+      className="absolute inset-0 z-0 pointer-events-none overflow-hidden"
+      style={{ background: "linear-gradient(175deg, #1a1040 0%, #0d2a5e 42%, #003a1c 100%)" }}
+    >
+      <div className="absolute inset-0 opacity-5 pointer-events-none flex flex-col">
+        {Array.from({ length: 15 }).map((_, i) => (
+          <div key={i} className="flex flex-1">
+            {Array.from({ length: 15 }).map((_, j) => {
+              const isCenter = i >= 6 && i <= 8 && j >= 6 && j <= 8;
+              const isHome = (i < 6 && j < 6) || (i < 6 && j > 8) || (i > 8 && j < 6) || (i > 8 && j > 8);
+              let bg = "border border-white/20";
+              if (isCenter) bg = "bg-white/40 border border-white/20";
+              else if (isHome) bg = "border-2 border-white/30";
+              return <div key={j} className={`flex-1 ${bg}`} />;
+            })}
+          </div>
+        ))}
+      </div>
+      <div className="absolute inset-0 pointer-events-none overflow-hidden">
+        <motion.div
+          className="absolute -top-8 -right-8 opacity-20 w-28 h-28 blur-[2px]"
+          animate={{ y: [0, 35, 0], rotate: [0, 40, 0], x: [0, -15, 0] }}
+          transition={{ duration: 16, repeat: Infinity, ease: "easeInOut" }}
+        >
+          <GamePiece color="#1E90FF" />
+        </motion.div>
+        <motion.div
+          className="absolute top-1/3 -left-14 opacity-15 w-36 h-36 blur-[3px]"
+          animate={{ y: [0, -45, 0], rotate: [0, -25, 0] }}
+          transition={{ duration: 20, repeat: Infinity, ease: "easeInOut", delay: 3 }}
+        >
+          <GamePiece color="#DC143C" />
+        </motion.div>
+        <motion.div
+          className="absolute -bottom-10 right-1/4 opacity-20 w-24 h-24 blur-[2px]"
+          animate={{ y: [0, 25, 0], rotate: [0, 60, 0] }}
+          transition={{ duration: 13, repeat: Infinity, ease: "easeInOut", delay: 7 }}
+        >
+          <GamePiece color="#FFD700" />
+        </motion.div>
+      </div>
+    </div>
+  );
+});
+
 function AppContent() {
   const [showSplash, setShowSplash]   = useState(true);
   const [screen, setScreen]           = useState<Screen>('welcome');
   const [isHomeModeTransition, setIsHomeModeTransition] = useState(false);
-  const [isTransitionHazeActive, setIsTransitionHazeActive] = useState(false);
-  const reduceMotion = useReducedMotion() ?? false;
   const [lang, setLang]               = useState<'fr' | 'ar'>('fr');
   const [gameConfig, setGameConfig]   = useState<GameConfig | null>(null);
   // Board style is a persisted preference (lib/board-style-pref): seeded from
@@ -58,15 +105,14 @@ function AppContent() {
   const [, startScreenTransition]      = useTransition();
 
   const navigate = useCallback((nextScreen: Screen) => {
-    const isPairTransition =
+    setIsHomeModeTransition(
       (screen === 'welcome' && nextScreen === 'mode-select') ||
-      (screen === 'mode-select' && nextScreen === 'welcome');
-    setIsHomeModeTransition(isPairTransition);
-    setIsTransitionHazeActive(isPairTransition && !reduceMotion);
+      (screen === 'mode-select' && nextScreen === 'welcome')
+    );
     startScreenTransition(() => {
       setScreen(nextScreen);
     });
-  }, [screen, reduceMotion, startScreenTransition]);
+  }, [screen, startScreenTransition]);
 
   // Single mutator for user-driven board-style changes (Settings picker and
   // the pre-match switcher): updates runtime state and persists the choice so
@@ -157,13 +203,7 @@ function AppContent() {
       dir={lang === 'ar' ? 'rtl' : 'ltr'}
     >
       <div className="w-full max-w-[430px] h-viewport-full h-viewport-capped-sm relative bg-deep-blue shadow-[0_0_50px_rgba(0,0,0,0.5)] overflow-hidden text-white sm:rounded-[2rem] sm:border-[8px] sm:border-gray-900 mx-auto" style={SCREEN_LAYER_STYLE}>
-        {isHomeModeTransition && (
-          <div
-            aria-hidden="true"
-            className="absolute inset-0 z-0 pointer-events-none"
-            style={{ background: "linear-gradient(175deg, #1a1040 0%, #0d2a5e 42%, #003a1c 100%)" }}
-          />
-        )}
+        {isHomeModeTransition && <SharedLudoBackground />}
         <AnimatePresence mode="wait" presenceAffectsLayout={false} custom={isHomeModeTransition}>
           {showSplash ? (
             <SplashScreen key="splash" lang={lang} onDismiss={handleSplashDismiss} />
@@ -225,20 +265,6 @@ function AppContent() {
             </Suspense>
           ) : null}
         </AnimatePresence>
-        {isTransitionHazeActive && (
-          <motion.div
-            aria-hidden="true"
-            className="absolute inset-0 z-20 pointer-events-none"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: [0, 0.22, 0] }}
-            transition={{ duration: 0.32, times: [0, 0.4375, 1], ease: "easeInOut" }}
-            onAnimationComplete={() => setIsTransitionHazeActive(false)}
-            style={{
-              background: "radial-gradient(ellipse at center, #c5cfff 0%, #8898e8 42%, rgba(136,152,232,0) 100%)",
-              willChange: "opacity",
-            }}
-          />
-        )}
       </div>
     </div>
   );
