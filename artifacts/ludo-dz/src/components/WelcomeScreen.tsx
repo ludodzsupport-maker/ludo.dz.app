@@ -1,5 +1,5 @@
 import { memo, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion, usePresenceData, useReducedMotion } from "framer-motion";
 import { GamePiece } from "./GamePiece";
 import { Info, Settings, Trophy, X } from "lucide-react";
 import { playIconTap, playPrimaryAction } from "../lib/sound-manager";
@@ -33,17 +33,27 @@ const BoardWatermark = memo(function BoardWatermark() {
   );
 });
 
-// ─── Screen variants — same curve as Settings & GameMode ──────────────────────
+// ─── Screen variants — Home/Mode uses a lighter pair-only transition ──────────
+type ScreenTransitionCustom = { homeMode?: boolean; reduced?: boolean };
 const screenVariants = {
-  hidden:  { opacity: 0, scale: 0.97 },
-  visible: {
-    opacity: 1, scale: 1,
-    transition: { duration: 0.42, ease: [0.22, 1, 0.36, 1] as [number, number, number, number] },
-  },
-  exit: {
-    opacity: 0, x: -60,
-    transition: { duration: 0.28, ease: [0.22, 1, 0.36, 1] as [number, number, number, number] },
-  },
+  hidden: (custom: ScreenTransitionCustom = {}) => custom.homeMode
+    ? { opacity: 0, y: 6 }
+    : { opacity: 0, scale: 0.97 },
+  visible: (custom: ScreenTransitionCustom = {}) => custom.homeMode
+    ? {
+        opacity: 1, y: 0,
+        transition: { duration: custom.reduced ? 0.08 : 0.18, ease: [0.16, 1, 0.3, 1] as [number, number, number, number] },
+      }
+    : {
+        opacity: 1, scale: 1,
+        transition: { duration: 0.42, ease: [0.22, 1, 0.36, 1] as [number, number, number, number] },
+      },
+  exit: (custom: ScreenTransitionCustom = {}) => custom.homeMode
+    ? { opacity: 0, transition: { duration: custom.reduced ? 0.08 : 0.14, ease: [0.16, 1, 0.3, 1] as [number, number, number, number] } }
+    : {
+        opacity: 0, x: -60,
+        transition: { duration: 0.28, ease: [0.22, 1, 0.36, 1] as [number, number, number, number] },
+      },
 };
 
 const containerVariants = {
@@ -472,6 +482,8 @@ export function WelcomeScreen({ lang, onPlay, onSettings, onAbout }: WelcomeScre
   const pawnHerWebp     = import.meta.env.BASE_URL + "pawn-character-female.webp";
   const dir             = lang === "ar" ? "rtl" : "ltr";
   const [showLeaderboardComingSoon, setShowLeaderboardComingSoon] = useState(false);
+  const homeModeTransition = usePresenceData() === true;
+  const reduceMotion = useReducedMotion() ?? false;
 
   const t = {
     play:        lang === "fr" ? "Jouer"      : "العب",
@@ -514,6 +526,7 @@ export function WelcomeScreen({ lang, onPlay, onSettings, onAbout }: WelcomeScre
     <motion.div
       className="absolute inset-0 z-10 flex flex-col overflow-hidden"
       style={{ background: "linear-gradient(175deg, #1a1040 0%, #0d2a5e 42%, #003a1c 100%)" }}
+      custom={{ homeMode: homeModeTransition, reduced: reduceMotion }}
       variants={screenVariants}
       initial="hidden"
       animate="visible"

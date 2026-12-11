@@ -43,6 +43,7 @@ const SCREEN_LAYER_STYLE = {
 function AppContent() {
   const [showSplash, setShowSplash]   = useState(true);
   const [screen, setScreen]           = useState<Screen>('welcome');
+  const [isHomeModeTransition, setIsHomeModeTransition] = useState(false);
   const [lang, setLang]               = useState<'fr' | 'ar'>('fr');
   const [gameConfig, setGameConfig]   = useState<GameConfig | null>(null);
   // Board style is a persisted preference (lib/board-style-pref): seeded from
@@ -55,10 +56,14 @@ function AppContent() {
   const [, startScreenTransition]      = useTransition();
 
   const navigate = useCallback((nextScreen: Screen) => {
+    setIsHomeModeTransition(
+      (screen === 'welcome' && nextScreen === 'mode-select') ||
+      (screen === 'mode-select' && nextScreen === 'welcome')
+    );
     startScreenTransition(() => {
       setScreen(nextScreen);
     });
-  }, [startScreenTransition]);
+  }, [screen, startScreenTransition]);
 
   // Single mutator for user-driven board-style changes (Settings picker and
   // the pre-match switcher): updates runtime state and persists the choice so
@@ -149,7 +154,7 @@ function AppContent() {
       dir={lang === 'ar' ? 'rtl' : 'ltr'}
     >
       <div className="w-full max-w-[430px] h-viewport-full h-viewport-capped-sm relative bg-deep-blue shadow-[0_0_50px_rgba(0,0,0,0.5)] overflow-hidden text-white sm:rounded-[2rem] sm:border-[8px] sm:border-gray-900 mx-auto" style={SCREEN_LAYER_STYLE}>
-        <AnimatePresence mode="wait" presenceAffectsLayout={false}>
+        <AnimatePresence mode="wait" presenceAffectsLayout={false} custom={isHomeModeTransition}>
           {showSplash ? (
             <SplashScreen key="splash" lang={lang} onDismiss={handleSplashDismiss} />
           ) : screen === 'welcome' ? (
