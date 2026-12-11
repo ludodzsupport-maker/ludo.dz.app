@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { RotateCcw, X, Check } from "lucide-react";
 import { playIconTap, playNavBack, playSelection, playStartPress, playToggleClick } from "../lib/sound-manager";
@@ -131,16 +131,25 @@ const RULES: Array<{ id: Rule; neon: string; cardBg: string }> = [
 
 // ─── SVG Icons ────────────────────────────────────────────────────────────────
 
+// Each rule card stacks muted-body / neon-body / shadow-only copies of its icon,
+// so the SVG filter and gradient IDs must be unique per mounted copy (otherwise
+// every copy resolves `url(#…)` to the first copy's `<defs>`).
+function useIconIds(prefix: string) {
+  const suffix = useId().replace(/[^a-zA-Z0-9_-]/g, "");
+  return { f: `${prefix}-f${suffix}`, g: `${prefix}-g${suffix}` };
+}
+
 /** Classic — Ludo board cross silhouette with 4 pawn dots in corners */
 function ClassicIcon({ neon }: { neon: string }) {
+  const ids = useIconIds("ci");
   return (
     <svg viewBox="0 0 56 56" fill="none" xmlns="http://www.w3.org/2000/svg" width="100%" height="100%">
       <defs>
-        <filter id="ci-f" x="-50%" y="-50%" width="200%" height="200%">
+        <filter id={ids.f} x="-50%" y="-50%" width="200%" height="200%">
           <feGaussianBlur in="SourceGraphic" stdDeviation="2" result="b"/>
           <feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
         </filter>
-        <radialGradient id="ci-g" cx="33%" cy="22%" r="72%">
+        <radialGradient id={ids.g} cx="33%" cy="22%" r="72%">
           <stop offset="0%"   stopColor="#c0e0ff"/>
           <stop offset="55%"  stopColor={neon}/>
           <stop offset="100%" stopColor="#001840"/>
@@ -151,11 +160,11 @@ function ClassicIcon({ neon }: { neon: string }) {
         d="M18 4 h20 v14 h14 v20 h-14 v14 h-20 v-14 h-14 v-20 h14 z"
         fill="rgba(255,255,255,0.05)"
         stroke={neon} strokeWidth="1.5" strokeLinejoin="round"
-        filter="url(#ci-f)"
+        filter={`url(#${ids.f})`}
       />
       {/* Centre tile */}
       <rect x="20" y="20" width="16" height="16" rx="3"
-        fill={neon} opacity="0.20" filter="url(#ci-f)"/>
+        fill={neon} opacity="0.20" filter={`url(#${ids.f})`}/>
       {/* Star inside centre */}
       <path
         d="M28,22 l1.6,3.8 4,.3 -2.9,2.6 .9,3.9L28,31.2l-3.6,1.4 .9-3.9L22.4,26.1l4-.3Z"
@@ -164,7 +173,7 @@ function ClassicIcon({ neon }: { neon: string }) {
       {/* 4 corner pawns */}
       {[[8,8],[48,8],[8,48],[48,48]].map(([cx,cy], i) => (
         <g key={i}>
-          <circle cx={cx} cy={cy} r="5" fill="url(#ci-g)" filter="url(#ci-f)"/>
+          <circle cx={cx} cy={cy} r="5" fill={`url(#${ids.g})`} filter={`url(#${ids.f})`}/>
           <circle cx={cx-1.5} cy={cy-2} r="1.8" fill="white" opacity="0.45"/>
         </g>
       ))}
@@ -174,14 +183,15 @@ function ClassicIcon({ neon }: { neon: string }) {
 
 /** Quick — Hourglass body with lightning bolt overlay */
 function QuickIcon({ neon }: { neon: string }) {
+  const ids = useIconIds("qi");
   return (
     <svg viewBox="0 0 56 56" fill="none" xmlns="http://www.w3.org/2000/svg" width="100%" height="100%">
       <defs>
-        <filter id="qi-f" x="-50%" y="-50%" width="200%" height="200%">
+        <filter id={ids.f} x="-50%" y="-50%" width="200%" height="200%">
           <feGaussianBlur in="SourceGraphic" stdDeviation="2.5" result="b"/>
           <feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
         </filter>
-        <radialGradient id="qi-g" cx="33%" cy="22%" r="72%">
+        <radialGradient id={ids.g} cx="33%" cy="22%" r="72%">
           <stop offset="0%"   stopColor="#fffacc"/>
           <stop offset="55%"  stopColor={neon}/>
           <stop offset="100%" stopColor="#4a3000"/>
@@ -192,18 +202,18 @@ function QuickIcon({ neon }: { neon: string }) {
         d="M12 5 h32 L28 27 L44 51 H12 L28 27 Z"
         fill="rgba(255,255,255,0.06)"
         stroke={neon} strokeWidth="1.5" strokeLinejoin="round"
-        filter="url(#qi-f)"
+        filter={`url(#${ids.f})`}
       />
       {/* Sand top */}
       <path d="M15 8 L28 24 L41 8 Z" fill={neon} opacity="0.28"/>
       {/* Sand bottom */}
-      <path d="M28 32 L38 49 H18 Z" fill={neon} opacity="0.50" filter="url(#qi-f)"/>
+      <path d="M28 32 L38 49 H18 Z" fill={neon} opacity="0.50" filter={`url(#${ids.f})`}/>
       {/* Pinch line */}
       <line x1="16" y1="27" x2="40" y2="27" stroke={neon} strokeWidth="1.2" opacity="0.50"/>
       {/* Lightning bolt */}
       <path
         d="M31 12 L24 26 h5.5 L25 44 L37 24 h-6.5 Z"
-        fill="url(#qi-g)" filter="url(#qi-f)"
+        fill={`url(#${ids.g})`} filter={`url(#${ids.f})`}
       />
       {/* Specular */}
       <ellipse cx="19" cy="12" rx="3.5" ry="2" fill="white" opacity="0.30" transform="rotate(-15 19 12)"/>
@@ -213,14 +223,15 @@ function QuickIcon({ neon }: { neon: string }) {
 
 /** Team Up — Two pawns side-by-side with alliance arc and VS badge (2v2) */
 function TeamUpIcon({ neon }: { neon: string }) {
+  const ids = useIconIds("tu");
   return (
     <svg viewBox="0 0 56 56" fill="none" xmlns="http://www.w3.org/2000/svg" width="100%" height="100%">
       <defs>
-        <filter id="tu-f" x="-50%" y="-50%" width="200%" height="200%">
+        <filter id={ids.f} x="-50%" y="-50%" width="200%" height="200%">
           <feGaussianBlur in="SourceGraphic" stdDeviation="2" result="b"/>
           <feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
         </filter>
-        <radialGradient id="tu-g" cx="33%" cy="22%" r="70%">
+        <radialGradient id={ids.g} cx="33%" cy="22%" r="70%">
           <stop offset="0%"   stopColor="#ffaabb"/>
           <stop offset="50%"  stopColor={neon}/>
           <stop offset="100%" stopColor="#3a0008"/>
@@ -229,21 +240,21 @@ function TeamUpIcon({ neon }: { neon: string }) {
       {/* Left pawn */}
       <g transform="translate(-1,4) scale(0.66)">
         <path d="M14 54 Q17 44 20 36 Q20 29 24 25 Q28 29 28 36 Q31 44 34 54 Q39 54 39 60 L9 60 Q9 54 14 54 Z"
-          fill="url(#tu-g)" stroke={neon} strokeWidth="1.5" strokeLinejoin="round" filter="url(#tu-f)"/>
-        <circle cx="24" cy="25" r="12" fill="url(#tu-g)" stroke={neon} strokeWidth="1.5" filter="url(#tu-f)"/>
+          fill={`url(#${ids.g})`} stroke={neon} strokeWidth="1.5" strokeLinejoin="round" filter={`url(#${ids.f})`}/>
+        <circle cx="24" cy="25" r="12" fill={`url(#${ids.g})`} stroke={neon} strokeWidth="1.5" filter={`url(#${ids.f})`}/>
         <ellipse cx="19" cy="19" rx="4.5" ry="3" fill="white" opacity="0.38" transform="rotate(-15 19 19)"/>
       </g>
       {/* Right pawn */}
       <g transform="translate(23,4) scale(0.66)">
         <path d="M14 54 Q17 44 20 36 Q20 29 24 25 Q28 29 28 36 Q31 44 34 54 Q39 54 39 60 L9 60 Q9 54 14 54 Z"
-          fill="url(#tu-g)" stroke={neon} strokeWidth="1.5" strokeLinejoin="round" filter="url(#tu-f)"/>
-        <circle cx="24" cy="25" r="12" fill="url(#tu-g)" stroke={neon} strokeWidth="1.5" filter="url(#tu-f)"/>
+          fill={`url(#${ids.g})`} stroke={neon} strokeWidth="1.5" strokeLinejoin="round" filter={`url(#${ids.f})`}/>
+        <circle cx="24" cy="25" r="12" fill={`url(#${ids.g})`} stroke={neon} strokeWidth="1.5" filter={`url(#${ids.f})`}/>
         <ellipse cx="19" cy="19" rx="4.5" ry="3" fill="white" opacity="0.38" transform="rotate(-15 19 19)"/>
       </g>
       {/* Alliance arc across both pawns */}
-      <path d="M8 8 Q28 1 48 8" stroke={neon} strokeWidth="2.4" fill="none" strokeLinecap="round" filter="url(#tu-f)"/>
+      <path d="M8 8 Q28 1 48 8" stroke={neon} strokeWidth="2.4" fill="none" strokeLinecap="round" filter={`url(#${ids.f})`}/>
       {/* VS badge centred between the two pawns */}
-      <circle cx="28" cy="37" r="8" fill="#200005" stroke={neon} strokeWidth="1.6" filter="url(#tu-f)"/>
+      <circle cx="28" cy="37" r="8" fill="#200005" stroke={neon} strokeWidth="1.6" filter={`url(#${ids.f})`}/>
       <text x="28" y="41" textAnchor="middle" fontSize="9" fontWeight="bold"
         fill="white" fontFamily="Arial,sans-serif" letterSpacing="0.5">VS</text>
     </svg>
@@ -252,27 +263,28 @@ function TeamUpIcon({ neon }: { neon: string }) {
 
 /** Settings — two toggle rows (one ON, one OFF) */
 function SettingsIcon({ neon }: { neon: string }) {
+  const ids = useIconIds("si");
   return (
     <svg viewBox="0 0 56 56" fill="none" xmlns="http://www.w3.org/2000/svg" width="100%" height="100%">
       <defs>
-        <filter id="si-f" x="-50%" y="-50%" width="200%" height="200%">
+        <filter id={ids.f} x="-50%" y="-50%" width="200%" height="200%">
           <feGaussianBlur in="SourceGraphic" stdDeviation="1.8" result="b"/>
           <feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
         </filter>
-        <radialGradient id="si-g" cx="33%" cy="22%" r="72%">
+        <radialGradient id={ids.g} cx="33%" cy="22%" r="72%">
           <stop offset="0%" stopColor="#ffaabb"/>
           <stop offset="55%" stopColor={neon}/>
           <stop offset="100%" stopColor="#3a0008"/>
         </radialGradient>
       </defs>
       {/* Toggle 1 — ON */}
-      <rect x="6" y="11" width="38" height="11" rx="5.5" fill={`${neon}20`} stroke={neon} strokeWidth="1.5" filter="url(#si-f)"/>
-      <circle cx="38" cy="16.5" r="6" fill="url(#si-g)" filter="url(#si-f)"/>
+      <rect x="6" y="11" width="38" height="11" rx="5.5" fill={`${neon}20`} stroke={neon} strokeWidth="1.5" filter={`url(#${ids.f})`}/>
+      <circle cx="38" cy="16.5" r="6" fill={`url(#${ids.g})`} filter={`url(#${ids.f})`}/>
       <ellipse cx="36.2" cy="14.5" rx="2" ry="1.2" fill="white" opacity="0.42"/>
       <circle cx="15" cy="16.5" r="1.6" fill={neon} opacity="0.38"/>
       {/* Toggle 2 — OFF */}
-      <rect x="12" y="34" width="38" height="11" rx="5.5" fill="rgba(255,255,255,0.05)" stroke="rgba(255,255,255,0.18)" strokeWidth="1.5" filter="url(#si-f)"/>
-      <circle cx="18" cy="39.5" r="6" fill="rgba(255,255,255,0.26)" filter="url(#si-f)"/>
+      <rect x="12" y="34" width="38" height="11" rx="5.5" fill="rgba(255,255,255,0.05)" stroke="rgba(255,255,255,0.18)" strokeWidth="1.5" filter={`url(#${ids.f})`}/>
+      <circle cx="18" cy="39.5" r="6" fill="rgba(255,255,255,0.26)" filter={`url(#${ids.f})`}/>
       <circle cx="43" cy="39.5" r="1.6" fill="rgba(255,255,255,0.20)"/>
     </svg>
   );
@@ -536,20 +548,44 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
 
         {/* ── Header row ── */}
         <div className="flex items-center gap-3 px-5 pb-3 pt-1 flex-shrink-0">
-          {/* Mode neon badge */}
-          <motion.div
-            className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0"
-            style={{
-              background: `${mode.neon}18`,
-              border: `1px solid ${mode.neon}45`,
-            }}
-            animate={{
-              boxShadow: [`0 0 10px ${mode.neon}35`, `0 0 20px ${mode.neon}60`, `0 0 10px ${mode.neon}35`],
-            }}
-            transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
-          >
-            <div className="w-4 h-4 rounded-full" style={{ background: mode.neon }}/>
-          </motion.div>
+          {/* Mode neon badge — Option B: animating `box-shadow` repaints the
+              whole sheet layer every frame. Paint the loop's two endpoint shadows
+              once on their own small layers and crossfade only their opacity on
+              the compositor: trough and peak are exact, same colours, same 2s
+              easeInOut rhythm, no mount fade and no layer churn after mount. */}
+          <div className="relative w-9 h-9 flex-shrink-0">
+            <motion.div
+              aria-hidden="true"
+              className="absolute inset-0 rounded-xl pointer-events-none"
+              style={{
+                boxShadow: `0 0 10px ${mode.neon}35`,
+                willChange: "opacity",
+              }}
+              initial={{ opacity: 1 }}
+              animate={{ opacity: [1, 0, 1] }}
+              transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
+            />
+            <motion.div
+              aria-hidden="true"
+              className="absolute inset-0 rounded-xl pointer-events-none"
+              style={{
+                boxShadow: `0 0 20px ${mode.neon}60`,
+                willChange: "opacity",
+              }}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: [0, 1, 0] }}
+              transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
+            />
+            <div
+              className="relative w-9 h-9 rounded-xl flex items-center justify-center"
+              style={{
+                background: `${mode.neon}18`,
+                border: `1px solid ${mode.neon}45`,
+              }}
+            >
+              <div className="w-4 h-4 rounded-full" style={{ background: mode.neon }}/>
+            </div>
+          </div>
 
           <div className="flex-1 min-w-0">
             <p
@@ -629,6 +665,28 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
           <>
           {/* ── RULES SECTION — always shown ── */}
           <SectionLabel label={t.rules} neon={mode.neon}/>
+          {/* Shadow-only equivalents of `drop-shadow(0 0 5px neon55)` and
+              `drop-shadow(0 0 12px neon88)` (same σ = radius/2, sRGB): these
+              output only the blurred neon halo so the icon body is never
+              composited twice. One overlay instance is mounted at a time. */}
+          <svg aria-hidden="true" focusable="false" width="0" height="0" style={{ position: "absolute", width: 0, height: 0, overflow: "hidden", pointerEvents: "none" }}>
+            <defs>
+              {RULES.map((r) => (
+                <g key={r.id}>
+                  <filter id={`gco-${r.id}-glow-lo`} x="-50%" y="-50%" width="200%" height="200%" colorInterpolationFilters="sRGB">
+                    <feGaussianBlur in="SourceAlpha" stdDeviation="2.5" result="gco-blur"/>
+                    <feFlood floodColor={r.neon} floodOpacity={0x55 / 0xff} result="gco-col"/>
+                    <feComposite in="gco-col" in2="gco-blur" operator="in"/>
+                  </filter>
+                  <filter id={`gco-${r.id}-glow-hi`} x="-50%" y="-50%" width="200%" height="200%" colorInterpolationFilters="sRGB">
+                    <feGaussianBlur in="SourceAlpha" stdDeviation="6" result="gco-blur"/>
+                    <feFlood floodColor={r.neon} floodOpacity={0x88 / 0xff} result="gco-col"/>
+                    <feComposite in="gco-col" in2="gco-blur" operator="in"/>
+                  </filter>
+                </g>
+              ))}
+            </defs>
+          </svg>
           <div className="flex gap-2.5 mb-6">
             {RULES.map((r) => {
               const active = rule === r.id;
@@ -667,29 +725,66 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
                       style={{ background: `radial-gradient(circle at top left, ${r.neon}18, transparent 65%)` }}
                     />
                   )}
-                  {/* Option D — the pulsing glow below is a `filter:
-                      drop-shadow` that only exists while this card is selected.
-                      Toggling a filter on/off makes the browser create (and
-                      destroy) a composited layer exactly when you tap: the most
-                      expensive compositing operation there is, and the reason
-                      the new card's colour used to arrive in one hard step.
-                      Declaring `filter` as always-possible keeps one small layer
-                      alive per card from mount, so a tap only changes paint
-                      inside a layer that already exists. The animation itself is
-                      untouched: same keyframes, same 2.2s, same easing, same
-                      neon values, same pulse. */}
-                  <motion.div
-                    className="w-12 h-12 mb-2.5 relative z-10"
-                    style={{ willChange: "filter" }}
-                    animate={
-                      active
-                        ? { filter: [`drop-shadow(0 0 5px ${r.neon}55)`, `drop-shadow(0 0 12px ${r.neon}88)`, `drop-shadow(0 0 5px ${r.neon}55)`] }
-                        : { filter: "none" }
-                    }
-                    transition={{ duration: 2.2, repeat: active ? Infinity : 0 }}
-                  >
-                    {ruleIcon(r.id, active ? r.neon : "rgba(255,255,255,0.22)")}
-                  </motion.div>
+                  {/* Option B (keeps Option D's no-layer-churn guarantee):
+                      animating `filter: drop-shadow` re-rasters the icon layer
+                      every frame even when WAAPI drives it. Paint the 5px and
+                      12px halos once on small `will-change: opacity` layers that
+                      exist from mount, over one active icon body, and animate
+                      only opacity: same 2.2s easeOut pulse and neon values.
+                      Switching crossfades over 0.22s so the new colour fades in
+                      and the old glow fades out instead of sticking on grey. */}
+                  <div className="w-12 h-12 mb-2.5 relative z-10">
+                    {/* Shadow-only endpoint layers (see glow <defs> above the grid):
+                        CSS drop-shadow blurs SourceAlpha then floods neon. Keeping
+                        the icon body out of these layers avoids compositing the
+                        SVG's translucent fills/highlights twice. */}
+                    <motion.div
+                      aria-hidden="true"
+                      className="absolute inset-0 pointer-events-none"
+                      style={{ filter: `url(#gco-${r.id}-glow-lo)`, willChange: "opacity" }}
+                      initial={{ opacity: active ? 1 : 0 }}
+                      animate={active ? { opacity: [1, 0, 1] } : { opacity: 0 }}
+                      transition={active
+                        ? { duration: 2.2, repeat: Infinity, ease: "easeOut" }
+                        : { duration: 0.22, ease: "easeInOut" }}
+                    >
+                      {ruleIcon(r.id, r.neon)}
+                    </motion.div>
+                    <motion.div
+                      aria-hidden="true"
+                      className="absolute inset-0 pointer-events-none"
+                      style={{ filter: `url(#gco-${r.id}-glow-hi)`, willChange: "opacity" }}
+                      initial={{ opacity: 0 }}
+                      animate={active ? { opacity: [0, 1, 0] } : { opacity: 0 }}
+                      transition={active
+                        ? { duration: 2.2, repeat: Infinity, ease: "easeOut" }
+                        : { duration: 0.22, ease: "easeInOut" }}
+                    >
+                      {ruleIcon(r.id, r.neon)}
+                    </motion.div>
+                    {/* Exactly one body is visible at rest; the two bodies only
+                        overlap during the 0.22s selection crossfade. */}
+                    <motion.div
+                      aria-hidden="true"
+                      className="absolute inset-0 pointer-events-none"
+                      style={{ willChange: "opacity" }}
+                      initial={{ opacity: active ? 0 : 1 }}
+                      animate={{ opacity: active ? 0 : 1 }}
+                      transition={{ duration: 0.22, ease: "easeInOut" }}
+                    >
+                      {ruleIcon(r.id, "rgba(255,255,255,0.22)")}
+                    </motion.div>
+                    <motion.div
+                      aria-hidden="true"
+                      className="absolute inset-0 pointer-events-none"
+                      style={{ willChange: "opacity" }}
+                      initial={{ opacity: active ? 1 : 0 }}
+                      animate={{ opacity: active ? 1 : 0 }}
+                      transition={{ duration: 0.22, ease: "easeInOut" }}
+                    >
+                      {ruleIcon(r.id, r.neon)}
+                    </motion.div>
+                  </div>
                   <span
                     className="relative z-10 font-heading font-bold text-center leading-tight"
                     style={{ fontSize: "12px", letterSpacing: "0.06em", color: active ? "white" : "rgba(255,255,255,0.38)", transition: "color 0.20s" }}
@@ -859,16 +954,34 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
               padding: "18px 24px",
             }}
           >
-            {/* Shimmer sweep */}
+            {/* Shimmer sweep — Option B: `background-position: 200% -> -100%`
+                with `background-size: 200% 100%` repainted the scroll body every
+                JS frame. Its image shifts `-2w -> +w` and repeats every `2w`, so
+                neighbouring tiles also feather the opposite button edge (at rest,
+                a `.07 -> 0` wedge sits over the left 40%). This child starts at
+                `-4w` with width `5w` and `40% 100%` tiles (= `2w × h`): the same
+                `2w` tile lattice, covering `[0, w]` across the whole `0 -> +3w`
+                (`0% -> 60%`) compositor move. One 3.7s WAAPI cycle replaces
+                `repeatDelay` (which forces JS/rAF): 2.2s easeInOut, 1.5s rest. */}
             <motion.div
-              className="absolute inset-0 pointer-events-none"
+              aria-hidden="true"
+              className="absolute inset-y-0 pointer-events-none"
               style={{
+                left: "-400%",
+                width: "500%",
                 background:
                   "linear-gradient(105deg, transparent 30%, rgba(255,255,255,0.07) 50%, transparent 70%)",
-                backgroundSize: "200% 100%",
+                backgroundSize: "40% 100%",
+                willChange: "transform",
               }}
-              animate={{ backgroundPosition: ["200% 0", "-100% 0"] }}
-              transition={{ duration: 2.2, repeat: Infinity, repeatDelay: 1.5, ease: "easeInOut" }}
+              initial={{ transform: "translateX(0%)" }}
+              animate={{ transform: ["translateX(0%)", "translateX(60%)", "translateX(60%)"] }}
+              transition={{
+                duration: 3.7,
+                times: [0, 2.2 / 3.7, 1],
+                repeat: Infinity,
+                ease: ["easeInOut", "linear"],
+              }}
             />
 
             {/* Corner glow */}
