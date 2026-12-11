@@ -25,7 +25,22 @@ export interface MagicForcedMove {
   value: number;
   /** The owning player number (the mover). */
   mover: number;
+  /**
+   * How many magic-die triggers have occurred in this continuous chain
+   * (1 = the first trigger, from an ordinary move). Used only to guarantee
+   * the chain is finite: once the cap is reached no further die trigger is
+   * minted. Absent in old saves (treated as 1 when a pending move exists).
+   */
+  chain?: number;
 }
+
+/**
+ * Hard cap on magic-die triggers in one continuous chain (ordinary move + any
+ * gate/die consequences). The board has only 3 magic items and each trigger
+ * relocates its item, so real chains are 1-2 links; this cap is a defensive
+ * guarantee that a gate<->die loop can never run forever.
+ */
+export const MAX_MAGIC_CHAIN = 6;
 
 /**
  * The shared eligibility rule for a magic marker's board cell: every regular
@@ -64,16 +79,28 @@ export function rollMagicDieValue(): MagicDieFace {
 }
 
 /**
- * Pick two distinct regular track cells; invoked only for a new Magic Mode
- * game. New markers avoid the gate's starting cell so the two gameplay items
- * never visually overlap at match start.
+ * Pick two distinct regular track cells for a new Magic Mode game (or to repair
+ * a missing-dice save). `blockedCells` must include the gate cell and any
+ * pawn-occupied cells so a marker never starts on a pawn, the gate, or the
+ * other marker.
  */
 export function createMagicDicePlacements(
   blockedCells: readonly (readonly [number, number])[] = [],
 ): readonly MagicDiePlacement[] {
   const blocked = new Set(blockedCells.map(magicGateCellKey));
-  const remaining = magicDieEligibleCells().filter(cell => !blocked.has(magicGateCellKey(cell)));
-  const source = remaining.length >= 2 ? remaining : [...magicDieEligibleCells()];
+  const free = magicDieEligibleCells().filter(cell => !blocked.has(magicGateCellKey(cell)));
+  // Hard rule: never place on a blocked cell (gate / pawn / item).
+  // Defensive fallback (should never happen on a real board): relax only when
+  // there are literally not two free cells left, keeping the gate out first.
+  const source = free.length >= 2
+    ? [...free]
+    : (() => {
+        const gateKey = blockedCells.length > 0 ? magicGateCellKey(blockedCells[0]) : null;
+        const withoutGate = gateKey
+          ? magicDieEligibleCells().filter(c => magicGateCellKey(c) !== gateKey)
+          : [...magicDieEligibleCells()];
+        return withoutGate.length >= 2 ? withoutGate : [...magicDieEligibleCells()];
+      })();
   const normalIndex = Math.floor(Math.random() * source.length);
   const [normalCell] = source.splice(normalIndex, 1);
   const redIndex = Math.floor(Math.random() * source.length);

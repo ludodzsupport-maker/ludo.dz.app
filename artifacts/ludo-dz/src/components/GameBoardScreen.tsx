@@ -23,8 +23,8 @@ import { GateArrivalFX, GateSwallowFX } from './magic/MagicTeleportFX';
 import { MagicDieRevealOverlay } from './magic/MagicDieRevealOverlay';
 import { useMagicDieReveal } from './magic/useMagicDieReveal';
 import { createMagicDicePlacements } from '../lib/magic/magic-dice';
-import { createMagicGatePlacement, MAGIC_GATE_INITIAL_CELL } from '../lib/magic/magic-gate';
-import { applyMagicGatePostMove, applyMagicPostMove, applyRedBackwardMove, resolveMagicForcedMove } from '../lib/magic/magic-post-move';
+import { createMagicGatePlacement, createMagicGatePlacementSafe, MAGIC_GATE_INITIAL_CELL } from '../lib/magic/magic-gate';
+import { applyMagicGatePostMove, applyMagicPostMove, applyRedBackwardMove, computeRedBackwardTarget, resolveMagicForcedMove } from '../lib/magic/magic-post-move';
 import type { GameConfig } from './GameConfigOverlay';
 import { supportsDvh } from '../lib/utils';
 import {
@@ -5345,15 +5345,50 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       : E.createGame(config.players, config.rule === 'quick' ? 2 : 4, playerSlots);
     if (!config.magicMode) return normalized;
 
-    // The gate is part of the game state, not a visual constant. Older Magic
-    // Mode saves did not have this field, so upgrade them to the original
-    // visual location without disturbing their pawns, dice or turn.
-    const magicGate = normalized.magicGate ?? createMagicGatePlacement();
-    return {
-      ...normalized,
-      magicGate,
-      magicDice: normalized.magicDice ?? createMagicDicePlacements([magicGate.cell]),
-    };
+    // Occupied track cells (pawns). Placement/repair must never overlap them.
+    const occupiedPawnCells: [number, number][] = [];
+    for (const p of normalized.pieces) {
+      if (p.relPos < 0 || p.relPos >= E.FINISHED_POS) continue;
+      const g = E.getGridPos(p.player, p.relPos);
+      if (g) occupiedPawnCells.push([g[0], g[1]]);
+    }
+    const cellKey = (c: readonly [number, number]) => `${c[0]},${c[1]}`;
+    const pawnKeys = new Set(occupiedPawnCells.map(cellKey));
+
+    // The gate is part of the game state. Older Magic Mode saves may lack it;
+    // repair it (or any overlap from a legacy fallback) to a safe, free cell.
+    let magicGate = normalized.magicGate ?? createMagicGatePlacementSafe(normalized.pieces, normalized.magicDice ?? []);
+    {
+      const gateKey = cellKey(magicGate.cell);
+      const onPawn = pawnKeys.has(gateKey);
+      const onDie = (normalized.magicDice ?? []).some(d => cellKey(d.cell) === gateKey);
+      if (onPawn || onDie) {
+        magicGate = createMagicGatePlacementSafe(normalized.pieces, normalized.magicDice ?? []);
+      }
+    }
+
+    // Magic dice: keep saved valid dice when they don't overlap pawns / gate /
+    // each other; otherwise (missing or overlapping) recreate them safely.
+    let magicDice = normalized.magicDice;
+    if (magicDice) {
+      const gateKey = cellKey(magicGate.cell);
+      const seen = new Set<string>();
+      let bad = false;
+      for (const d of magicDice) {
+        const k = cellKey(d.cell);
+        if (seen.has(k) || k === gateKey || pawnKeys.has(k)) { bad = true; break; }
+        seen.add(k);
+      }
+      if (bad) magicDice = undefined;
+    }
+    if (!magicDice) {
+      magicDice = createMagicDicePlacements([magicGate.cell, ...occupiedPawnCells]);
+    }
+
+    // The pending magic forced move (step 4A/4B) is an optional field and is
+    // preserved as-is when present (the post-load effect will execute or clear it
+    // once). Nothing else to migrate.
+    return { ...normalized, magicGate, magicDice };
   }, [initialSnapshot, config.players, config.rule, config.magicMode, playerSlots]);
   const [game, setGame]             = useState<E.GameState>(() => initialGame);
   const [rolling, setRolling]       = useState(false);
@@ -5973,12 +6008,51 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       // overrides activePlayer to the mover for doMove/voice-line comparisons)
       // so rule 4(a)/(turn-stays-as-decided) is evaluated against the truth.
       const redBase = forcedMove?.landingState ?? currentGame;
-      const redResult = applyRedBackwardMove(redBase, pid, magicForcedNow.value, forcedMove?.earnedExtra);
-      nextState = redResult.state;
-      magicValue = null;
-      pTo = redResult.toRel;
-      animationToRel = pTo;
-      steps = buildBackwardHopPath(ps, redResult.fromRel, redResult.toRel);
+      if (magicModeOn) {
+        // The backward landing may be the teleport gate. Detect it before
+        // applying the red-move resolution so the gate never captures at the
+        // gate cell and the pawn is teleported instead (same gate rules/anim).
+        const fromRel = piece.relPos;
+        const rawToRel = computeRedBackwardTarget(fromRel, magicForcedNow.value);
+        const redRawNext: E.GameState = {
+          ...redBase,
+          pieces: redBase.pieces.map(p =>
+            p.player === ps && p.index === is ? { ...p, relPos: rawToRel } : { ...p },
+          ),
+          lastCapture: false,
+          message: '',
+        };
+        const gateResult = applyMagicGatePostMove(redBase, redRawNext, {
+          pid, pFrom, pTo: rawToRel, magicMode: true,
+          forcedMoveEarnedExtra: forcedMove?.earnedExtra ?? false,
+        });
+        if (gateResult.teleported && gateResult.toRel !== null) {
+          teleported = true;
+          pTo = gateResult.toRel;
+          animationToRel = rawToRel; // hop backward to the gate, then teleport
+          ({ state: nextState, magicValue } = applyMagicPostMove(redBase, gateResult.state, {
+            pid,
+            pFrom: gateResult.fromRel ?? rawToRel,
+            pTo,
+            magicMode: true,
+          }));
+          steps = buildBackwardHopPath(ps, fromRel, rawToRel);
+        } else {
+          const redResult = applyRedBackwardMove(redBase, pid, magicForcedNow.value, forcedMove?.earnedExtra);
+          nextState = redResult.state;
+          magicValue = null;
+          pTo = redResult.toRel;
+          animationToRel = pTo;
+          steps = buildBackwardHopPath(ps, redResult.fromRel, redResult.toRel);
+        }
+      } else {
+        const redResult = applyRedBackwardMove(redBase, pid, magicForcedNow.value, forcedMove?.earnedExtra);
+        nextState = redResult.state;
+        magicValue = null;
+        pTo = redResult.toRel;
+        animationToRel = pTo;
+        steps = buildBackwardHopPath(ps, redResult.fromRel, redResult.toRel);
+      }
     } else {
       const rawNext = E.doMove(currentGame, pid);
       const rawPTo = rawNext.pieces.find(p => p.player === ps && p.index === is)!.relPos;
@@ -5986,11 +6060,37 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       animationToRel = rawPTo;
 
       if (magicForcedNow && magicForcedNow.pawnId === pid) {
-        // 4A NORMAL: forward forced move, turn fixed up by rule 3. Forced
-        // magic moves intentionally bypass the gate so one move can never
-        // trigger a second teleport.
-        nextState = resolveMagicForcedMove(currentGame, rawNext, forcedMove?.earnedExtra);
-        magicValue = null;
+        // 4A NORMAL: forward forced move (a magic-die effect). The move is real:
+        // if it lands on the teleport gate the gate must trigger (same as a normal
+        // move), and if the gate's destination lands on a magic die that die must
+        // trigger next (gate -> die chain). The forced move itself does NOT
+        // trigger a die directly — only the gate's final destination can.
+        // Turn is resolved by forced-move rules (earnedExtra || capture-at-dest;
+        // a magic value of 6 never earns an extra turn and never touches the
+        // six-streak), whether the gate fired or not.
+        if (magicModeOn) {
+          const gateResult = applyMagicGatePostMove(currentGame, rawNext, {
+            pid, pFrom, pTo: rawPTo, magicMode: true,
+            forcedMoveEarnedExtra: forcedMove?.earnedExtra ?? false,
+          });
+          teleported = gateResult.teleported;
+          if (teleported && gateResult.toRel !== null) {
+            pTo = gateResult.toRel;
+            animationToRel = rawPTo; // animate the ordinary approach to the gate; teleport is instant for now
+            ({ state: nextState, magicValue } = applyMagicPostMove(currentGame, gateResult.state, {
+              pid,
+              pFrom: gateResult.fromRel ?? rawPTo,
+              pTo,
+              magicMode: true,
+            }));
+          } else {
+            nextState = resolveMagicForcedMove(currentGame, rawNext, forcedMove?.earnedExtra);
+            magicValue = null;
+          }
+        } else {
+          nextState = resolveMagicForcedMove(currentGame, rawNext, forcedMove?.earnedExtra);
+          magicValue = null;
+        }
       } else {
         // Resolve the gate first. If it fires, the same post-move magic-item
         // seam is run against the pawn's NEW cell, so a die marker (and future
@@ -6096,10 +6196,11 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       // finalXY resolves to its home base, turn advances, etc.
       setGame(nextState);
       playResolvedVoiceLines();
-      // Magic Mode: never chained by the forced move. The helper's minted
-      // value rides along so the face shown equals the value applied; red and
-      // non-marker landings pass no value and keep today's reveal behaviour.
-      if (!magicForcedNow) triggerMagicReveal(pid, pTo, String(moveSeq), magicValue ?? undefined);
+      // Magic Mode: show the reveal when a magic die was triggered by this move.
+      // A normal forced-move execution does not trigger a die by itself, but a
+      // gate-teleport chain can land the pawn on a die (gate -> die) and mint a
+      // new value; in that case we must reveal it so the next forced move runs.
+      if (!magicForcedNow || magicValue != null) triggerMagicReveal(pid, pTo, String(moveSeq), magicValue ?? undefined);
       resolvedCommitted = true;
     };
 
