@@ -6,7 +6,7 @@ import { GameModeScreen } from '@/components/GameModeScreen';
 import { SettingsScreen } from '@/components/SettingsScreen';
 import { AboutScreen } from '@/components/AboutScreen';
 import { LoadingOverlay } from '@/components/LoadingOverlay';
-import { AnimatePresence } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import type { GameConfig } from '@/components/GameConfigOverlay';
 import { clearSavedGame, type SavedGameSnapshot } from '@/lib/saved-game';
 import { DEFAULT_BOARD_STYLE, readStoredBoardStyle, writeStoredBoardStyle } from '@/lib/board-style-pref';
@@ -44,6 +44,8 @@ function AppContent() {
   const [showSplash, setShowSplash]   = useState(true);
   const [screen, setScreen]           = useState<Screen>('welcome');
   const [isHomeModeTransition, setIsHomeModeTransition] = useState(false);
+  const [isTransitionHazeActive, setIsTransitionHazeActive] = useState(false);
+  const reduceMotion = useReducedMotion() ?? false;
   const [lang, setLang]               = useState<'fr' | 'ar'>('fr');
   const [gameConfig, setGameConfig]   = useState<GameConfig | null>(null);
   // Board style is a persisted preference (lib/board-style-pref): seeded from
@@ -56,14 +58,15 @@ function AppContent() {
   const [, startScreenTransition]      = useTransition();
 
   const navigate = useCallback((nextScreen: Screen) => {
-    setIsHomeModeTransition(
+    const isPairTransition =
       (screen === 'welcome' && nextScreen === 'mode-select') ||
-      (screen === 'mode-select' && nextScreen === 'welcome')
-    );
+      (screen === 'mode-select' && nextScreen === 'welcome');
+    setIsHomeModeTransition(isPairTransition);
+    setIsTransitionHazeActive(isPairTransition && !reduceMotion);
     startScreenTransition(() => {
       setScreen(nextScreen);
     });
-  }, [screen, startScreenTransition]);
+  }, [screen, reduceMotion, startScreenTransition]);
 
   // Single mutator for user-driven board-style changes (Settings picker and
   // the pre-match switcher): updates runtime state and persists the choice so
@@ -154,6 +157,13 @@ function AppContent() {
       dir={lang === 'ar' ? 'rtl' : 'ltr'}
     >
       <div className="w-full max-w-[430px] h-viewport-full h-viewport-capped-sm relative bg-deep-blue shadow-[0_0_50px_rgba(0,0,0,0.5)] overflow-hidden text-white sm:rounded-[2rem] sm:border-[8px] sm:border-gray-900 mx-auto" style={SCREEN_LAYER_STYLE}>
+        {isHomeModeTransition && (
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 z-0 pointer-events-none"
+            style={{ background: "linear-gradient(175deg, #1a1040 0%, #0d2a5e 42%, #003a1c 100%)" }}
+          />
+        )}
         <AnimatePresence mode="wait" presenceAffectsLayout={false} custom={isHomeModeTransition}>
           {showSplash ? (
             <SplashScreen key="splash" lang={lang} onDismiss={handleSplashDismiss} />
@@ -215,6 +225,20 @@ function AppContent() {
             </Suspense>
           ) : null}
         </AnimatePresence>
+        {isTransitionHazeActive && (
+          <motion.div
+            aria-hidden="true"
+            className="absolute inset-0 z-20 pointer-events-none"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: [0, 0.22, 0] }}
+            transition={{ duration: 0.32, times: [0, 0.4375, 1], ease: "easeInOut" }}
+            onAnimationComplete={() => setIsTransitionHazeActive(false)}
+            style={{
+              background: "radial-gradient(ellipse at center, #c5cfff 0%, #8898e8 42%, rgba(136,152,232,0) 100%)",
+              willChange: "opacity",
+            }}
+          />
+        )}
       </div>
     </div>
   );
