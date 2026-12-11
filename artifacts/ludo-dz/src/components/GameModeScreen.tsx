@@ -1,5 +1,5 @@
 import { memo, Suspense, lazy, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, usePresenceData, useReducedMotion } from "framer-motion";
 import { ArrowLeft, RotateCcw, X } from "lucide-react";
 import { GamePiece } from "./GamePiece";
 import type { SelectedMode, GameConfig } from "./GameConfigOverlay";
@@ -377,27 +377,46 @@ const MODES: ModeConfig[] = [
 ];
 
 // ─── Animation variants ────────────────────────────────────────────────────────
+type TransitionCustom = { homeMode: boolean; reduced: boolean };
+const HOME_MODE_EASE = [0.16, 1, 0.3, 1] as [number, number, number, number];
 const screenVariants = {
-  hidden:  { opacity: 0, x: 60 },
-  visible: { opacity: 1, x: 0,
-    transition: { duration: 0.38, ease: [0.22, 1, 0.36, 1] as [number,number,number,number] }
-  },
-  exit:    { opacity: 0, x: -60,
-    transition: { duration: 0.28, ease: [0.22, 1, 0.36, 1] as [number,number,number,number] }
-  },
+  hidden: (custom: TransitionCustom) => custom.homeMode
+    ? custom.reduced ? { opacity: 0 } : { opacity: 0, y: 6 }
+    : { opacity: 0, x: 60 },
+  visible: (custom: TransitionCustom) => custom.homeMode
+    ? custom.reduced
+      ? { opacity: 1, transition: { duration: 0.08, ease: HOME_MODE_EASE } }
+      : { opacity: 1, y: 0, transition: { duration: 0.18, ease: HOME_MODE_EASE } }
+    : {
+        opacity: 1, x: 0,
+        transition: { duration: 0.38, ease: [0.22, 1, 0.36, 1] as [number,number,number,number] }
+      },
+  exit: (custom: TransitionCustom) => custom.homeMode
+    ? { opacity: 0, transition: { duration: custom.reduced ? 0.08 : 0.14, ease: HOME_MODE_EASE } }
+    : {
+        opacity: 0, x: -60,
+        transition: { duration: 0.28, ease: [0.22, 1, 0.36, 1] as [number,number,number,number] }
+      },
 };
 
 const containerVariants = {
-  hidden:  {},
-  visible: { transition: { staggerChildren: 0.07, delayChildren: 0.18 } },
+  hidden: {},
+  visible: (custom: TransitionCustom) => ({ transition: {
+    staggerChildren: custom.homeMode ? custom.reduced ? 0 : 0.015 : 0.07,
+    delayChildren: custom.homeMode ? custom.reduced ? 0.08 : 0.18 : 0.18,
+  } }),
 };
 
 const cardVariants = {
-  hidden:  { y: 32, opacity: 0, scale: 0.97 },
-  visible: {
-    y: 0, opacity: 1, scale: 1,
-    transition: { type: "spring" as const, stiffness: 280, damping: 22 },
-  },
+  hidden: (custom: TransitionCustom) => custom.homeMode
+    ? { opacity: 0 }
+    : { y: 32, opacity: 0, scale: 0.97 },
+  visible: (custom: TransitionCustom) => custom.homeMode
+    ? { opacity: 1, transition: { duration: custom.reduced ? 0.08 : 0.14, ease: "easeOut" as const } }
+    : {
+        y: 0, opacity: 1, scale: 1,
+        transition: { type: "spring" as const, stiffness: 280, damping: 22 },
+      },
 };
 
 // ─── Featured Card ─────────────────────────────────────────────────────────────
@@ -409,11 +428,12 @@ const cardVariants = {
 // paused we hold each loop on its own first keyframe, so the frozen picture is
 // literally one of the animation's own frames and resuming (which restarts at
 // that same keyframe) has no jump. Nothing else about the card changes.
-function FeaturedCard({ mode, t, onClick, paused }: {
+function FeaturedCard({ mode, t, onClick, paused, transitionCustom }: {
   mode: ModeConfig;
   t: typeof TRANSLATIONS[keyof typeof TRANSLATIONS];
   onClick: () => void;
   paused: boolean;
+  transitionCustom: TransitionCustom;
 }) {
   const label    = t[`${mode.id}` as keyof typeof t] as string;
   const sub      = t[`${mode.id}Sub` as keyof typeof t] as string;
@@ -423,6 +443,7 @@ function FeaturedCard({ mode, t, onClick, paused }: {
   return (
     <motion.button
       variants={cardVariants}
+      custom={transitionCustom}
       whileHover={{ scale: 1.018, y: -3 }}
       whileTap={{ scale: 0.975 }}
       onClick={onClick}
@@ -562,11 +583,12 @@ function FeaturedCard({ mode, t, onClick, paused }: {
 // animation (a real repaint every frame) and is pointless while a sheet covers
 // the screen. Paused holds it on its own first keyframe; resumed, the loop
 // restarts from that same keyframe, so there is no jump either way.
-function GridCard({ mode, t, onClick, paused }: {
+function GridCard({ mode, t, onClick, paused, transitionCustom }: {
   mode: ModeConfig;
   t: typeof TRANSLATIONS[keyof typeof TRANSLATIONS];
   onClick: () => void;
   paused: boolean;
+  transitionCustom: TransitionCustom;
 }) {
   const label   = t[`${mode.id}` as keyof typeof t] as string;
   const sub     = t[`${mode.id}Sub` as keyof typeof t] as string;
@@ -576,6 +598,7 @@ function GridCard({ mode, t, onClick, paused }: {
   return (
     <motion.button
       variants={cardVariants}
+      custom={transitionCustom}
       whileHover={{ scale: 1.04, y: -4 }}
       whileTap={{ scale: 0.96 }}
       onClick={onClick}
@@ -834,6 +857,7 @@ function ComingSoonPopup({
 export function GameModeScreen({ lang, onBack, onStart, onResume, boardStyle, onBoardStyleChange }: GameModeScreenProps) {
   const t = TRANSLATIONS[lang];
   const dir = lang === 'ar' ? 'rtl' : 'ltr';
+  const transitionCustom = { homeMode: usePresenceData() === true, reduced: useReducedMotion() ?? false };
 
   const featured = MODES.find(m => m.featured)!;
   const grid     = MODES.filter(m => !m.featured);
@@ -871,6 +895,7 @@ export function GameModeScreen({ lang, onBack, onStart, onResume, boardStyle, on
       className="absolute inset-0 z-10 flex flex-col overflow-hidden"
       style={{ background: "linear-gradient(175deg, #1a1040 0%, #0d2a5e 42%, #003a1c 100%)" }}
       variants={screenVariants}
+      custom={transitionCustom}
       initial="hidden"
       animate="visible"
       exit="exit"
@@ -906,9 +931,11 @@ export function GameModeScreen({ lang, onBack, onStart, onResume, boardStyle, on
       {/* ── Header ── */}
       <motion.div
         className="relative z-20 flex items-center gap-3 px-4 pt-10 pb-3 flex-shrink-0"
-        initial={{ opacity: 0, y: -16 }}
-        animate={{ opacity: 1,  y:   0 }}
-        transition={{ duration: 0.32, delay: 0.05 }}
+        initial={transitionCustom.homeMode ? { opacity: 0 } : { opacity: 0, y: -16 }}
+        animate={transitionCustom.homeMode ? { opacity: 1 } : { opacity: 1, y: 0 }}
+        transition={transitionCustom.homeMode
+          ? { duration: transitionCustom.reduced ? 0.08 : 0.14, delay: transitionCustom.reduced ? 0.08 : 0.18, ease: "easeOut" }
+          : { duration: 0.32, delay: 0.05 }}
       >
         <motion.button
           onClick={() => { playNavBack(); onBack(); }}
@@ -957,6 +984,7 @@ export function GameModeScreen({ lang, onBack, onStart, onResume, boardStyle, on
         <motion.div
           className="flex flex-col gap-3"
           variants={containerVariants}
+          custom={transitionCustom}
           initial="hidden"
           animate="visible"
         >
@@ -1018,6 +1046,7 @@ export function GameModeScreen({ lang, onBack, onStart, onResume, boardStyle, on
             mode={featured}
             t={t}
             paused={glowPaused}
+            transitionCustom={transitionCustom}
             onClick={() => handleModeSelect(featured.id)}
           />
 
@@ -1029,6 +1058,7 @@ export function GameModeScreen({ lang, onBack, onStart, onResume, boardStyle, on
                 mode={mode}
                 t={t}
                 paused={glowPaused}
+                transitionCustom={transitionCustom}
                 onClick={() => handleModeSelect(mode.id)}
               />
             ))}

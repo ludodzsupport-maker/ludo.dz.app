@@ -1,5 +1,5 @@
 import { memo, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion, usePresenceData, useReducedMotion } from "framer-motion";
 import { GamePiece } from "./GamePiece";
 import { Info, Settings, Trophy, X } from "lucide-react";
 import { playIconTap, playPrimaryAction } from "../lib/sound-manager";
@@ -34,16 +34,26 @@ const BoardWatermark = memo(function BoardWatermark() {
 });
 
 // ─── Screen variants — same curve as Settings & GameMode ──────────────────────
+type TransitionCustom = { homeMode: boolean; reduced: boolean };
+const HOME_MODE_EASE = [0.16, 1, 0.3, 1] as [number, number, number, number];
 const screenVariants = {
-  hidden:  { opacity: 0, scale: 0.97 },
-  visible: {
-    opacity: 1, scale: 1,
-    transition: { duration: 0.42, ease: [0.22, 1, 0.36, 1] as [number, number, number, number] },
-  },
-  exit: {
-    opacity: 0, x: -60,
-    transition: { duration: 0.28, ease: [0.22, 1, 0.36, 1] as [number, number, number, number] },
-  },
+  hidden: (custom: TransitionCustom) => custom.homeMode
+    ? custom.reduced ? { opacity: 0 } : { opacity: 0, y: 6 }
+    : { opacity: 0, scale: 0.97 },
+  visible: (custom: TransitionCustom) => custom.homeMode
+    ? custom.reduced
+      ? { opacity: 1, transition: { duration: 0.08, ease: HOME_MODE_EASE } }
+      : { opacity: 1, y: 0, transition: { duration: 0.18, ease: HOME_MODE_EASE } }
+    : {
+        opacity: 1, scale: 1,
+        transition: { duration: 0.42, ease: [0.22, 1, 0.36, 1] as [number, number, number, number] },
+      },
+  exit: (custom: TransitionCustom) => custom.homeMode
+    ? { opacity: 0, transition: { duration: custom.reduced ? 0.08 : 0.14, ease: HOME_MODE_EASE } }
+    : {
+        opacity: 0, x: -60,
+        transition: { duration: 0.28, ease: [0.22, 1, 0.36, 1] as [number, number, number, number] },
+      },
 };
 
 const containerVariants = {
@@ -471,6 +481,7 @@ export function WelcomeScreen({ lang, onPlay, onSettings, onAbout }: WelcomeScre
   const pawnHerPath     = import.meta.env.BASE_URL + "pawn-character-female.png";
   const pawnHerWebp     = import.meta.env.BASE_URL + "pawn-character-female.webp";
   const dir             = lang === "ar" ? "rtl" : "ltr";
+  const transitionCustom = { homeMode: usePresenceData() === true, reduced: useReducedMotion() ?? false };
   const [showLeaderboardComingSoon, setShowLeaderboardComingSoon] = useState(false);
 
   const t = {
@@ -515,6 +526,7 @@ export function WelcomeScreen({ lang, onPlay, onSettings, onAbout }: WelcomeScre
       className="absolute inset-0 z-10 flex flex-col overflow-hidden"
       style={{ background: "linear-gradient(175deg, #1a1040 0%, #0d2a5e 42%, #003a1c 100%)" }}
       variants={screenVariants}
+      custom={transitionCustom}
       initial="hidden"
       animate="visible"
       exit="exit"
@@ -554,7 +566,7 @@ export function WelcomeScreen({ lang, onPlay, onSettings, onAbout }: WelcomeScre
         <motion.div
           className="flex flex-col items-center"
           variants={containerVariants}
-          initial="hidden"
+          initial={transitionCustom.homeMode ? false : "hidden"}
           animate="visible"
         >
           {/* Floating trio */}
@@ -745,7 +757,7 @@ export function WelcomeScreen({ lang, onPlay, onSettings, onAbout }: WelcomeScre
         <motion.div
           className="w-full flex flex-col gap-3 mt-8"
           variants={containerVariants}
-          initial="hidden"
+          initial={transitionCustom.homeMode ? false : "hidden"}
           animate="visible"
         >
           {/* ── Play — featured-card style ── */}
