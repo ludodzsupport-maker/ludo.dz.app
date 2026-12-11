@@ -445,8 +445,9 @@ function PawnSilhouette({ color, size = 10 }: { color: string; size?: number }) 
       <path
         d="M5 30 Q6 23 8 19 Q8 14 10 11 Q12 14 12 19 Q14 23 15 30 Q19 30 19 32 H1 Q1 30 5 30 Z"
         fill={color}
+        style={{ transition: "fill 0.22s ease" }}
       />
-      <circle cx="10" cy="11" r="5.5" fill={color}/>
+      <circle cx="10" cy="11" r="5.5" fill={color} style={{ transition: "fill 0.22s ease" }}/>
       <ellipse cx="8" cy="8.5" rx="2.5" ry="1.6" fill="white" opacity="0.38" transform="rotate(-15 8 8.5)"/>
     </svg>
   );
@@ -698,33 +699,30 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
                   whileTap={{ scale: 0.96 }}
                   className="flex-1 relative rounded-2xl overflow-hidden flex flex-col items-center pt-4 pb-3 px-2 gap-0"
                   style={{
-                    background: active
-                      ? r.cardBg
-                      : "linear-gradient(145deg,#0a0820 0%,#0f1030 100%)",
+                    background: "linear-gradient(145deg,#0a0820 0%,#0f1030 100%)",
                     boxShadow: active
                       ? `0 6px 24px rgba(0,0,0,0.55), 0 0 0 1.5px ${r.neon}68`
                       : "0 3px 10px rgba(0,0,0,0.38), 0 0 0 1px rgba(255,255,255,0.07)",
-                    transition: "box-shadow 0.22s ease, background 0.22s ease",
+                    transition: "box-shadow 0.22s ease",
                   }}
                 >
-                  <AnimatePresence>
-                    {active && (
-                      <motion.div
-                        key="stripe"
-                        className="absolute top-0 left-0 right-0 h-[2.5px]"
-                        style={{ background: `linear-gradient(90deg, transparent, ${r.neon}, transparent)` }}
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                      />
-                    )}
-                  </AnimatePresence>
-                  {active && (
-                    <div
-                      className="absolute inset-0 pointer-events-none"
-                      style={{ background: `radial-gradient(circle at top left, ${r.neon}18, transparent 65%)` }}
-                    />
-                  )}
+                  {/* Gradient images switch discretely in CSS. Keep the same inactive base and crossfade the exact active gradient plus its radial colour wash on opacity instead. */}
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-0 pointer-events-none"
+                    style={{
+                      background: `radial-gradient(circle at top left, ${r.neon}18, transparent 65%), ${r.cardBg}`,
+                      opacity: active ? 1 : 0,
+                      transition: "opacity 0.22s ease",
+                    }}
+                  />
+                  <motion.div
+                    aria-hidden="true"
+                    className="absolute top-0 left-0 right-0 h-[2.5px] pointer-events-none"
+                    style={{ background: `linear-gradient(90deg, transparent, ${r.neon}, transparent)` }}
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: active ? 1 : 0 }}
+                  />
                   {/* Option B (keeps Option D's no-layer-churn guarantee):
                       animating `filter: drop-shadow` re-rasters the icon layer
                       every frame even when WAAPI drives it. Paint the 5px and
@@ -734,33 +732,42 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
                       Switching crossfades over 0.22s so the new colour fades in
                       and the old glow fades out instead of sticking on grey. */}
                   <div className="w-12 h-12 mb-2.5 relative z-10">
-                    {/* Shadow-only endpoint layers (see glow <defs> above the grid):
-                        CSS drop-shadow blurs SourceAlpha then floods neon. Keeping
-                        the icon body out of these layers avoids compositing the
-                        SVG's translucent fills/highlights twice. */}
+                    {/* The low glow's pulse deliberately starts at opacity 1. Starting that loop on selection used to expose a full-strength accent in the first frame. Fade the pair as a group; the existing pulse values and 2.2s cycle stay untouched. */}
                     <motion.div
                       aria-hidden="true"
                       className="absolute inset-0 pointer-events-none"
-                      style={{ filter: `url(#gco-${r.id}-glow-lo)`, willChange: "opacity" }}
-                      initial={{ opacity: active ? 1 : 0 }}
-                      animate={active ? { opacity: [1, 0, 1] } : { opacity: 0 }}
-                      transition={active
-                        ? { duration: 2.2, repeat: Infinity, ease: "easeOut" }
-                        : { duration: 0.22, ease: "easeInOut" }}
+                      initial={false}
+                      animate={{ opacity: active ? 1 : 0 }}
+                      transition={{ duration: 0.22, ease: "easeInOut" }}
                     >
-                      {ruleIcon(r.id, r.neon)}
-                    </motion.div>
-                    <motion.div
-                      aria-hidden="true"
-                      className="absolute inset-0 pointer-events-none"
-                      style={{ filter: `url(#gco-${r.id}-glow-hi)`, willChange: "opacity" }}
-                      initial={{ opacity: 0 }}
-                      animate={active ? { opacity: [0, 1, 0] } : { opacity: 0 }}
-                      transition={active
-                        ? { duration: 2.2, repeat: Infinity, ease: "easeOut" }
-                        : { duration: 0.22, ease: "easeInOut" }}
-                    >
-                      {ruleIcon(r.id, r.neon)}
+                      {/* Shadow-only endpoint layers (see glow <defs> above the grid):
+                          CSS drop-shadow blurs SourceAlpha then floods neon. Keeping
+                          the icon body out of these layers avoids compositing the
+                          SVG's translucent fills/highlights twice. */}
+                      <motion.div
+                        aria-hidden="true"
+                        className="absolute inset-0 pointer-events-none"
+                        style={{ filter: `url(#gco-${r.id}-glow-lo)`, willChange: "opacity" }}
+                        initial={{ opacity: active ? 1 : 0 }}
+                        animate={active ? { opacity: [1, 0, 1] } : { opacity: 0 }}
+                        transition={active
+                          ? { duration: 2.2, repeat: Infinity, ease: "easeOut" }
+                          : { duration: 0.22, ease: "easeInOut" }}
+                      >
+                        {ruleIcon(r.id, r.neon)}
+                      </motion.div>
+                      <motion.div
+                        aria-hidden="true"
+                        className="absolute inset-0 pointer-events-none"
+                        style={{ filter: `url(#gco-${r.id}-glow-hi)`, willChange: "opacity" }}
+                        initial={{ opacity: 0 }}
+                        animate={active ? { opacity: [0, 1, 0] } : { opacity: 0 }}
+                        transition={active
+                          ? { duration: 2.2, repeat: Infinity, ease: "easeOut" }
+                          : { duration: 0.22, ease: "easeInOut" }}
+                      >
+                        {ruleIcon(r.id, r.neon)}
+                      </motion.div>
                     </motion.div>
                     {/* Exactly one body is visible at rest; the two bodies only
                         overlap during the 0.22s selection crossfade. */}
@@ -895,12 +902,15 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
                       transition: "all 0.22s ease",
                     }}
                   >
-                    {active && (
-                      <div
-                        className="absolute top-0 left-0 right-0 h-[2px] rounded-t-2xl"
-                        style={{ background: `linear-gradient(90deg, transparent, ${mode.neon}, transparent)` }}
-                      />
-                    )}
+                    <div
+                      aria-hidden="true"
+                      className="absolute top-0 left-0 right-0 h-[2px] rounded-t-2xl pointer-events-none"
+                      style={{
+                        background: `linear-gradient(90deg, transparent, ${mode.neon}, transparent)`,
+                        opacity: active ? 1 : 0,
+                        transition: "opacity 0.22s ease",
+                      }}
+                    />
                     <div className="flex gap-1 items-end">
                       {PLAYER_COLORS.slice(0, n).map((col, i) => (
                         <PawnSilhouette key={i} color={active ? col : "rgba(255,255,255,0.22)"} size={n === 4 ? 9 : 11}/>
