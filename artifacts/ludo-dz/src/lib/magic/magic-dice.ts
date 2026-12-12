@@ -35,12 +35,10 @@ export interface MagicForcedMove {
 }
 
 /**
- * Hard cap on magic-die triggers in one continuous chain (ordinary move + any
- * gate/die consequences). The board has only 3 magic items and each trigger
- * relocates its item, so real chains are 1-2 links; this cap is a defensive
- * guarantee that a gate<->die loop can never run forever.
+ * Hard cap on consecutive magic-die triggers in one turn's active chain. The
+ * pending forced move carries the count so a resumed chain keeps the same cap.
  */
-export const MAX_MAGIC_CHAIN = 6;
+export const MAX_MAGIC_CHAIN = 4;
 
 /**
  * The shared eligibility rule for a magic marker's board cell: every regular

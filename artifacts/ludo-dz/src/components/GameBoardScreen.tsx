@@ -5993,7 +5993,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     // returns rawNext itself (same object reference) and nothing else
     // changes. A pending magic-forced move resolves here instead (4A normal:
     // forward via doMove + resolveMagicForcedMove; 4B red: backward via the
-    // pure applyRedBackwardMove) and never chains another magic effect.
+    // pure applyRedBackwardMove), then the same landing rule checks for a chain.
     const magicForcedNow = currentGame.magicForced;
     let nextState: E.GameState;
     let magicValue: number | null;
@@ -6039,8 +6039,12 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
           steps = buildBackwardHopPath(ps, fromRel, rawToRel);
         } else {
           const redResult = applyRedBackwardMove(redBase, pid, magicForcedNow.value, forcedMove?.earnedExtra);
-          nextState = redResult.state;
-          magicValue = null;
+          ({ state: nextState, magicValue } = applyMagicPostMove(redBase, redResult.state, {
+            pid,
+            pFrom: redResult.fromRel,
+            pTo: redResult.toRel,
+            magicMode: true,
+          }));
           pTo = redResult.toRel;
           animationToRel = pTo;
           steps = buildBackwardHopPath(ps, redResult.fromRel, redResult.toRel);
@@ -6062,9 +6066,8 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       if (magicForcedNow && magicForcedNow.pawnId === pid) {
         // 4A NORMAL: forward forced move (a magic-die effect). The move is real:
         // if it lands on the teleport gate the gate must trigger (same as a normal
-        // move), and if the gate's destination lands on a magic die that die must
-        // trigger next (gate -> die chain). The forced move itself does NOT
-        // trigger a die directly — only the gate's final destination can.
+        // move), and the same post-move rule checks both a direct landing and the
+        // gate's final destination for a magic die.
         // Turn is resolved by forced-move rules (earnedExtra || capture-at-dest;
         // a magic value of 6 never earns an extra turn and never touches the
         // six-streak), whether the gate fired or not.
@@ -6084,8 +6087,10 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
               magicMode: true,
             }));
           } else {
-            nextState = resolveMagicForcedMove(currentGame, rawNext, forcedMove?.earnedExtra);
-            magicValue = null;
+            const resolved = resolveMagicForcedMove(currentGame, rawNext, forcedMove?.earnedExtra);
+            ({ state: nextState, magicValue } = applyMagicPostMove(currentGame, resolved, {
+              pid, pFrom, pTo: rawPTo, magicMode: true,
+            }));
           }
         } else {
           nextState = resolveMagicForcedMove(currentGame, rawNext, forcedMove?.earnedExtra);
@@ -6196,10 +6201,9 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       // finalXY resolves to its home base, turn advances, etc.
       setGame(nextState);
       playResolvedVoiceLines();
-      // Magic Mode: show the reveal when a magic die was triggered by this move.
-      // A normal forced-move execution does not trigger a die by itself, but a
-      // gate-teleport chain can land the pawn on a die (gate -> die) and mint a
-      // new value; in that case we must reveal it so the next forced move runs.
+      // Magic Mode: show the reveal when this landing triggered a magic die.
+      // A direct forced-move landing or a gate-teleport destination can continue
+      // the chain and mint a new value; reveal it so the next forced move runs.
       if (!magicForcedNow || magicValue != null) triggerMagicReveal(pid, pTo, String(moveSeq), magicValue ?? undefined);
       resolvedCommitted = true;
     };
