@@ -6,7 +6,7 @@ import { GameModeScreen } from '@/components/GameModeScreen';
 import { SettingsScreen } from '@/components/SettingsScreen';
 import { AboutScreen } from '@/components/AboutScreen';
 import { LoadingOverlay } from '@/components/LoadingOverlay';
-import { ScreenCurtain, HOLD_MS, type CurtainPhase } from '@/components/transition/ScreenCurtain';
+import { ScreenCurtain, CURTAIN_PAIR_TIMINGS, HOLD_MS, type CurtainPhase } from '@/components/transition/ScreenCurtain';
 import { preloadPairImages } from '@/components/transition/preloadPairImages';
 import { AnimatePresence, useReducedMotion } from 'framer-motion';
 import type { GameConfig } from '@/components/GameConfigOverlay';
@@ -35,7 +35,7 @@ const PREPARING_MATCH_MS = 800;
 // curtain while every non-pair destination keeps its original exit.
 type CurtainState =
   | { phase: 'idle' }
-  | { phase: CurtainPhase; target: Screen };
+  | { phase: CurtainPhase; from: Screen; target: Screen };
 
 const DECODE_SAFETY_MS = 300;
 // Global backstop for the whole pair (cover 220 + hold 40 + decode ≤300 +
@@ -79,6 +79,7 @@ function AppContent() {
   const [, startScreenTransition]      = useTransition();
   // Only used to skip the pair's opaque HOLD_MS beat under reduced motion.
   const reduceMotion = useReducedMotion() ?? false;
+  const splashWelcomePair = curtain.phase !== 'idle' && curtain.from === 'splash' && curtain.target === 'welcome';
 
   // Synchronous guards: a second tap cannot slip in before React commits the
   // covering phase, and a stale render cannot read an old curtain phase.
@@ -88,8 +89,11 @@ function AppContent() {
   screenRef.current = screen;
   const busyRef = useRef(false);
   const safetyRef = useRef<number | null>(null);
+  const splashWelcomeReadinessCancelRef = useRef<(() => void) | null>(null);
 
   const forceIdle = useCallback(() => {
+    splashWelcomeReadinessCancelRef.current?.();
+    splashWelcomeReadinessCancelRef.current = null;
     if (safetyRef.current !== null) {
       clearTimeout(safetyRef.current);
       safetyRef.current = null;
@@ -110,8 +114,8 @@ function AppContent() {
       // Cover first; the screen is swapped only when the curtain is opaque.
       if (busyRef.current || curtainRef.current.phase !== 'idle') return;
       busyRef.current = true;
-      curtainRef.current = { phase: 'covering', target: nextScreen };
-      setCurtain({ phase: 'covering', target: nextScreen });
+      curtainRef.current = { phase: 'covering', from, target: nextScreen };
+      setCurtain({ phase: 'covering', from, target: nextScreen });
       safetyRef.current = window.setTimeout(forceIdle, CURTAIN_SAFETY_MS);
       return;
     }
@@ -138,12 +142,12 @@ function AppContent() {
   const handleCurtainCovered = useCallback(() => {
     const current = curtainRef.current;
     if (current.phase !== 'covering') return;
-    const target = current.target;
+    const { from, target } = current;
     startScreenTransition(() => {
       setCurtainPair(true);
       if (target === 'welcome') setShowSplash(false);
       setScreen(target);
-      setCurtain({ phase: 'swapped', target });
+      setCurtain({ phase: 'swapped', from, target });
     });
   }, [startScreenTransition]);
 
@@ -151,6 +155,44 @@ function AppContent() {
     if (curtainRef.current.phase !== 'revealing') return;
     forceIdle();
   }, [forceIdle]);
+
+  const handleSplashHomeMounted = useCallback((node: HTMLDivElement | null) => {
+    if (!node) return;
+    const current = curtainRef.current;
+    if (current.phase !== 'swapped' || current.from !== 'splash' || current.target !== 'welcome') return;
+    if (splashWelcomeReadinessCancelRef.current) return;
+
+    let cancelled = false;
+    let safetyTimer = 0;
+    const cancel = () => {
+      cancelled = true;
+      window.clearTimeout(safetyTimer);
+    };
+    const reveal = () => {
+      if (cancelled) return;
+      cancelled = true;
+      window.clearTimeout(safetyTimer);
+      if (splashWelcomeReadinessCancelRef.current === cancel) {
+        splashWelcomeReadinessCancelRef.current = null;
+      }
+      const latest = curtainRef.current;
+      if (latest.phase !== 'swapped' || latest.from !== 'splash' || latest.target !== 'welcome') return;
+      const next = { ...latest, phase: 'revealing' } as CurtainState;
+      curtainRef.current = next;
+      setCurtain((prev) => prev.phase === 'swapped' && prev.from === 'splash' && prev.target === 'welcome'
+        ? { ...prev, phase: 'revealing' }
+        : prev);
+    };
+
+    safetyTimer = window.setTimeout(reveal, CURTAIN_PAIR_TIMINGS.splashToWelcome.readinessSafetyMs);
+    splashWelcomeReadinessCancelRef.current = cancel;
+
+    const homePainted = new Promise<void>((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+    });
+    const ready = Promise.all([preloadPairImages(), homePainted]).then(() => document.fonts?.ready ?? Promise.resolve());
+    void ready.then(reveal, reveal);
+  }, []);
 
   // Warm the welcome-pair raster artwork once, after the first paint. Mode
   // and Settings use inline SVG/DOM artwork and need no additional decoding.
@@ -165,7 +207,7 @@ function AppContent() {
   // reduced motion. No loops: one rAF, two timers, one state change to
   // `revealing`.
   useEffect(() => {
-    if (curtain.phase !== 'swapped') return;
+    if (curtain.phase !== 'swapped' || splashWelcomePair) return;
     let cancelled = false;
     let raf = 0;
     let timeout = 0;
@@ -194,7 +236,7 @@ function AppContent() {
       clearTimeout(timeout);
       clearTimeout(hold);
     };
-  }, [curtain.phase, screen, reduceMotion]);
+  }, [curtain.phase, screen, reduceMotion, splashWelcomePair]);
 
   // Hardware/back button while covering or revealing: drop the curtain at
   // once instead of leaving it up over a screen that has been dismissed.
@@ -210,6 +252,7 @@ function AppContent() {
   }, [curtain.phase, forceIdle]);
 
   useEffect(() => () => {
+    splashWelcomeReadinessCancelRef.current?.();
     if (safetyRef.current !== null) clearTimeout(safetyRef.current);
   }, []);
 
@@ -313,6 +356,7 @@ function AppContent() {
               onSettings={() => navigate('settings')}
               onAbout={() => navigate('about')}
               curtainPair={curtainPair}
+              onCurtainMount={splashWelcomePair && curtain.phase === 'swapped' ? handleSplashHomeMounted : undefined}
             />
           ) : screen === 'mode-select' ? (
             <GameModeScreen
@@ -372,6 +416,7 @@ function AppContent() {
             phase={curtain.phase}
             onCovered={handleCurtainCovered}
             onRevealed={handleCurtainRevealed}
+            pair={splashWelcomePair ? 'splashToWelcome' : undefined}
           />
         )}
       </div>
