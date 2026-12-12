@@ -4965,7 +4965,7 @@ const BoardSVG = memo(function BoardSVG({
           any element inserted between it and the pawns shifts that lookup by
           one and silently kills the flag board's paint trail. */}
       {magicMode && magicSwitch && (
-        <MagicSwitch x={magicSwitch.cell[1] + 0.5} y={magicSwitch.cell[0] + 0.5} />
+        <MagicSwitch x={magicSwitch.cell[1] + 0.5} y={magicSwitch.cell[0] + 0.5} paused={isPaused} />
       )}
       {game.magicDice && (
         <MagicDiceLayer
