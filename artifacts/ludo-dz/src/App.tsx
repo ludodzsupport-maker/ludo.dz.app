@@ -6,9 +6,9 @@ import { GameModeScreen } from '@/components/GameModeScreen';
 import { SettingsScreen } from '@/components/SettingsScreen';
 import { AboutScreen } from '@/components/AboutScreen';
 import { LoadingOverlay } from '@/components/LoadingOverlay';
-import { ScreenCurtain, type CurtainPhase } from '@/components/transition/ScreenCurtain';
+import { ScreenCurtain, HOLD_MS, type CurtainPhase } from '@/components/transition/ScreenCurtain';
 import { preloadPairImages } from '@/components/transition/preloadPairImages';
-import { AnimatePresence } from 'framer-motion';
+import { AnimatePresence, useReducedMotion } from 'framer-motion';
 import type { GameConfig } from '@/components/GameConfigOverlay';
 import { clearSavedGame, type SavedGameSnapshot } from '@/lib/saved-game';
 import { DEFAULT_BOARD_STYLE, readStoredBoardStyle, writeStoredBoardStyle } from '@/lib/board-style-pref';
@@ -32,7 +32,10 @@ type CurtainState =
   | { phase: CurtainPhase; target: Screen };
 
 const DECODE_SAFETY_MS = 300;
-const CURTAIN_SAFETY_MS = 600;
+// Global backstop for the whole pair (cover 220 + hold 40 + decode ≤300 +
+// reveal 340 ≈ 600-860 ms worst case, plus frame slack). It must sit well
+// above the full sequence so it never fires during a normal transition.
+const CURTAIN_SAFETY_MS = 1400;
 
 // The board (6544 lines + four board skins + the victory screen) is the single
 // biggest module in the app and nothing before the "preparing match" curtain
@@ -68,6 +71,8 @@ function AppContent() {
   const [curtain, setCurtain] = useState<CurtainState>({ phase: 'idle' });
   const [curtainPair, setCurtainPair] = useState(false);
   const [, startScreenTransition]      = useTransition();
+  // Only used to skip the pair's opaque HOLD_MS beat under reduced motion.
+  const reduceMotion = useReducedMotion() ?? false;
 
   // Synchronous guards: a second tap cannot slip in before React commits the
   // covering phase, and a stale render cannot read an old curtain phase.
@@ -149,14 +154,17 @@ function AppContent() {
     return () => cancelAnimationFrame(raf);
   }, []);
 
-  // After the new screen has committed (and one paint frame) and its images are
-  // decoded (or 300 ms have elapsed), lift the curtain. No loops: one rAF, one
-  // safety timer, one state change to `revealing`.
+  // After the new screen has committed (and one paint frame), its images are
+  // decoded (or 300 ms have elapsed) AND HOLD_MS has passed, lift the curtain.
+  // The hold is the opaque beat where the swap settles; skipped entirely under
+  // reduced motion. No loops: one rAF, two timers, one state change to
+  // `revealing`.
   useEffect(() => {
     if (curtain.phase !== 'swapped') return;
     let cancelled = false;
     let raf = 0;
     let timeout = 0;
+    let hold = 0;
 
     const painted = new Promise<void>((resolve) => {
       raf = requestAnimationFrame(() => resolve());
@@ -165,8 +173,12 @@ function AppContent() {
       preloadPairImages(),
       new Promise<void>((resolve) => { timeout = window.setTimeout(resolve, DECODE_SAFETY_MS); }),
     ]);
+    const held = new Promise<void>((resolve) => {
+      if (reduceMotion) { resolve(); return; }
+      hold = window.setTimeout(resolve, HOLD_MS);
+    });
 
-    void Promise.all([painted, decodedOrTimedOut]).then(() => {
+    void Promise.all([painted, decodedOrTimedOut, held]).then(() => {
       if (cancelled) return;
       setCurtain((prev) => prev.phase === 'swapped' ? { ...prev, phase: 'revealing' } : prev);
     });
@@ -175,8 +187,9 @@ function AppContent() {
       cancelled = true;
       cancelAnimationFrame(raf);
       clearTimeout(timeout);
+      clearTimeout(hold);
     };
-  }, [curtain.phase, screen]);
+  }, [curtain.phase, screen, reduceMotion]);
 
   // Hardware/back button while covering or revealing: drop the curtain at
   // once instead of leaving it up over a screen that has been dismissed.
