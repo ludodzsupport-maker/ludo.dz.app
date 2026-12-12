@@ -91,6 +91,7 @@ function relocateMagicDie(
   vacatedRel: number,
   destRel: number | null,
   gateCell?: readonly [number, number],
+  switchCell?: readonly [number, number],
 ): readonly MagicDiePlacement[] {
   const target = placements.find(d => d.kind === kind);
   if (!target) return placements;
@@ -101,6 +102,7 @@ function relocateMagicDie(
     if (d.kind !== kind) hardBlocked.add(cellKey(d.cell));
   }
   if (gateCell) hardBlocked.add(cellKey(gateCell));
+  if (switchCell) hardBlocked.add(cellKey(switchCell));
   for (const p of pieces) {
     if (p.relPos < 0 || p.relPos >= TRACK_SIZE) continue;
     const cell = getGridPos(p.player, p.relPos);
@@ -226,7 +228,9 @@ export function applyMagicGatePostMove(
     prevState.magicGate,
     pieces,
     destinationCell,
-    nextState.magicDice ?? [],
+    nextState.magicSwitch
+      ? [...(nextState.magicDice ?? []), nextState.magicSwitch]
+      : nextState.magicDice ?? [],
   );
 
   // Reapply turn rules for the actual landing cell. The gate itself never
@@ -535,7 +539,7 @@ export function applyMagicPostMove(
   if (nextChain > MAX_MAGIC_CHAIN) {
     const placements = nextState.magicDice ?? prevState.magicDice;
     const magicDice = relocateMagicDie(
-      placements ?? [], kind, nextState.pieces, mover, ctx.pFrom, null, nextState.magicGate?.cell,
+      placements ?? [], kind, nextState.pieces, mover, ctx.pFrom, null, nextState.magicGate?.cell, nextState.magicSwitch?.cell,
     );
     return { state: { ...nextState, magicDice }, magicValue: null };
   }
@@ -556,6 +560,7 @@ export function applyMagicPostMove(
     // Exclude the forced-move destination cell when it is on the track.
     destRel >= 0 && destRel < TRACK_SIZE ? destRel : null,
     nextState.magicGate?.cell,
+    nextState.magicSwitch?.cell,
   );
   const magicForced: MagicForcedMove = {
     pawnId: ctx.pid,

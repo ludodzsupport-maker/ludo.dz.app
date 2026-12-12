@@ -1,0 +1,25 @@
+/* Confined to the nested SVG viewport; transform and opacity only. */
+.magic-switch__float {
+  animation: magic-switch-float 5s ease-in-out infinite;
+}
+.magic-switch__pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: magic-switch-pulse 5s ease-out infinite;
+}
+.magic-switch--still .magic-switch__float,
+.magic-switch--still .magic-switch__pulse {
+  animation-play-state: paused;
+}
+@keyframes magic-switch-float {
+  0%, 100% { transform: translateY(0); opacity: .88; }
+  50% { transform: translateY(-3px); opacity: 1; }
+}
+@keyframes magic-switch-pulse {
+  0% { transform: scale(.8); opacity: .35; }
+  100% { transform: scale(1.12); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .magic-switch__float, .magic-switch__pulse { animation: none; }
+  .magic-switch__pulse { opacity: .18; }
+}

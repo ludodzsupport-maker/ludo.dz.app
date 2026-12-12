@@ -4,7 +4,7 @@
 // • Middle lane only colored; outer strips neutral
 // • Continuous animation-speed sliders (dice roll + pawn movement)
 
-import { memo, useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { memo, lazy, Suspense, useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { motion, AnimatePresence, useAnimationControls, useReducedMotion, type Transition } from 'framer-motion';
 import { ArrowLeft, Bot, Save, Settings, Trash2, X } from 'lucide-react';
 import { GamePiece } from './GamePiece';
@@ -23,6 +23,7 @@ import { GateArrivalFX, GateSwallowFX } from './magic/MagicTeleportFX';
 import { MagicDieRevealOverlay } from './magic/MagicDieRevealOverlay';
 import { useMagicDieReveal } from './magic/useMagicDieReveal';
 import { createMagicDicePlacements } from '../lib/magic/magic-dice';
+import { pickMagicSwitchPlacement } from '../lib/magic/magic-switch';
 import { createMagicGatePlacement, createMagicGatePlacementSafe, MAGIC_GATE_INITIAL_CELL } from '../lib/magic/magic-gate';
 import { applyMagicGatePostMove, applyMagicPostMove, applyRedBackwardMove, computeRedBackwardTarget, resolveMagicForcedMove } from '../lib/magic/magic-post-move';
 import type { GameConfig } from './GameConfigOverlay';
@@ -61,6 +62,9 @@ import {
 import { playVoiceLine, stopVoiceLines, subscribeSpeaking } from '../lib/voice-line-manager';
 import type { SpeakingKind, SpeakingState } from '../lib/voice-line-manager';
 import { vibrateDiceRoll, vibratePawnStep, vibrateCaptureOrWin } from '../lib/haptics-manager';
+
+// The Switch artwork and its CSS are fetched only for Magic Mode matches.
+const MagicSwitchMarker = lazy(() => import('./magic/MagicSwitchMarker'));
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 import type { BoardStyle } from '../App';
@@ -4907,6 +4911,13 @@ const BoardSVG = memo(function BoardSVG({
       xmlns="http://www.w3.org/2000/svg">
       {boardStatic}
 
+      {/* Behind all tools and pawns; the nested SVG clips to its cell. */}
+      {magicMode && game.magicSwitch && (
+        <Suspense fallback={null}>
+          <MagicSwitchMarker cell={game.magicSwitch.cell} paused={isPaused} lightBoard={!(!boardStyle || boardStyle === 'neon')} />
+        </Suspense>
+      )}
+
       {/* ── Shockwave burst — rendered above board, below pieces ── */}
       {shockwave && (
         <ShockwaveEffect
@@ -5385,10 +5396,20 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       magicDice = createMagicDicePlacements([magicGate.cell, ...occupiedPawnCells]);
     }
 
+    // Existing tools take priority on restore. A pawn can legitimately stand on
+    // an existing Switch (Step 1 has no landing effect), so do not move it then.
+    const blockedItems = [magicGate.cell, ...magicDice.map(d => d.cell)];
+    const switchOverlapsItem = normalized.magicSwitch && blockedItems.some(
+      cell => cellKey(cell) === cellKey(normalized.magicSwitch!.cell),
+    );
+    const magicSwitch = !switchOverlapsItem && normalized.magicSwitch
+      ? normalized.magicSwitch
+      : pickMagicSwitchPlacement(Math.random, [...blockedItems, ...occupiedPawnCells]);
+
     // The pending magic forced move (step 4A/4B) is an optional field and is
     // preserved as-is when present (the post-load effect will execute or clear it
     // once). Nothing else to migrate.
-    return { ...normalized, magicGate, magicDice };
+    return { ...normalized, magicGate, magicDice, ...(magicSwitch ? { magicSwitch } : {}) };
   }, [initialSnapshot, config.players, config.rule, config.magicMode, playerSlots]);
   const [game, setGame]             = useState<E.GameState>(() => initialGame);
   const [rolling, setRolling]       = useState(false);
@@ -6867,7 +6888,9 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     const newGame = config.magicMode
       ? (() => {
           const magicGate = createMagicGatePlacement();
-          return { ...freshGame, magicGate, magicDice: createMagicDicePlacements([magicGate.cell]) };
+          const magicDice = createMagicDicePlacements([magicGate.cell]);
+          const magicSwitch = pickMagicSwitchPlacement(Math.random, [magicGate.cell, ...magicDice.map(d => d.cell)]);
+          return { ...freshGame, magicGate, magicDice, ...(magicSwitch ? { magicSwitch } : {}) };
         })()
       : freshGame;
     setGame(newGame);
