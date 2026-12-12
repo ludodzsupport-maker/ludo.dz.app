@@ -31,7 +31,8 @@ const REDUCED_COVER_MS = 80;
 const REDUCED_REVEAL_MS = 80;
 
 /**
- * Lightweight full-screen cover for the welcome <-> mode-select pair ONLY.
+ * Lightweight full-screen cover for the welcome <-> mode-select and
+ * welcome <-> settings pairs ONLY.
  * It is one plain div plus one static radial glow: the only animated values
  * are their opacities. The screens underneath are never promoted, faded,
  * translated or scaled. Mounted while covering / swapped / revealing,

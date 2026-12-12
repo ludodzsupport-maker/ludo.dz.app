@@ -1,10 +1,9 @@
-// Raster artwork shown on the Home / Mode pair. Mode's artwork is entirely
-// inline SVG (five 64x64 mode icons + GamePiece SVGs), so there is nothing to
-// decode for it: those SVGs are in the DOM the instant the screen mounts.
-// Home uses <picture> (webp source + png fallback) for its two mascots and a
-// plain <img> for the logo, so both variants are warmed. Decoded once, after
-// the first paint; failures are deliberately ignored (the 300 ms safety in
-// App.tsx is the backstop).
+// Raster artwork used by the welcome-screen curtain pairs. Mode and Settings
+// artwork is inline SVG/DOM, so there are no additional assets to decode for
+// either screen. Home uses <picture> (webp source + png fallback) for its two
+// mascots and a plain <img> for the logo, so both variants are warmed. Decoded
+// once, after the first paint; failures are deliberately ignored (the 300 ms
+// safety in App.tsx is the backstop).
 const PAIR_IMAGE_FILES = [
   "ludo-logo.png",
   "pawn-character.webp",
