@@ -270,7 +270,13 @@ const TITLE: { ch: string; gold: boolean }[] = [
 // ─────────────────────────────────────────────────────────────────────
 // SplashScreen — main export
 // ─────────────────────────────────────────────────────────────────────
-interface SplashScreenProps { lang: "fr" | "ar"; onDismiss?: () => void; }
+interface SplashScreenProps { lang: "fr" | "ar"; onDismiss?: () => void; curtainPair?: boolean; }
+
+const splashExitVariants = {
+  exit: (curtainPair: boolean) => curtainPair
+    ? { transition: { duration: 0 } }
+    : { opacity: 0, scale: 1.05, filter: "blur(10px)" },
+};
 
 // Delay before the "tap to skip" overlay appears — timed to just after the
 // die's 1.7 s tumble-and-land choreography finishes, so the prompt never
@@ -299,7 +305,7 @@ const BUBBLE_INFLATE_PEAK_KEYFRAME = 0.3;
 const BUBBLE_INFLATE_MS = 650;
 const BUBBLE_POP_Z_PEAK_DELAY_MS = BUBBLE_INFLATE_MS * BUBBLE_INFLATE_PEAK_KEYFRAME;
 
-export function SplashScreen({ lang, onDismiss }: SplashScreenProps) {
+export function SplashScreen({ lang, onDismiss, curtainPair = false }: SplashScreenProps) {
   const reduced    = useReducedMotion() ?? false;
   const isPresent  = useIsPresent();
   const [inflatedLetters, setInflatedLetters] = useState<number[]>([]);
@@ -387,7 +393,8 @@ export function SplashScreen({ lang, onDismiss }: SplashScreenProps) {
       }}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
-      exit={{ opacity: 0, scale: 1.05, filter: "blur(10px)" }}
+      variants={splashExitVariants}
+      exit="exit"
       transition={{ duration: 0.55, ease: "easeInOut" }}
     >
       {/* ── Ambient depth ─────────────────────────────────────────────── */}

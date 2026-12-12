@@ -13,9 +13,10 @@ import type { GameConfig } from '@/components/GameConfigOverlay';
 import { clearSavedGame, type SavedGameSnapshot } from '@/lib/saved-game';
 import { DEFAULT_BOARD_STYLE, readStoredBoardStyle, writeStoredBoardStyle } from '@/lib/board-style-pref';
 
-type Screen = 'welcome' | 'mode-select' | 'settings' | 'about' | 'preparing-match' | 'game';
+type Screen = 'splash' | 'welcome' | 'mode-select' | 'settings' | 'about' | 'preparing-match' | 'game';
 const CURTAIN_WELCOME_PARTNERS = new Set<Screen>(['mode-select', 'settings', 'about']);
 const isCurtainPair = (from: Screen, to: Screen) =>
+  (from === 'splash' && to === 'welcome') ||
   (from === 'welcome' && CURTAIN_WELCOME_PARTNERS.has(to)) ||
   (to === 'welcome' && CURTAIN_WELCOME_PARTNERS.has(from));
 
@@ -63,7 +64,7 @@ const SCREEN_LAYER_STYLE = {
 
 function AppContent() {
   const [showSplash, setShowSplash]   = useState(true);
-  const [screen, setScreen]           = useState<Screen>('welcome');
+  const [screen, setScreen]           = useState<Screen>('splash');
   const [lang, setLang]               = useState<'fr' | 'ar'>('fr');
   const [gameConfig, setGameConfig]   = useState<GameConfig | null>(null);
   // Board style is a persisted preference (lib/board-style-pref): seeded from
@@ -140,6 +141,7 @@ function AppContent() {
     const target = current.target;
     startScreenTransition(() => {
       setCurtainPair(true);
+      if (target === 'welcome') setShowSplash(false);
       setScreen(target);
       setCurtain({ phase: 'swapped', target });
     });
@@ -223,9 +225,9 @@ function AppContent() {
   // the AudioContext in the same gesture event, so BGM starts fading in
   // the instant the welcome screen appears.
   const handleSplashDismiss = useCallback(() => {
-    setShowSplash(false);
+    navigate('welcome');
     tryUnlockBgm();
-  }, []);
+  }, [navigate]);
 
   // Gate the dice splash on real readiness (fonts + hero logo decoded) instead of
   // a blind timer, so the main menu never flashes in with un-swapped
@@ -253,7 +255,7 @@ function AppContent() {
       const remaining = Math.max(0, MIN_SPLASH_MS - (Date.now() - start));
       setTimeout(() => {
         if (!cancelled) {
-          setShowSplash(false);
+          navigate('welcome');
           // Splash auto-dismissed without a tap — still try to unlock BGM.
           // Succeeds only if a gesture happened during splash (captured by
           // the document-level first-gesture listener); silently no-ops
@@ -264,7 +266,7 @@ function AppContent() {
     });
 
     return () => { cancelled = true; };
-  }, []);
+  }, [navigate]);
 
   useEffect(() => {
     if (screen !== 'preparing-match') return;
@@ -302,7 +304,7 @@ function AppContent() {
       <div className="w-full max-w-[430px] h-viewport-full h-viewport-capped-sm relative bg-deep-blue shadow-[0_0_50px_rgba(0,0,0,0.5)] overflow-hidden text-white sm:rounded-[2rem] sm:border-[8px] sm:border-gray-900 mx-auto" style={SCREEN_LAYER_STYLE}>
         <AnimatePresence mode="wait" presenceAffectsLayout={false} custom={curtainPair}>
           {showSplash ? (
-            <SplashScreen key="splash" lang={lang} onDismiss={handleSplashDismiss} />
+            <SplashScreen key="splash" lang={lang} onDismiss={handleSplashDismiss} curtainPair={curtainPair} />
           ) : screen === 'welcome' ? (
             <WelcomeScreen
               key="welcome"
