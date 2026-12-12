@@ -1,11 +1,11 @@
-import { memo, Suspense, lazy, useState } from "react";
+import { memo, Suspense, lazy, useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { ArrowLeft, RotateCcw, X } from "lucide-react";
 import { GamePiece } from "./GamePiece";
 import type { SelectedMode, GameConfig } from "./GameConfigOverlay";
 // Lazy: this sheet is only needed after a mode is tapped, and it pulls in the
 // mascot artwork + the board-theme thumbnails. Splitting it keeps the initial
-// menu bundle free of code the first paint never touches. Prefetched on mount
+// menu bundle free of code the first paint never touches. Prefetched after mount
 // below, so the chunk is normally already in memory before the first tap.
 const GameConfigOverlay = lazy(() =>
   import("./GameConfigOverlay").then((m) => ({ default: m.GameConfigOverlay }))
@@ -866,6 +866,45 @@ export function GameModeScreen({ lang, onBack, onStart, onResume, boardStyle, on
   // The floating pawns are deliberately not paused: they animate transform only
   // (free on the GPU) and part of them stays visible above the sheet.
   const glowPaused = selectedMode !== null || wipMode !== null;
+
+  // Warm the same lazy chunk only after the welcome/mode curtain has finished.
+  // Wait for this screen's first committed frame and its entrance choreography,
+  // then let the browser choose an idle slot (with a bounded fallback).
+  useEffect(() => {
+    if (curtainPair) return;
+
+    let cancelled = false;
+    let frameId = 0;
+    let settleTimer = 0;
+    let fallbackTimer = 0;
+    let idleCallbackId: number | undefined;
+    const idleWindow = window as Window & {
+      requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+
+    const prefetch = () => {
+      if (!cancelled) void import("./GameConfigOverlay").catch(() => {});
+    };
+
+    frameId = requestAnimationFrame(() => {
+      settleTimer = window.setTimeout(() => {
+        if (typeof idleWindow.requestIdleCallback === "function") {
+          idleCallbackId = idleWindow.requestIdleCallback(prefetch, { timeout: 1200 });
+        } else {
+          fallbackTimer = window.setTimeout(prefetch, 250);
+        }
+      }, 900);
+    });
+
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(frameId);
+      window.clearTimeout(settleTimer);
+      window.clearTimeout(fallbackTimer);
+      if (idleCallbackId !== undefined) idleWindow.cancelIdleCallback?.(idleCallbackId);
+    };
+  }, [curtainPair]);
 
   const handleModeSelect = (modeId: string) => {
     playModeSelect();
