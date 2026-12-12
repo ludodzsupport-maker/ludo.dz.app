@@ -530,7 +530,7 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
       {/* ── Backdrop ── */}
       <motion.div
         className="absolute inset-0 z-30"
-        style={{ background: "rgba(4,6,20,0.72)", backdropFilter: "blur(8px)" }}
+        style={{ background: "rgba(4,6,20,0.72)" }}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
