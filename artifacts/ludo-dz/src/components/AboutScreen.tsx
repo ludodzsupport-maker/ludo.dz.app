@@ -7,6 +7,8 @@ import { playNavBack, playSelection } from "../lib/sound-manager";
 interface AboutScreenProps {
   lang: "fr" | "ar";
   onBack: () => void;
+  /** True for the welcome curtain pairs: mount at rest. */
+  curtainPair?: boolean;
 }
 
 const T = {
@@ -105,6 +107,20 @@ const screenVariants = {
   exit: { opacity: 0, x: -60, transition: { duration: 0.26, ease: [0.22, 1, 0.36, 1] as [number, number, number, number] } },
 };
 
+// Pair curtain (welcome <-> about and the other welcome pairs): the leaving
+// screen's exit is resolved at exit time with AnimatePresence's `custom` — the
+// pair flag — so it swaps instantly under the opaque curtain even though its
+// element was snapshotted before the flag changed. Non-pair exits return
+// `screenVariants.exit` itself: the original variant object, byte for byte.
+const instantScreenExit = {
+  opacity: 1, scale: 1, x: 0,
+  transition: { duration: 0 },
+};
+const pairAwareScreenVariants = {
+  ...screenVariants,
+  exit: (curtainPair: boolean) => (curtainPair ? instantScreenExit : screenVariants.exit),
+};
+
 const containerVariants = {
   hidden: {},
   visible: { transition: { staggerChildren: 0.07, delayChildren: 0.14 } },
@@ -125,7 +141,7 @@ function SectionLabel({ label }: { label: string }) {
   );
 }
 
-export function AboutScreen({ lang, onBack }: AboutScreenProps) {
+export function AboutScreen({ lang, onBack, curtainPair = false }: AboutScreenProps) {
   const t = T[lang];
   const dir = lang === "ar" ? "rtl" : "ltr";
   const shouldReduceMotion = useReducedMotion();
@@ -163,8 +179,8 @@ export function AboutScreen({ lang, onBack }: AboutScreenProps) {
     <motion.div
       className="absolute inset-0 z-10 flex flex-col overflow-hidden"
       style={{ background: "linear-gradient(175deg, #1a1040 0%, #0d2a5e 42%, #003a1c 100%)" }}
-      variants={screenVariants}
-      initial="hidden"
+      variants={pairAwareScreenVariants}
+      initial={curtainPair ? "visible" : "hidden"}
       animate="visible"
       exit="exit"
       dir={dir}
@@ -197,9 +213,9 @@ export function AboutScreen({ lang, onBack }: AboutScreenProps) {
 
       <motion.div
         className="relative z-20 flex items-center gap-3 px-4 pt-10 pb-3 flex-shrink-0"
-        initial={{ opacity: 0, y: -14 }}
+        initial={curtainPair ? { opacity: 1, y: 0 } : { opacity: 0, y: -14 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.32, delay: 0.05 }}
+        transition={curtainPair ? { duration: 0 } : { duration: 0.32, delay: 0.05 }}
       >
         <motion.button
           onClick={() => { playNavBack(); onBack(); }}
@@ -231,7 +247,7 @@ export function AboutScreen({ lang, onBack }: AboutScreenProps) {
       <div className="relative z-20 mx-5 h-px flex-shrink-0" style={{ background: "linear-gradient(90deg, transparent, rgba(255,255,255,0.12), transparent)" }} />
 
       <div className="relative z-20 flex-1 overflow-y-auto overscroll-contain px-4 py-3">
-        <motion.div className="flex flex-col" variants={containerVariants} initial="hidden" animate="visible">
+        <motion.div className="flex flex-col" variants={containerVariants} initial={curtainPair ? "visible" : "hidden"} animate="visible">
           <motion.section
             variants={itemVariants}
             className="relative rounded-[28px] overflow-hidden px-5 pt-5 pb-6 text-center"

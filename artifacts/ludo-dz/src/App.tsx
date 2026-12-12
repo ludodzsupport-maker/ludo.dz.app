@@ -14,7 +14,7 @@ import { clearSavedGame, type SavedGameSnapshot } from '@/lib/saved-game';
 import { DEFAULT_BOARD_STYLE, readStoredBoardStyle, writeStoredBoardStyle } from '@/lib/board-style-pref';
 
 type Screen = 'welcome' | 'mode-select' | 'settings' | 'about' | 'preparing-match' | 'game';
-const CURTAIN_WELCOME_PARTNERS = new Set<Screen>(['mode-select', 'settings']);
+const CURTAIN_WELCOME_PARTNERS = new Set<Screen>(['mode-select', 'settings', 'about']);
 const isCurtainPair = (from: Screen, to: Screen) =>
   (from === 'welcome' && CURTAIN_WELCOME_PARTNERS.has(to)) ||
   (to === 'welcome' && CURTAIN_WELCOME_PARTNERS.has(from));
@@ -95,9 +95,9 @@ function AppContent() {
     }
     busyRef.current = false;
     setCurtain({ phase: 'idle' });
-    // Reset the pair flag too, so any later non-pair exit (About, board entry,
-    // resume flow) resolves the original exit variant even after an aborted
-    // or completed pair transition.
+    // Reset the pair flag too, so any later non-pair exit (board entry,
+    // resume flow, Settings -> About) resolves the original exit variant even
+    // after an aborted or completed pair transition.
     setCurtainPair(false);
   }, []);
 
@@ -115,7 +115,7 @@ function AppContent() {
       return;
     }
 
-    // Non-pair navigation (About, board entry, resume flow, back from game):
+    // Non-pair navigation (Settings -> About, board entry, resume flow, back from game):
     // no curtain, original AnimatePresence choreography. Any
     // leftover curtain state is cleared inside the same transition callback,
     // so there is still exactly one render.
@@ -339,6 +339,7 @@ function AppContent() {
               key="about"
               lang={lang}
               onBack={() => navigate('welcome')}
+              curtainPair={curtainPair}
             />
           ) : screen === 'preparing-match' ? (
             <LoadingOverlay
