@@ -14,6 +14,11 @@ import { clearSavedGame, type SavedGameSnapshot } from '@/lib/saved-game';
 import { DEFAULT_BOARD_STYLE, readStoredBoardStyle, writeStoredBoardStyle } from '@/lib/board-style-pref';
 
 type Screen = 'welcome' | 'mode-select' | 'settings' | 'about' | 'preparing-match' | 'game';
+const CURTAIN_WELCOME_PARTNERS = new Set<Screen>(['mode-select', 'settings']);
+const isCurtainPair = (from: Screen, to: Screen) =>
+  (from === 'welcome' && CURTAIN_WELCOME_PARTNERS.has(to)) ||
+  (to === 'welcome' && CURTAIN_WELCOME_PARTNERS.has(from));
+
 export type BoardStyle = 'neon' | 'classic' | 'dz' | 'normal' | 'flag';
 
 // Splash stays on screen at least this long so its tumble-and-impact
@@ -90,17 +95,15 @@ function AppContent() {
     }
     busyRef.current = false;
     setCurtain({ phase: 'idle' });
-    // Reset the pair flag too, so any later non-pair exit (board entry,
-    // resume flow, settings) resolves the original exit variant even after
-    // an aborted or completed pair transition.
+    // Reset the pair flag too, so any later non-pair exit (About, board entry,
+    // resume flow) resolves the original exit variant even after an aborted
+    // or completed pair transition.
     setCurtainPair(false);
   }, []);
 
   const navigate = useCallback((nextScreen: Screen) => {
     const from = screenRef.current;
-    const isPair =
-      (from === 'welcome' && nextScreen === 'mode-select') ||
-      (from === 'mode-select' && nextScreen === 'welcome');
+    const isPair = isCurtainPair(from, nextScreen);
 
     if (isPair) {
       // Cover first; the screen is swapped only when the curtain is opaque.
@@ -112,8 +115,8 @@ function AppContent() {
       return;
     }
 
-    // Non-pair navigation (Settings, About, board entry, resume flow, back
-    // from game): no curtain, original AnimatePresence choreography. Any
+    // Non-pair navigation (About, board entry, resume flow, back from game):
+    // no curtain, original AnimatePresence choreography. Any
     // leftover curtain state is cleared inside the same transition callback,
     // so there is still exactly one render.
     startScreenTransition(() => {
@@ -147,8 +150,8 @@ function AppContent() {
     forceIdle();
   }, [forceIdle]);
 
-  // Warm the pair's raster artwork once, after the first paint. Mode's icons
-  // are inline SVGs and need no decoding.
+  // Warm the welcome-pair raster artwork once, after the first paint. Mode
+  // and Settings use inline SVG/DOM artwork and need no additional decoding.
   useEffect(() => {
     const raf = requestAnimationFrame(() => { void preloadPairImages(); });
     return () => cancelAnimationFrame(raf);
@@ -329,6 +332,7 @@ function AppContent() {
               setBoardStyle={handleSetBoardStyle}
               onBack={() => navigate('welcome')}
               onAbout={() => navigate('about')}
+              curtainPair={curtainPair}
             />
           ) : screen === 'about' ? (
             <AboutScreen

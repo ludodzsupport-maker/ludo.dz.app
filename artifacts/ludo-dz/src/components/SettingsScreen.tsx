@@ -38,6 +38,8 @@ interface SettingsScreenProps {
   setBoardStyle: (style: BoardStyle) => void;
   onBack: () => void;
   onAbout?: () => void;
+  /** True for the welcome curtain pairs: mount at rest. */
+  curtainPair?: boolean;
 }
 
 // ─── Translations ──────────────────────────────────────────────────────────────
@@ -346,6 +348,15 @@ const screenVariants = {
   exit:    { opacity: 0, x: -60, transition: { duration: 0.28, ease: [0.22, 1, 0.36, 1] as [number,number,number,number] } },
 };
 
+const instantScreenExit = {
+  opacity: 1, scale: 1, x: 0,
+  transition: { duration: 0 },
+};
+const pairAwareScreenVariants = {
+  ...screenVariants,
+  exit: (curtainPair: boolean) => (curtainPair ? instantScreenExit : screenVariants.exit),
+};
+
 const itemVariants = {
   hidden:  { y: 16, opacity: 0 },
   visible: { y: 0, opacity: 1, transition: { type: "spring" as const, stiffness: 280, damping: 22 } },
@@ -357,7 +368,7 @@ const containerVariants = {
 };
 
 // ─── Main Screen ───────────────────────────────────────────────────────────────
-export function SettingsScreen({ lang, setLang, boardStyle, setBoardStyle, onBack, onAbout }: SettingsScreenProps) {
+export function SettingsScreen({ lang, setLang, boardStyle, setBoardStyle, onBack, onAbout, curtainPair = false }: SettingsScreenProps) {
   const t   = T[lang];
   const dir = lang === 'ar' ? 'rtl' : 'ltr';
   const [sound,      setSound]      = useState(isSoundEnabled());
@@ -462,8 +473,8 @@ export function SettingsScreen({ lang, setLang, boardStyle, setBoardStyle, onBac
     <motion.div
       className="absolute inset-0 z-10 flex flex-col overflow-hidden"
       style={{ background: "linear-gradient(175deg, #1a1040 0%, #0d2a5e 42%, #003a1c 100%)" }}
-      variants={screenVariants}
-      initial="hidden"
+      variants={pairAwareScreenVariants}
+      initial={curtainPair ? "visible" : "hidden"}
       animate="visible"
       exit="exit"
       dir={dir}
@@ -512,9 +523,9 @@ export function SettingsScreen({ lang, setLang, boardStyle, setBoardStyle, onBac
       {/* ── Header ── */}
       <motion.div
         className="relative z-20 flex items-center gap-3 px-4 pt-10 pb-3 flex-shrink-0"
-        initial={{ opacity: 0, y: -16 }}
+        initial={curtainPair ? { opacity: 1, y: 0 } : { opacity: 0, y: -16 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.32, delay: 0.05 }}
+        transition={curtainPair ? { duration: 0 } : { duration: 0.32, delay: 0.05 }}
       >
         <motion.button
           onClick={() => { playNavBack(); onBack(); }}
@@ -560,7 +571,7 @@ export function SettingsScreen({ lang, setLang, boardStyle, setBoardStyle, onBac
         <motion.div
           className="flex flex-col gap-2"
           variants={containerVariants}
-          initial="hidden"
+          initial={curtainPair ? "visible" : "hidden"}
           animate="visible"
         >
           {/* ── Language Section ── */}
