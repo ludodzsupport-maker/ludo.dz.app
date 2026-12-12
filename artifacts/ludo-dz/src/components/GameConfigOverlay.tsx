@@ -528,13 +528,18 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
   return (
     <>
       {/* ── Backdrop ── */}
+      {/* Motion-only: opacity tween, same curve/duration as the sheet. The old
+          `backdropFilter: blur(8px)` forced a per-frame backdrop re-blur as the
+          sheet slid up — the main source of the choppy rise on Android. It is
+          replaced with a flat rgba scrim (alpha nudged 0.72 -> 0.78 to keep the
+          obscuration equivalent now that the frosted blur is gone). */}
       <motion.div
         className="absolute inset-0 z-30"
-        style={{ background: "rgba(4,6,20,0.72)", backdropFilter: "blur(8px)" }}
+        style={{ background: "rgba(4,6,20,0.78)" }}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        transition={{ duration: 0.26 }}
+        exit={{ opacity: 0, transition: { duration: 0.22, ease: [0.32, 0.72, 0, 1] } }}
+        transition={{ duration: 0.30, ease: [0.32, 0.72, 0, 1] }}
         onClick={() => { playNavBack(); onClose(); }}
       />
 
@@ -550,8 +555,8 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
         }}
         initial={{ y: "100%" }}
         animate={{ y: 0 }}
-        exit={{ y: "100%", transition: { duration: 0.24 } }}
-        transition={{ type: "spring", stiffness: 200, damping: 32 }}
+        exit={{ y: "100%", transition: { duration: 0.22, ease: [0.32, 0.72, 0, 1] } }}
+        transition={{ duration: 0.30, ease: [0.32, 0.72, 0, 1] }}
         dir={dir}
         onClick={(e) => e.stopPropagation()}
       >
