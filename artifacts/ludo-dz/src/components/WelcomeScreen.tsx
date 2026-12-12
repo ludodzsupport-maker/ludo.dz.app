@@ -11,6 +11,7 @@ interface WelcomeScreenProps {
   onAbout?: () => void;
   /** True only for the welcome <-> mode-select curtain pair: mount at rest. */
   curtainPair?: boolean;
+  onCurtainMount?: (node: HTMLDivElement | null) => void;
 }
 
 // ─── Board watermark (identical to Settings / GameMode) ───────────────────────
@@ -480,7 +481,7 @@ function LeaderboardComingSoonPopup({
 }
 
 // ─── Main Screen ──────────────────────────────────────────────────────────────
-export function WelcomeScreen({ lang, onPlay, onSettings, onAbout, curtainPair = false }: WelcomeScreenProps) {
+export function WelcomeScreen({ lang, onPlay, onSettings, onAbout, curtainPair = false, onCurtainMount }: WelcomeScreenProps) {
   const logoPath        = import.meta.env.BASE_URL + "ludo-logo.png";
   const pawnCharPath    = import.meta.env.BASE_URL + "pawn-character.png";
   const pawnCharWebp    = import.meta.env.BASE_URL + "pawn-character.webp";
@@ -528,6 +529,7 @@ export function WelcomeScreen({ lang, onPlay, onSettings, onAbout, curtainPair =
 
   return (
     <motion.div
+      ref={onCurtainMount}
       className="absolute inset-0 z-10 flex flex-col overflow-hidden"
       style={{ background: "linear-gradient(175deg, #1a1040 0%, #0d2a5e 42%, #003a1c 100%)" }}
       variants={pairAwareScreenVariants}

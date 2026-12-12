@@ -7,6 +7,7 @@ interface ScreenCurtainProps {
   phase: CurtainPhase;
   onCovered: () => void;
   onRevealed: () => void;
+  pair?: CurtainPair;
 }
 
 // ── Pair timing: the ONE place to tune the Home <-> Mode curtain feel. ──────
@@ -19,6 +20,10 @@ interface ScreenCurtainProps {
 export const COVER_MS = 220;
 export const HOLD_MS = 40;
 export const REVEAL_MS = 340;
+export const CURTAIN_PAIR_TIMINGS = {
+  splashToWelcome: { coverMs: 140, holdMs: 0, revealMs: 300, readinessSafetyMs: 600 },
+} as const;
+type CurtainPair = keyof typeof CURTAIN_PAIR_TIMINGS;
 /** The depth glow lags the curtain slightly so it reads as depth, not a flat fade. */
 export const GLOW_DELAY_MS = 60;
 
@@ -38,15 +43,16 @@ const REDUCED_REVEAL_MS = 80;
  * translated or scaled. Mounted while covering / swapped / revealing,
  * unmounted while idle.
  */
-export function ScreenCurtain({ phase, onCovered, onRevealed }: ScreenCurtainProps) {
+export function ScreenCurtain({ phase, onCovered, onRevealed, pair }: ScreenCurtainProps) {
   const reduceMotion = useReducedMotion() ?? false;
   const completed = useRef<"covering" | "revealing" | null>(null);
+  const pairTiming = pair ? CURTAIN_PAIR_TIMINGS[pair] : undefined;
 
   const revealing = phase === "revealing";
   const duration =
     (reduceMotion
       ? revealing ? REDUCED_REVEAL_MS : REDUCED_COVER_MS
-      : revealing ? REVEAL_MS : COVER_MS) / 1000;
+      : revealing ? pairTiming?.revealMs ?? REVEAL_MS : pairTiming?.coverMs ?? COVER_MS) / 1000;
   const ease = revealing ? EASE_REVEAL : EASE_COVER;
 
   return (
