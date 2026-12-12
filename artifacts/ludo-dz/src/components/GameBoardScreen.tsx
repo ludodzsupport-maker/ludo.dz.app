@@ -19,11 +19,13 @@ import { FlagBaseGround, FlagEmblemPlate } from './flag/FlagBase';
 import { FlagSplatLayer } from './flag/FlagSplatLayer';
 import { MagicDiceLayer } from './magic/MagicDiceLayer';
 import { MagicGate } from './magic/MagicGate';
+import { MagicSwitch } from './magic/MagicSwitch';
 import { GateArrivalFX, GateSwallowFX } from './magic/MagicTeleportFX';
 import { MagicDieRevealOverlay } from './magic/MagicDieRevealOverlay';
 import { useMagicDieReveal } from './magic/useMagicDieReveal';
 import { createMagicDicePlacements } from '../lib/magic/magic-dice';
 import { createMagicGatePlacement, createMagicGatePlacementSafe, MAGIC_GATE_INITIAL_CELL } from '../lib/magic/magic-gate';
+import { pickMagicSwitchPlacement } from '../lib/magic/magic-switch';
 import { applyMagicGatePostMove, applyMagicPostMove, applyRedBackwardMove, computeRedBackwardTarget, resolveMagicForcedMove } from '../lib/magic/magic-post-move';
 import type { GameConfig } from './GameConfigOverlay';
 import { supportsDvh } from '../lib/utils';
@@ -3101,6 +3103,10 @@ const BoardSVG = memo(function BoardSVG({
   // DZ palette: uses ../lib/board-theme-dz (Phase 1 — base colors only)
   const pieces      = game.pieces;
   const magicGateCell = game.magicGate?.cell ?? MAGIC_GATE_INITIAL_CELL;
+  // restartKey remounts BoardSVG, so this display-only pick lasts one match.
+  const [magicSwitch] = useState(magicMode
+    ? () => pickMagicSwitchPlacement(Math.random, [magicGateCell, ...(game.magicDice ?? []).map(d => d.cell)])
+    : null);
 
   const piecePositions = useMemo(
     () => pieces.map(p => {
@@ -4958,6 +4964,9 @@ const BoardSVG = memo(function BoardSVG({
           SVG's direct children from its own <g> (see FlagSplatLayer.tsx), so
           any element inserted between it and the pawns shifts that lookup by
           one and silently kills the flag board's paint trail. */}
+      {magicMode && magicSwitch && (
+        <MagicSwitch x={magicSwitch.cell[1] + 0.5} y={magicSwitch.cell[0] + 0.5} />
+      )}
       {game.magicDice && (
         <MagicDiceLayer
           placements={game.magicDice}
