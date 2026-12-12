@@ -16,6 +16,17 @@ export interface MagicSwitchPlacement {
   cell: MagicSwitchCell;
 }
 
+/** A persisted Switch placement must be a regular, eligible track cell. */
+export function isValidMagicSwitchPlacement(value: unknown): value is MagicSwitchPlacement {
+  if (typeof value !== 'object' || value === null || !('cell' in value)) return false;
+  const cell = (value as { cell?: unknown }).cell;
+  return Array.isArray(cell)
+    && cell.length === 2
+    && Number.isInteger(cell[0])
+    && Number.isInteger(cell[1])
+    && magicSwitchEligibleCells().some(([row, column]) => row === cell[0] && column === cell[1]);
+}
+
 /** Eligible pawns sharing a main-track cell. */
 export interface MagicSwitchTargetGroup {
   cell: MagicSwitchCell;

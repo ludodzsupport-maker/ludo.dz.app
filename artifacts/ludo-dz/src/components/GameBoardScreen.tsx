@@ -19,11 +19,13 @@ import { FlagBaseGround, FlagEmblemPlate } from './flag/FlagBase';
 import { FlagSplatLayer } from './flag/FlagSplatLayer';
 import { MagicDiceLayer } from './magic/MagicDiceLayer';
 import { MagicGate } from './magic/MagicGate';
+import { MagicSwitch } from './magic/MagicSwitch';
 import { GateArrivalFX, GateSwallowFX } from './magic/MagicTeleportFX';
 import { MagicDieRevealOverlay } from './magic/MagicDieRevealOverlay';
 import { useMagicDieReveal } from './magic/useMagicDieReveal';
 import { createMagicDicePlacements } from '../lib/magic/magic-dice';
 import { createMagicGatePlacement, createMagicGatePlacementSafe, MAGIC_GATE_INITIAL_CELL } from '../lib/magic/magic-gate';
+import { pickMagicSwitchPlacement } from '../lib/magic/magic-switch';
 import { applyMagicGatePostMove, applyMagicPostMove, applyRedBackwardMove, computeRedBackwardTarget, resolveMagicForcedMove } from '../lib/magic/magic-post-move';
 import type { GameConfig } from './GameConfigOverlay';
 import { supportsDvh } from '../lib/utils';
@@ -4991,6 +4993,13 @@ const BoardSVG = memo(function BoardSVG({
           phase={gatePhase}
         />
       )}
+      {magicMode && game.magicSwitch && (
+        <MagicSwitch
+          x={game.magicSwitch.cell[1] + 0.5}
+          y={game.magicSwitch.cell[0] + 0.5}
+          paused={isPaused || game.winner !== null}
+        />
+      )}
       {isFlag && <FlagSplatLayer pieceAnims={pieceAnims} />}
 
       {/* ── Pieces ── each PawnToken manages its own dual-control animation ── */}
@@ -5385,12 +5394,30 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       magicDice = createMagicDicePlacements([magicGate.cell, ...occupiedPawnCells]);
     }
 
+    // A Switch placement is fixed for the match. Older saves get one free
+    // eligible cell after pawns, the gate and every die marker are excluded.
+    const magicSwitch = normalized.magicSwitch ?? pickMagicSwitchPlacement(
+      Math.random,
+      [
+        ...occupiedPawnCells,
+        magicGate.cell,
+        ...(magicDice ?? []).map(d => d.cell),
+      ],
+    ) ?? undefined;
+
     // The pending magic forced move (step 4A/4B) is an optional field and is
     // preserved as-is when present (the post-load effect will execute or clear it
     // once). Nothing else to migrate.
-    return { ...normalized, magicGate, magicDice };
+    return { ...normalized, magicGate, magicDice, magicSwitch };
   }, [initialSnapshot, config.players, config.rule, config.magicMode, playerSlots]);
   const [game, setGame]             = useState<E.GameState>(() => initialGame);
+  // Persist the one-time Switch migration immediately, so resuming an older
+  // saved match never rolls another position even before the next manual save.
+  useEffect(() => {
+    if (config.magicMode && initialSnapshot?.game && !initialSnapshot.game.magicSwitch && initialGame.magicSwitch) {
+      writeSavedGame({ ...initialSnapshot, game: initialGame });
+    }
+  }, [config.magicMode, initialGame, initialSnapshot]);
   const [rolling, setRolling]       = useState(false);
   const [animDice, setAnimDice]     = useState(() => initialSnapshot?.game.dice || 1);
   const [justLanded, setJustLanded] = useState(false);
@@ -6867,7 +6894,17 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     const newGame = config.magicMode
       ? (() => {
           const magicGate = createMagicGatePlacement();
-          return { ...freshGame, magicGate, magicDice: createMagicDicePlacements([magicGate.cell]) };
+          const magicDice = createMagicDicePlacements([magicGate.cell]);
+          const occupiedPawnCells = freshGame.pieces.flatMap(p => {
+            if (p.relPos < 0 || p.relPos >= E.FINISHED_POS) return [];
+            const cell = E.getGridPos(p.player, p.relPos);
+            return cell ? [[cell[0], cell[1]] as [number, number]] : [];
+          });
+          const magicSwitch = pickMagicSwitchPlacement(
+            Math.random,
+            [...occupiedPawnCells, magicGate.cell, ...magicDice.map(d => d.cell)],
+          ) ?? undefined;
+          return { ...freshGame, magicGate, magicDice, magicSwitch };
         })()
       : freshGame;
     setGame(newGame);

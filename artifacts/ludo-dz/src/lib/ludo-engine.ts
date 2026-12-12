@@ -2,6 +2,7 @@
 // Pure game logic: state, moves, AI. No React/DOM dependencies.
 import type { MagicDiePlacement, MagicForcedMove } from './magic/magic-dice';
 import type { MagicGatePlacement } from './magic/magic-gate';
+import type { MagicSwitchPlacement } from './magic/magic-switch';
 
 export const MAIN_PATH_SIZE = 52; // physical length of MAIN_PATH (used for abs modulo)
 export const TRACK_SIZE    = 51; // home-entry threshold: relPos 51+ → HOME_COLS
@@ -106,6 +107,8 @@ export interface GameState {
   magicDice?:      readonly MagicDiePlacement[];
   /** Current teleport-gate location. Absent in normal games and older saves. */
   magicGate?:      MagicGatePlacement;
+  /** Fixed visual Switch-tile location. Absent in normal games and older saves. */
+  magicSwitch?:    MagicSwitchPlacement;
   magicForced?:    MagicForcedMove;
   phase:           'rolling' | 'selecting' | 'done';
   movable:         string[];
