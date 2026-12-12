@@ -44,6 +44,14 @@ export function magicSwitchEligibleCells(): readonly MagicSwitchCell[] {
   );
 }
 
+/** Validate the optional saved placement without mutating it. */
+export function isValidMagicSwitchPlacement(value: unknown): value is MagicSwitchPlacement {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const cell = (value as Record<string, unknown>).cell;
+  if (!Array.isArray(cell) || cell.length !== 2 || !cell.every(Number.isInteger)) return false;
+  return magicSwitchEligibleCells().some(([row, column]) => row === cell[0] && column === cell[1]);
+}
+
 /** Inverse of getGridPos for a player's representable shared-track cells. */
 export function magicSwitchRelPosAtCell(
   player: number,
