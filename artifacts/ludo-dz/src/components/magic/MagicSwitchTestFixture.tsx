@@ -16,7 +16,7 @@ import {
   magicSwitchRelPosAtCell,
 } from '../../lib/magic/magic-switch';
 
-type Scenario = 'landing' | 'capture-repeat' | 'gate' | 'forced' | 'restore';
+type Scenario = 'landing' | 'capture-repeat' | 'gate' | 'forced' | 'restore' | 'magic-off';
 
 const MAGIC_SWITCH_TEST_FIXTURE_MARKER = 'magic-switch-test-fixture-only';
 const TEST_CONFIG: GameConfig = {
@@ -194,13 +194,23 @@ const SCENARIOS: ReadonlyArray<{ id: Scenario; title: string; hint: string }> = 
     title: 'Restore',
     hint: 'The in-memory snapshot starts with a pawn on Switch and no animation state. No effect should replay.',
   },
+  {
+    id: 'magic-off',
+    title: 'Magic off',
+    hint: 'The same landing is seeded, but Magic Mode is off: no Switch marker or landing effect should load or run.',
+  },
 ];
 
 export function MagicSwitchTestFixture() {
   const [scenario, setScenario] = useState<Scenario>('landing');
   const [resetCount, setResetCount] = useState(0);
+  const [timeScale, setTimeScale] = useState(1);
+  const [debugGeometry, setDebugGeometry] = useState(false);
   const seed = useMemo(() => makeFixtureSeed(scenario), [scenario, resetCount]);
   const activeScenario = SCENARIOS.find((entry) => entry.id === scenario)!;
+  const boardConfig = scenario === 'magic-off'
+    ? { ...TEST_CONFIG, magicMode: false }
+    : TEST_CONFIG;
 
   useEffect(() => {
     if (seed.forcedRandom === undefined) return;
@@ -225,11 +235,13 @@ export function MagicSwitchTestFixture() {
     >
       <GameBoardScreen
         key={`${scenario}-${resetCount}`}
-        config={TEST_CONFIG}
+        config={boardConfig}
         lang="fr"
         boardStyle="neon"
         initialSnapshot={seed.snapshot}
         disableSavedGamePersistence
+        magicSwitchTimeScale={timeScale}
+        magicSwitchDebugGeometry={debugGeometry}
         onBack={returnToFixture}
       />
 
@@ -309,6 +321,51 @@ export function MagicSwitchTestFixture() {
           >
             Restart case
           </button>
+        </div>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 5 }}>
+          <button
+            type="button"
+            data-testid="magic-switch-debug-toggle"
+            aria-label="Toggle Magic Switch geometry debug"
+            aria-pressed={debugGeometry}
+            onClick={() => setDebugGeometry(value => !value)}
+            style={{
+              minWidth: 116,
+              minHeight: 38,
+              padding: '0 10px',
+              border: `1px solid ${debugGeometry ? '#FFD166' : 'rgba(245,255,253,0.26)'}`,
+              borderRadius: 8,
+              background: debugGeometry ? '#46351A' : '#12232D',
+              color: debugGeometry ? '#FFD166' : '#F5FFFD',
+              font: '700 11px Rajdhani, Cairo, sans-serif',
+              whiteSpace: 'nowrap',
+              cursor: 'pointer',
+            }}
+          >
+            {debugGeometry ? 'Geometry ON' : 'Geometry debug'}
+          </button>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 7, margin: '6px 2px 0' }}>
+          <label htmlFor="magic-switch-time-scale" style={{ flex: '0 0 auto', fontSize: 10, fontWeight: 700, letterSpacing: '0.06em', color: '#65F5EA' }}>
+            TIME SCALE
+          </label>
+          <input
+            id="magic-switch-time-scale"
+            aria-label="Magic Switch effect timeScale"
+            type="range"
+            min="0.1"
+            max="1"
+            step="0.1"
+            value={timeScale}
+            onChange={event => setTimeScale(Number(event.currentTarget.value))}
+            style={{ flex: '1 1 auto', minWidth: 56, accentColor: '#65F5EA' }}
+          />
+          <output htmlFor="magic-switch-time-scale" style={{ flex: '0 0 auto', minWidth: 32, textAlign: 'right', fontSize: 11, fontWeight: 700 }}>
+            {timeScale.toFixed(1)}×
+          </output>
+          <span style={{ flex: '0 0 auto', fontSize: 9, color: '#E7F2F0' }}>
+            0.1× = 10× slower
+          </span>
         </div>
         <p style={{ margin: '6px 2px 0', fontSize: 11, lineHeight: 1.2, color: '#E7F2F0' }}>
           {activeScenario.hint}

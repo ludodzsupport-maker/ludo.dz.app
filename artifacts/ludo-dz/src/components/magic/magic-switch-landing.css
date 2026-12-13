@@ -1,13 +1,18 @@
-/* Lazy-loaded with MagicSwitchLandingFX. No layout rules or CSS animation. */
+/* CSS is fetched with the effect module; it defines no animation or layout work. */
 .magic-switch-landing {
   overflow: visible;
   pointer-events: none;
 }
 .magic-switch-landing__fade,
-.magic-switch-landing__orbit {
+.magic-switch-landing__orbit,
+.magic-switch-landing__arrow {
   pointer-events: none;
 }
 .magic-switch-landing__orbit {
   transform-box: view-box;
+  transform-origin: 50% 50%;
+}
+.magic-switch-landing__arrow {
+  transform-box: fill-box;
   transform-origin: 50% 50%;
 }
