@@ -16,6 +16,7 @@ import {
   magicSwitchRelPosAtCell,
 } from '../../lib/magic/magic-switch';
 import type { MagicSwitchFreezeAngle } from './MagicSwitchLandingFX';
+import type { MagicTools } from '../../lib/magic/magic-tools';
 import {
   auditSwitchSelectionParity,
   getEligibleSwitchPawns,
@@ -46,7 +47,25 @@ type Scenario =
   | 'swap-computer'
   | 'swap-capture'
   | 'swap-extra-turn'
-  | 'swap-reduced';
+  | 'swap-reduced'
+  // Per-tool Magic Mode subsets: one scenario per required combination.
+  | 'tools-switch'
+  | 'tools-dice'
+  | 'tools-gate'
+  | 'tools-dice-switch';
+
+/**
+ * The required per-tool subsets. Each scenario plays with ONLY those tools:
+ * the seeded game carries just those placements (a disabled tool has no field
+ * at all) and the board config passes the same subset, so the render gates,
+ * the setup seam and the post-move seams are all exercised together.
+ */
+const TOOL_SUBSETS: Partial<Record<Scenario, MagicTools>> = {
+  'tools-switch': { dice: false, gate: false, switch: true },
+  'tools-dice': { dice: true, gate: false, switch: false },
+  'tools-gate': { dice: false, gate: true, switch: false },
+  'tools-dice-switch': { dice: true, gate: false, switch: true },
+};
 
 /**
  * Step 4 swap scenarios. Each one lands the mover on Switch, makes a choice,
@@ -221,7 +240,138 @@ function useForcedDiceBridge(): void {
   }, []);
 }
 
+/**
+ * Seed for the four per-tool subset scenarios. Same shape as the legacy
+ * seeds (one pawn one step from its target, dice: 1, human turn), but the
+ * game carries ONLY the enabled tools' placements and the landing itself is
+ * chosen for the subset: onto the Switch (switch subsets), onto the gate
+ * (gate subset) or one cell before the normal die (dice subset).
+ */
+function makeSubsetSeed(scenario: Scenario, tools: MagicTools): FixtureSeed {
+  const baseGame = E.createGame(TEST_CONFIG.players, 4, TEST_PLAYER_SLOTS);
+  const eligible = magicGateEligibleCells();
+
+  let switchCell: readonly [number, number] | null = null;
+  let switchRel: number | null = null;
+  if (tools.switch) {
+    const candidate = eligible
+      .map(cell => ({ cell, moverRel: magicSwitchRelPosAtCell(0, cell), opponentRel: magicSwitchRelPosAtCell(2, cell) }))
+      .find(({ moverRel, opponentRel }) => (
+        moverRel !== null && moverRel >= 3 && moverRel < E.TRACK_SIZE - 1 && opponentRel !== null
+      ));
+    if (!candidate || candidate.moverRel === null) {
+      throw new Error('Magic Switch fixture could not select a legal test cell.');
+    }
+    switchCell = candidate.cell;
+    switchRel = candidate.moverRel;
+  }
+
+  let gateCell: readonly [number, number] | null = null;
+  let gateRel: number | null = null;
+  if (tools.gate) {
+    const candidate = eligible
+      .map(cell => ({ cell, rel: magicGateRelPos(0, cell) }))
+      .find(({ rel }) => rel !== null && rel >= 2 && rel < E.TRACK_SIZE);
+    if (!candidate || candidate.rel === null) {
+      throw new Error('Magic Switch fixture could not seed the gate arrival case.');
+    }
+    gateCell = candidate.cell;
+    gateRel = candidate.rel;
+  }
+
+  // Dice subset: the normal die IS the landing target (pawn one cell behind
+  // it, roll 1); the red die sits on another eligible cell. Dice+Switch:
+  // both dice live away from the switch landing.
+  let dieCells: readonly (readonly [number, number])[] = [];
+  let dieLandingRel: number | null = null;
+  if (tools.dice) {
+    if (scenario === 'tools-dice') {
+      const withRel = eligible
+        .map(cell => ({ cell, rel: magicSwitchRelPosAtCell(0, cell) }))
+        .filter(({ rel }) => rel !== null && rel >= 1 && rel < E.TRACK_SIZE);
+      const normal = withRel[0];
+      if (!normal || normal.rel === null) {
+        throw new Error('Magic Switch fixture could not seed the dice landing case.');
+      }
+      dieLandingRel = normal.rel;
+      const startCell = E.getGridPos(0, normal.rel - 1);
+      const red = eligible.find(cell => (
+        keyOf(cell) !== keyOf(normal.cell) && (!startCell || keyOf(cell) !== keyOf(startCell))
+      ));
+      if (!red) throw new Error('Magic Switch fixture could not place both dice.');
+      dieCells = [normal.cell, red];
+    } else {
+      const blocked = new Set([
+        ...(switchCell ? [keyOf(switchCell)] : []),
+        ...(gateCell ? [keyOf(gateCell)] : []),
+        ...(switchRel !== null && switchRel >= 1 ? [keyOf(E.getGridPos(0, switchRel - 1)!)] : []),
+        ...(switchRel !== null ? [keyOf(E.getGridPos(0, switchRel)!)] : []),
+      ]);
+      dieCells = eligible.filter(cell => !blocked.has(keyOf(cell))).slice(0, 2);
+      if (dieCells.length !== 2) throw new Error('Magic Switch fixture could not place both dice.');
+    }
+  }
+
+  const startRel = gateRel !== null
+    ? gateRel - 1
+    : dieLandingRel !== null
+      ? dieLandingRel - 1
+      : (switchRel as number) - 1;
+  const startCell = E.getGridPos(0, startRel);
+  if (!startCell) throw new Error('Magic Switch fixture has an invalid pawn start.');
+
+  const pieces = baseGame.pieces.map(piece =>
+    piece.player === 0 && piece.index === 0 ? { ...piece, relPos: startRel } : { ...piece });
+
+  const game: E.GameState = {
+    ...baseGame,
+    pieces,
+    activePlayer: 0,
+    phase: 'selecting',
+    dice: 1,
+    diceRolled: true,
+    movable: ['0:0'],
+    consecutiveSixes: 0,
+    lastCapture: false,
+    message: '',
+    ...(tools.gate && gateCell ? { magicGate: { cell: gateCell } } : {}),
+    ...(tools.dice ? {
+      magicDice: [
+        { kind: 'normal', cell: dieCells[0], face: 2 },
+        { kind: 'red', cell: dieCells[1], face: 5 },
+      ],
+    } : {}),
+    ...(tools.switch && switchCell ? { magicSwitch: { cell: switchCell } } : {}),
+  };
+
+  const config: GameConfig = { ...TEST_CONFIG, magicTools: tools };
+  const snapshot: SavedGameSnapshot = {
+    version: SAVED_GAME_VERSION,
+    savedAt: '2026-12-13T00:00:00.000Z',
+    config,
+    boardStyle: 'neon',
+    game,
+    lastDice: [0, 0, 0, 0],
+    speedDice: 50,
+    speedPawns: 50,
+    stats: { moveCount: 0, captureCounts: [0, 0, 0, 0], matchDurationMs: 0 },
+  };
+
+  // Gate subset: pin the teleport to a deterministic mid-track target so the
+  // arrival is reproducible without a switch on the board.
+  let forcedRandom: number | undefined;
+  if (tools.gate && gateCell) {
+    const targets = magicGateTeleportTargets(0, gateCell);
+    if (targets.length === 0) throw new Error('Magic Switch fixture lost its gate target.');
+    forcedRandom = (Math.floor(targets.length / 2) + 0.25) / targets.length;
+  }
+
+  return { snapshot, forcedRandom };
+}
+
 function makeFixtureSeed(scenario: Scenario): FixtureSeed {
+  const subset = TOOL_SUBSETS[scenario];
+  if (subset) return makeSubsetSeed(scenario, subset);
   // 4 pawns per player: the selection scenarios need real stacks and several
   // distinct targets, and a full board is what production always has.
   const baseGame = E.createGame(TEST_CONFIG.players, 4, TEST_PLAYER_SLOTS);
@@ -463,6 +613,27 @@ const SCENARIOS: ReadonlyArray<{ id: Scenario; title: string; hint: string }> = 
     title: 'Swap·reduced',
     hint: 'Reduced motion: the swap is a short cross-fade with no lifts and no burst.',
   },
+  // ── Per-tool subsets ──────────────────────────────────────────────────────
+  {
+    id: 'tools-switch',
+    title: 'Tools·Sw',
+    hint: 'Switch ONLY: the seeded landing resolves onto Switch. No gate and no dice may render, load or trigger anywhere.',
+  },
+  {
+    id: 'tools-dice',
+    title: 'Tools·Dice',
+    hint: 'Dice ONLY: the seeded landing hits the normal die (reveal + forced move). No gate and no Switch may render, load or trigger.',
+  },
+  {
+    id: 'tools-gate',
+    title: 'Tools·Gate',
+    hint: 'Gate ONLY: the seeded move reaches the gate and teleports to its pinned target. No dice and no Switch may render, load or trigger.',
+  },
+  {
+    id: 'tools-dice-switch',
+    title: 'Tools·D+S',
+    hint: 'Dice + Switch (no gate): the seeded landing resolves onto Switch with both dice on the board. The gate must never render or trigger.',
+  },
 ];
 
 export function MagicSwitchTestFixture() {
@@ -503,7 +674,9 @@ export function MagicSwitchTestFixture() {
     ? { ...TEST_CONFIG, modeId: 'computer', humanColor: 0 }
     : scenario === 'magic-off' || scenario === 'ordinary-off'
       ? { ...TEST_CONFIG, magicMode: false }
-      : TEST_CONFIG;
+      : TOOL_SUBSETS[scenario]
+        ? { ...TEST_CONFIG, magicTools: TOOL_SUBSETS[scenario] }
+        : TEST_CONFIG;
 
   useEffect(() => {
     if (seed.forcedRandom === undefined) return;

@@ -4,6 +4,7 @@ import { FINISHED_POS, type GameState } from './ludo-engine';
 import { isValidMagicDicePlacements, type MagicForcedMove } from './magic/magic-dice';
 import { isValidMagicGatePlacement } from './magic/magic-gate';
 import { isValidMagicSwitchPlacement } from './magic/magic-switch';
+import { isValidMagicToolsField } from './magic/magic-tools';
 import { SPEED_MIN, SPEED_MAX, type LegacyAnimSpeed } from './anim-speed';
 
 export const SAVED_GAME_STORAGE_KEY = 'ludo-dz:saved-game';
@@ -47,7 +48,12 @@ function isValidGameConfig(value: unknown): value is GameConfig {
     && value.players <= 4
     && (value.humanColor === undefined || (typeof value.humanColor === 'number' && Number.isInteger(value.humanColor) && value.humanColor >= 0 && value.humanColor <= 3))
     && (value.excludedColor === undefined || (typeof value.excludedColor === 'number' && Number.isInteger(value.excludedColor) && value.excludedColor >= 0 && value.excludedColor <= 3))
-    && (value.magicMode === undefined || typeof value.magicMode === 'boolean');
+    && (value.magicMode === undefined || typeof value.magicMode === 'boolean')
+    // Per-tool Magic Mode selection: absent in old saves (accepted — they were
+    // played with all three tools), and only shape-checked here; every read
+    // normalizes through resolveMagicTools so a corrupt value degrades to
+    // all-ON instead of discarding the match.
+    && isValidMagicToolsField(value.magicTools);
 }
 
 /**

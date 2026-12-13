@@ -4,6 +4,15 @@ import { RotateCcw, X, Check } from "lucide-react";
 import { playIconTap, playNavBack, playSelection, playStartPress, playToggleClick } from "../lib/sound-manager";
 import { supportsDvh } from "../lib/utils";
 import { readSavedGame, type SavedGameSnapshot } from "../lib/saved-game";
+import {
+  MAGIC_TOOL_IDS,
+  readStoredMagicTools,
+  writeStoredMagicTools,
+  type MagicToolId,
+  type MagicTools,
+} from "../lib/magic/magic-tools";
+import { MAGIC_SWITCH_ARROW_BOTTOM, MAGIC_SWITCH_ARROW_TOP } from "./magic/magic-switch-geometry";
+import { PIP_COORDINATES } from "../lib/magic/magic-die-faces";
 import { BOARD_STYLES } from "../lib/board-style-pref";
 import type { BoardStyle } from "../App";
 import * as DZ from "../lib/board-theme-dz";
@@ -28,6 +37,13 @@ export interface GameConfig {
   humanColor?: number;
   excludedColor?: number;
   magicMode?: boolean;
+  /**
+   * Which Magic Mode tools this match plays with. Present only when
+   * magicMode is on; absent in saves written before the option existed
+   * (readers treat absence as all three enabled — how those games were
+   * played) and normalized through resolveMagicTools everywhere.
+   */
+  magicTools?: MagicTools;
 }
 
 interface GameConfigOverlayProps {
@@ -81,6 +97,13 @@ const T = {
     turnPassSub:    "Jouer les pions du partenaire après victoire",
     magicMode:      "Mode Magique",
     magicModeSub:   "Des objets utiles et des pièges apparaissent sur le plateau",
+    // Per-tool selection row (proposed names — the app had none before)
+    magicToolsLabel: "Outils magiques",
+    toolDice:       "Dé magique",
+    toolGate:       "Portail",
+    toolSwitch:     "Échange",
+    stateOn:        "ON",
+    stateOff:       "OFF",
   },
   ar: {
     configTitle:    "الإعداد",
@@ -119,6 +142,13 @@ const T = {
     turnPassSub:    "تحريك قطع الشريك بعد إيصال كل قطعه للبيت",
     magicMode:      "الأدوات السحرية",
     magicModeSub:   "أدوات مفيدة ومعرقلة تظهر على البورد",
+    // Per-tool selection row (proposed names — the app had none before)
+    magicToolsLabel: "اختيار الأدوات",
+    toolDice:       "النرد السحري",
+    toolGate:       "البوابة",
+    toolSwitch:     "التبديل",
+    stateOn:        "ON",
+    stateOff:       "OFF",
   },
 } as const;
 
@@ -310,6 +340,59 @@ function SettingsIcon({ neon }: { neon: string }) {
   );
 }
 
+// ─── Per-tool icons (Magic Mode tool row) ─────────────────────────────────────
+// Static, scaled-down copies of the three in-game marker artworks — no new
+// assets, no animation: the die reuses the shared pip layout, the switch
+// reuses the marker's exact arrow paths, and the gate reuses the spiral-arms
+// path from MagicGate. Colours follow each marker so the row reads as "the
+// thing you see on the board".
+
+/** Magic Dice — the ivory marker face with its five shared pips. */
+function DiceToolIcon() {
+  return (
+    <svg viewBox="0 0 20 20" width="100%" height="100%" fill="none" aria-hidden="true">
+      <rect x="3.5" y="3.9" width="13" height="13" rx="3" fill="#b7ad93" opacity="0.78" />
+      <rect x="3.5" y="3.5" width="13" height="13" rx="3" fill="#f4efd9" stroke="#fffdf3" strokeWidth="0.7" />
+      <path d="M6 4.7 Q10 3.6 14 4.7" stroke="#ffffff" strokeWidth="0.5" fill="none" opacity="0.82" />
+      {PIP_COORDINATES[5].map(([cx, cy], index) => (
+        <circle key={index} cx={10 + cx * 20} cy={10 + cy * 20} r="1.1" fill="#334254" />
+      ))}
+    </svg>
+  );
+}
+
+/** Teleport Gate — the violet spiral arms over the dark disc and ring. */
+function GateToolIcon() {
+  return (
+    <svg viewBox="0 0 20 20" width="100%" height="100%" fill="none" aria-hidden="true">
+      <circle cx="10" cy="10" r="8.3" fill="#0b091f" />
+      <circle cx="10" cy="10" r="8.3" stroke="#2b6cff" strokeWidth="1.1" opacity="0.9" />
+      <g transform="translate(10 10) scale(17)">
+        <path
+          d="M -0.105 0.018 C -0.060 0.138 0.083 0.226 0.218 0.126 C 0.295 0.068 0.392 -0.075 0.441 -0.114 C 0.412 -0.087 0.290 -0.005 0.215 0.061 C 0.103 0.158 -0.008 0.140 -0.082 0.082 C -0.115 0.056 -0.127 0.033 -0.105 0.018 Z M 0.037 -0.100 C -0.090 -0.121 -0.237 -0.041 -0.218 0.126 C -0.206 0.221 -0.131 0.377 -0.122 0.439 C -0.131 0.400 -0.141 0.254 -0.160 0.156 C -0.188 0.010 -0.117 -0.077 -0.030 -0.112 C 0.009 -0.128 0.035 -0.126 0.037 -0.100 Z M 0.068 0.082 C 0.150 -0.017 0.154 -0.185 0.000 -0.252 C -0.089 -0.289 -0.261 -0.302 -0.319 -0.325 C -0.281 -0.313 -0.149 -0.249 -0.055 -0.217 C 0.085 -0.168 0.125 -0.063 0.112 0.030 C 0.106 0.072 0.092 0.093 0.068 0.082 Z M 0 -0.076 A 0.076 0.076 0 1 0 0 0.076 A 0.076 0.076 0 1 0 0 -0.076 Z"
+          fill="#8b3dff"
+        />
+      </g>
+    </svg>
+  );
+}
+
+/** Switch — the marker's own swap arrows, teal on both faces. */
+function SwitchToolIcon() {
+  return (
+    <svg viewBox="10 8 80 74" width="100%" height="100%" fill="none" aria-hidden="true">
+      <path d={MAGIC_SWITCH_ARROW_TOP} fill="#65F5EA" stroke="#D8FFFA" strokeWidth="4" strokeLinejoin="round" />
+      <path d={MAGIC_SWITCH_ARROW_BOTTOM} fill="#12AFA9" stroke="#D8FFFA" strokeWidth="4" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+const TOOL_NAME_KEY = {
+  dice: "toolDice",
+  gate: "toolGate",
+  switch: "toolSwitch",
+} as const;
+
 // ─── Config toggle (used inside team options rows) ────────────────────────────
 // RTL fix: the sheet sets dir="rtl" for Arabic. Without isolation the knob's
 // static position for the absolutely-positioned thumb is computed against the
@@ -494,6 +577,25 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
   const [teamAttack,   setTeamAttack]   = useState(false);
   const [turnPass,     setTurnPass]     = useState(true);
   const [magicMode, setMagicMode] = useState(false);
+  // Which Magic Mode tools the next match plays with. Seeded from the
+  // persisted preference (guarded storage, all-ON when missing/corrupt) and
+  // written back on every change — the same pattern as the board-style pref.
+  const [magicTools, setMagicTools] = useState<MagicTools>(() => readStoredMagicTools());
+  // One-shot nudge for the last ON tool: it cannot be turned off (all-off
+  // would be identical to Magic Mode off). Cleared by the CSS animation's own
+  // animationend — no timers, no loops.
+  const [nudgedTool, setNudgedTool] = useState<MagicToolId | null>(null);
+  const toggleMagicTool = (id: MagicToolId) => {
+    const next: MagicTools = { ...magicTools, [id]: !magicTools[id] };
+    if (!next.dice && !next.gate && !next.switch) {
+      playToggleClick(false);
+      setNudgedTool(id);
+      return;
+    }
+    playToggleClick(next[id]);
+    setMagicTools(next);
+    writeStoredMagicTools(next);
+  };
   const [showSettings, setShowSettings] = useState(false);
   // A paused game is surfaced only inside the mode it belongs to. The sheet is
   // mounted fresh each time a mode is opened, so this read is always current.
@@ -679,7 +781,7 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
                 </div>
               </>}
 
-              <motion.button whileHover={{ scale: 1.018, y: -2 }} whileTap={{ scale: 0.978 }} onClick={() => { playStartPress(); onStart({ rule: mode.id === "teamup" ? "teamup" : rule, players: mode.id === "teamup" ? 4 : players, modeId: mode.id, humanColor: showHumanColor ? humanColor : undefined, excludedColor: players < 4 ? resolvedExcludedColor : undefined, ...(magicMode ? { magicMode } : {}) }); }} className="relative rounded-2xl overflow-hidden mt-6 w-full" style={{ background: `linear-gradient(135deg, ${mode.neon}38 0%, ${mode.neon}12 100%)`, border: `1.5px solid ${mode.neon}70`, boxShadow: `0 10px 30px rgba(0,0,0,0.52), 0 0 26px ${mode.neon}35`, padding: "16px 24px" }}><span className="font-heading font-bold text-white" style={{ fontSize: "15px", letterSpacing: "0.10em" }}>{t.start}</span></motion.button>
+              <motion.button whileHover={{ scale: 1.018, y: -2 }} whileTap={{ scale: 0.978 }} onClick={() => { playStartPress(); onStart({ rule: mode.id === "teamup" ? "teamup" : rule, players: mode.id === "teamup" ? 4 : players, modeId: mode.id, humanColor: showHumanColor ? humanColor : undefined, excludedColor: players < 4 ? resolvedExcludedColor : undefined, ...(magicMode ? { magicMode, magicTools } : {}) }); }} className="relative rounded-2xl overflow-hidden mt-6 w-full" style={{ background: `linear-gradient(135deg, ${mode.neon}38 0%, ${mode.neon}12 100%)`, border: `1.5px solid ${mode.neon}70`, boxShadow: `0 10px 30px rgba(0,0,0,0.52), 0 0 26px ${mode.neon}35`, padding: "16px 24px" }}><span className="font-heading font-bold text-white" style={{ fontSize: "15px", letterSpacing: "0.10em" }}>{t.start}</span></motion.button>
               <button onClick={() => { playNavBack(); setShowColorPicker(false); }} className="font-heading font-bold text-white/55 mt-2 py-2" style={{ fontSize: "12px", letterSpacing: "0.08em" }}>← {t.colorBack}</button>
             </motion.div>          ) : (
           <>
@@ -973,7 +1075,7 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
                 modeId:  mode.id,
                 humanColor: mode.id === "computer" ? humanColor : undefined,
                 excludedColor: players < 4 ? resolvedExcludedColor : undefined,
-                ...(magicMode ? { magicMode } : {}),
+                ...(magicMode ? { magicMode, magicTools } : {}),
               });
             }}
             className={`${savedGame ? "flex-1 min-w-0" : "w-full"} relative rounded-2xl overflow-hidden`}
@@ -1214,6 +1316,99 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
                     </div>
                     <ConfigToggle value={magicMode} onChange={setMagicMode} neon={RULES[2].neon}/>
                   </motion.div>
+
+                  {/* ── Per-tool selection ────────────────────────────────────
+                      Appears only while Magic Mode is on: a CSS-only reveal
+                      (grid-rows 0fr→1fr + opacity/transform — compositor
+                      work, no layout thrash, no JS animation loop). Collapsed
+                      it is inert and aria-hidden, so nothing inside can be
+                      focused or tapped while hidden. Three buttons in one
+                      row on phone widths; flex-wrap keeps very narrow
+                      screens clean. Each button: the marker's static icon,
+                      the tool's name, and an ON/OFF state carried by check
+                      mark + dimming + aria-pressed (never colour alone),
+                      44 px+ tap target, instant feedback. */}
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateRows: magicMode ? "1fr" : "0fr",
+                      opacity: magicMode ? 1 : 0,
+                      transform: magicMode ? "translateY(0)" : "translateY(-6px)",
+                      transition: "grid-template-rows 0.28s ease, opacity 0.28s ease, transform 0.28s ease",
+                    }}
+                    inert={!magicMode}
+                    aria-hidden={!magicMode}
+                  >
+                    <div style={{ overflow: "hidden", minHeight: 0 }}>
+                      <div
+                        role="group"
+                        aria-label={t.magicToolsLabel}
+                        className="flex flex-wrap"
+                        style={{ gap: 8, paddingTop: 12 }}
+                      >
+                        {MAGIC_TOOL_IDS.map((id) => {
+                          const on = magicTools[id];
+                          const nudge = nudgedTool === id;
+                          return (
+                            <button
+                              key={id}
+                              type="button"
+                              aria-pressed={on}
+                              onClick={() => toggleMagicTool(id)}
+                              onAnimationEnd={() => { if (nudge) setNudgedTool(null); }}
+                              style={{
+                                flex: "1 1 76px",
+                                minWidth: 0,
+                                minHeight: 44,
+                                display: "flex",
+                                flexDirection: "column",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                gap: 3,
+                                padding: "7px 4px 6px",
+                                borderRadius: 12,
+                                background: on ? `${RULES[2].neon}14` : "rgba(255,255,255,0.04)",
+                                border: `1px solid ${on ? `${RULES[2].neon}66` : "rgba(255,255,255,0.12)"}`,
+                                opacity: on ? 1 : 0.55,
+                                transition: "background 0.18s ease, border-color 0.18s ease, opacity 0.18s ease",
+                                cursor: "pointer",
+                                ...(nudge ? { animation: "magic-tool-nudge 0.32s ease" } : {}),
+                              }}
+                            >
+                              <span style={{ width: 20, height: 20, display: "block", flexShrink: 0 }}>
+                                {id === "dice" ? <DiceToolIcon /> : id === "gate" ? <GateToolIcon /> : <SwitchToolIcon />}
+                              </span>
+                              <span
+                                className="font-heading font-bold text-white"
+                                style={{ fontSize: 9.5, letterSpacing: "0.03em", lineHeight: 1.05, textAlign: "center" }}
+                              >
+                                {t[TOOL_NAME_KEY[id]]}
+                              </span>
+                              <span
+                                aria-hidden="true"
+                                className="font-sans"
+                                style={{
+                                  display: "flex",
+                                  alignItems: "center",
+                                  gap: 2,
+                                  fontSize: 8,
+                                  fontWeight: 700,
+                                  letterSpacing: "0.10em",
+                                  lineHeight: 1,
+                                  color: on ? RULES[2].neon : "rgba(255,255,255,0.55)",
+                                }}
+                              >
+                                {on
+                                  ? <Check style={{ width: 9, height: 9 }} strokeWidth={3.5} />
+                                  : <span style={{ width: 9, textAlign: "center" }}>–</span>}
+                                {on ? t.stateOn : t.stateOff}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
 
                 </div>
               </motion.div>
