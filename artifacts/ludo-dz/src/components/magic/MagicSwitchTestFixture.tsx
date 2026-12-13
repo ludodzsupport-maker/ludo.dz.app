@@ -16,8 +16,82 @@ import {
   magicSwitchRelPosAtCell,
 } from '../../lib/magic/magic-switch';
 import type { MagicSwitchFreezeAngle } from './MagicSwitchLandingFX';
+import {
+  auditSwitchSelectionParity,
+  getEligibleSwitchPawns,
+} from '../../lib/magic/magic-switch-selection';
+import {
+  getMagicSwitchSelectionStoreSnapshot,
+  subscribeMagicSwitchSelectionStore,
+} from '../../lib/magic/magic-switch-selection-store';
 
-type Scenario = 'landing' | 'capture-repeat' | 'gate' | 'forced' | 'restore' | 'magic-off' | 'ordinary' | 'ordinary-off';
+type Scenario =
+  | 'landing'
+  | 'capture-repeat'
+  | 'gate'
+  | 'forced'
+  | 'restore'
+  | 'magic-off'
+  | 'ordinary'
+  | 'ordinary-off'
+  // Step 3 additions: selection target layouts, human and computer.
+  | 'select-many-human'
+  | 'select-one-human'
+  | 'select-none-human'
+  | 'select-many-computer'
+  | 'select-one-computer'
+  | 'select-none-computer'
+  // Step 4 additions: the swap itself, its capture, and the extra turn.
+  | 'swap-human'
+  | 'swap-computer'
+  | 'swap-capture'
+  | 'swap-extra-turn'
+  | 'swap-reduced';
+
+/**
+ * Step 4 swap scenarios. Each one lands the mover on Switch, makes a choice,
+ * and therefore performs a real swap:
+ *   swap-human      → the player taps a target, both pawns exchange;
+ *   swap-computer   → the AI picks a target itself;
+ *   swap-capture    → the chosen destination is occupied by an opponent, so the
+ *                     swap must capture through the engine's own rule;
+ *   swap-extra-turn → the mover rolls a pinned 6, so after the swap the turn
+ *                     must stay with the mover (identical to an ordinary 6);
+ *   swap-reduced    → the same human swap with reduced motion requested, so the
+ *                     fade-only choreography is exercised.
+ */
+const SWAP_SCENARIOS: readonly Scenario[] = [
+  'swap-human',
+  'swap-computer',
+  'swap-capture',
+  'swap-extra-turn',
+  'swap-reduced',
+];
+
+/** The six Step 3 scenarios all land the mover on Switch, then choose. */
+const SELECTION_SCENARIOS: readonly Scenario[] = [
+  'select-many-human',
+  'select-one-human',
+  'select-none-human',
+  'select-many-computer',
+  'select-one-computer',
+  'select-none-computer',
+  ...SWAP_SCENARIOS,
+];
+
+const isSelectionScenario = (scenario: Scenario) => SELECTION_SCENARIOS.includes(scenario);
+const selectionMode = (scenario: Scenario): 'human' | 'computer' =>
+  scenario.endsWith('-computer') ? 'computer' : 'human';
+const selectionCount = (scenario: Scenario): 'many' | 'one' | 'none' =>
+  scenario.includes('-one-') ? 'one' : scenario.includes('-none-') ? 'none' : 'many';
+/** Step 4: does this scenario perform an actual swap after the choice? */
+const isSwapScenario = (scenario: Scenario): boolean => SWAP_SCENARIOS.includes(scenario);
+const swapMode = (scenario: Scenario): 'human' | 'computer' =>
+  scenario === 'swap-computer' ? 'computer' : 'human';
+
+/** The pinned die face for a scenario, or null to leave the roll alone. */
+const scenarioForcedDice = (scenario: Scenario): number | null =>
+  scenario === 'swap-extra-turn' ? 6 : null;
 
 const MAGIC_SWITCH_TEST_FIXTURE_MARKER = 'magic-switch-test-fixture-only';
 const TEST_CONFIG: GameConfig = {
@@ -34,14 +108,123 @@ const TEST_PLAYER_SLOTS = E.resolvePlayerSlots(
   TEST_CONFIG.excludedColor,
 );
 const keyOf = (cell: readonly [number, number]) => `${cell[0]},${cell[1]}`;
+const MAGIC_SWITCH_TIMING_ENABLED = import.meta.env.VITE_MAGIC_SWITCH_TEST === '1';
 
 interface FixtureSeed {
   snapshot: SavedGameSnapshot;
   forcedRandom?: number;
 }
 
+/**
+ * Step 3 target layouts. The mover always ends up on the Switch; what changes
+ * is who else is standing on the shared main track and where:
+ *   many  → three opponents, two of them stacked on one cell (stacks covered);
+ *   one   → a single opponent, isolated;
+ *   none  → no opponent anywhere on the track (base only).
+ * Cells are picked only from SAFE_SET-free main-path indices at least two steps
+ * away from the Switch, so every seeded pawn is genuinely eligible.
+ */
+function seedSelectionTargets(
+  scenario: Scenario,
+  moverPlayer: number,
+  switchRelPos: number,
+  pieces: E.Piece[],
+): E.Piece[] {
+  if (!isSelectionScenario(scenario)) return pieces;
+  const opponents = TEST_PLAYER_SLOTS.filter((player) => player !== moverPlayer);
+  const layout = selectionCount(scenario);
+  const next = pieces.map((piece) => ({ ...piece }));
+  if (layout === 'none') return next;
+  const mover = next.find((piece) => piece.player === moverPlayer);
+  const moverRel = mover ? mover.relPos : switchRelPos;
+
+  // Candidate SHARED cells: non-safe, not behind a start, not on the mover's
+  // own landing, and reachable by the mover's own path model (so Step 4 will
+  // accept them). Ordered deterministically, furthest-forward first.
+  const sharedCells: number[] = [];
+  for (let abs = 0; abs < E.MAIN_PATH_SIZE; abs += 1) {
+    if (E.SAFE_SET.has(abs)) continue;
+    const behindStart = E.PLAYER_STARTS.some(
+      (start) => (start + E.MAIN_PATH_SIZE - 1) % E.MAIN_PATH_SIZE === abs,
+    );
+    if (behindStart) continue;
+    const [row, column] = E.MAIN_PATH[abs];
+    const moverHere = magicSwitchRelPosAtCell(moverPlayer, [row, column]);
+    if (moverHere === null || moverHere === moverRel) continue;
+    sharedCells.push(abs);
+  }
+  if (sharedCells.length < 3) throw new Error('Magic Switch fixture has too few free cells.');
+  // Space the picks out so two different cells are never adjacent on screen.
+  const picks = [sharedCells[2], sharedCells[9] ?? sharedCells[3], sharedCells[17] ?? sharedCells[4]];
+
+  /** Put `player`'s pawn `index` on the SHARED cell `abs`. */
+  const place = (player: number, index: number, abs: number): boolean => {
+    const piece = next.find((candidate) => candidate.player === player && candidate.index === index);
+    if (!piece) return false;
+    for (let rel = 3; rel < E.TRACK_SIZE - 1; rel += 1) {
+      if ((E.PLAYER_STARTS[player] + rel) % E.MAIN_PATH_SIZE !== abs) continue;
+      piece.relPos = rel;
+      return true;
+    }
+    return false;
+  };
+
+  const [first, second] = opponents;
+  if (layout === 'one') {
+    place(first, 0, picks[0]);
+    return next;
+  }
+  // ── Step 4 swap scenarios ────────────────────────────────────────────────
+  // A plain swap must be observed WITHOUT a capture side-effect, so the two
+  // neutral swap scenarios seed exactly one isolated target. (A same-colour
+  // stack on the destination is legitimate — the engine sends every opponent
+  // pawn on that cell home, exactly as an ordinary move would — but it would
+  // make "did the swap work?" impossible to read on its own.)
+  if (scenario === 'swap-human' || scenario === 'swap-computer'
+    || scenario === 'swap-extra-turn' || scenario === 'swap-reduced') {
+    place(first, 0, picks[1]);
+    return next;
+  }
+  // swap-capture: TWO separate targets, so the flow needs a real tap. Choosing
+  // the occupied one makes the swap resolve a genuine capture through the
+  // engine's own rule — the victim is simply a pawn the rules already see
+  // standing on the mover's destination. The other, free target is there so a
+  // player can equally choose a capture-free swap.
+  if (scenario === 'swap-capture' && second !== undefined) {
+    // Victim + target on ONE cell (so choosing it captures), plus a second,
+    // free target on a DIFFERENT cell so the flow genuinely needs a tap.
+    place(first, 0, picks[0]);
+    place(second, 0, picks[0]);
+    place(second, 1, picks[1]);
+    return next;
+  }
+  // many: a stacked pair on ONE cell (same colour, two buttons) plus two
+  // separate cells, so the same scenario covers "several" and "stacking".
+  place(first, 0, picks[0]);
+  place(first, 1, picks[0]);
+  place(first, 2, picks[1]);
+  if (second !== undefined) place(second, 0, picks[2]);
+  return next;
+}
+
+/**
+ * Verification hook: lets a headless run pin the next die face, so paths that
+ * depend on luck (a 6 → extra turn) can be proven instead of sampled. The
+ * setter is a no-op outside VITE_MAGIC_SWITCH_TEST builds, and this component
+ * only exists when that flag is on.
+ */
+function useForcedDiceBridge(): void {
+  useEffect(() => {
+    const w = window as unknown as { __magicForceDice?: (face: number | null) => void };
+    w.__magicForceDice = (face) => E.setForcedDiceFace(face);
+    return () => { delete w.__magicForceDice; };
+  }, []);
+}
+
 function makeFixtureSeed(scenario: Scenario): FixtureSeed {
-  const baseGame = E.createGame(TEST_CONFIG.players, 2, TEST_PLAYER_SLOTS);
+  // 4 pawns per player: the selection scenarios need real stacks and several
+  // distinct targets, and a full board is what production always has.
+  const baseGame = E.createGame(TEST_CONFIG.players, 4, TEST_PLAYER_SLOTS);
   const switchCellCandidate = magicSwitchEligibleCells()
     .map((cell) => ({
       cell,
@@ -107,7 +290,7 @@ function makeFixtureSeed(scenario: Scenario): FixtureSeed {
   const dieCells = magicGateEligibleCells().filter((cell) => !blocked.has(keyOf(cell))).slice(0, 2);
   if (dieCells.length !== 2) throw new Error('Magic Switch fixture could not place both dice.');
 
-  const pieces = baseGame.pieces.map((piece) => {
+  let pieces = baseGame.pieces.map((piece) => {
     if (piece.player === 0 && piece.index === 0) return { ...piece, relPos: startRel };
     if (scenario === 'capture-repeat' && piece.player === 0 && piece.index === 1) {
       return { ...piece, relPos: ordinaryStartRel };
@@ -120,6 +303,8 @@ function makeFixtureSeed(scenario: Scenario): FixtureSeed {
     }
     return piece;
   });
+  // Step 3 layouts: place (or remove) the opponents that the choice will see.
+  pieces = seedSelectionTargets(scenario, 0, switchRel, pieces);
 
   const isRestored = scenario === 'restore';
   const isForced = scenario === 'forced';
@@ -223,19 +408,102 @@ const SCENARIOS: ReadonlyArray<{ id: Scenario; title: string; hint: string }> = 
     title: 'Ordinary, Magic off',
     hint: 'Same player, one-step roll, and ordinary destination with Magic Mode off.',
   },
+  {
+    id: 'select-many-human',
+    title: 'Sel·many·H',
+    hint: 'Human choice with three targets (two stacked on one cell). Tap any ring: confirm, fade, no swap, turn continues.',
+  },
+  {
+    id: 'select-one-human',
+    title: 'Sel·one·H',
+    hint: 'Human choice with exactly one target: highlight, ~700 ms beat, automatic confirm, no tap needed.',
+  },
+  {
+    id: 'select-none-human',
+    title: 'Sel·none·H',
+    hint: 'Human landing with no eligible target: no highlight, no tap layer, immediate exit, zero extra commits.',
+  },
+  {
+    id: 'select-many-computer',
+    title: 'Sel·many·C',
+    hint: 'Computer landing: ring orbits ~550 ms, the AI picks a target by pawn, confirm, no swap.',
+  },
+  {
+    id: 'select-one-computer',
+    title: 'Sel·one·C',
+    hint: 'Computer landing with one target: single-target beat, then automatic confirm.',
+  },
+  {
+    id: 'select-none-computer',
+    title: 'Sel·none·C',
+    hint: 'Computer landing with no target: immediate exit, no swap, the AI turn proceeds normally.',
+  },
+  {
+    id: 'swap-human',
+    title: 'Swap·H',
+    hint: 'Human choice with several targets: tap one, both pawns rise, flash, exchange and lower. Turn then proceeds.',
+  },
+  {
+    id: 'swap-computer',
+    title: 'Swap·C',
+    hint: 'Computer landing: the AI picks a target, the same swap plays. Human and computer take the same path.',
+  },
+  {
+    id: 'swap-capture',
+    title: 'Swap·capture',
+    hint: 'The chosen destination is occupied: the swap resolves the capture through the engine rule and the victim flies home.',
+  },
+  {
+    id: 'swap-extra-turn',
+    title: 'Swap·turn-6',
+    hint: 'The landing rolled a 6: after the swap the mover must keep the turn, exactly like an ordinary 6.',
+  },
+  {
+    id: 'swap-reduced',
+    title: 'Swap·reduced',
+    hint: 'Reduced motion: the swap is a short cross-fade with no lifts and no burst.',
+  },
 ];
 
 export function MagicSwitchTestFixture() {
+  useForcedDiceBridge();
   const [scenario, setScenario] = useState<Scenario>('landing');
   const [resetCount, setResetCount] = useState(0);
   const [timeScale, setTimeScale] = useState(1);
+  // swap-extra-turn: pin the landing roll to a 6 so the extra-turn path is
+  // deterministic instead of waiting for luck. Every other scenario clears the
+  // pin, so no other flow is affected. Test build only (see setForcedDiceFace).
+  useEffect(() => {
+    E.setForcedDiceFace(scenarioForcedDice(scenario));
+    return () => E.setForcedDiceFace(null);
+  }, [scenario, resetCount]);
+  // swap-extra-turn also pins the roll the TURN RULE evaluates for the seeded
+  // one-step landing, so the "a 6 keeps the turn after a swap" path is
+  // deterministic. Test build only; every other scenario clears it.
+  useEffect(() => {
+    const w = window as unknown as { __magicTurnDice?: number };
+    const pinned = scenarioForcedDice(scenario);
+    if (pinned === null) delete w.__magicTurnDice;
+    else w.__magicTurnDice = pinned;
+    return () => { delete w.__magicTurnDice; };
+  }, [scenario, resetCount]);
   const [freezeAngle, setFreezeAngle] = useState<MagicSwitchFreezeAngle | null>(null);
   const [debugGeometry, setDebugGeometry] = useState(false);
+  // The panel must never cover the board while a choice is pending: collapsed
+  // by default, and the header stays tappable to bring it back.
+  const [panelOpen, setPanelOpen] = useState(false);
   const seed = useMemo(() => makeFixtureSeed(scenario), [scenario, resetCount]);
   const activeScenario = SCENARIOS.find((entry) => entry.id === scenario)!;
-  const boardConfig = scenario === 'magic-off' || scenario === 'ordinary-off'
-    ? { ...TEST_CONFIG, magicMode: false }
-    : TEST_CONFIG;
+  // Step 3 computer scenarios run a REAL vs-computer match, so the mover on
+  // Switch is genuinely the human seat and the next decision is the AI's.
+  const computerScenario = isSwapScenario(scenario)
+    ? swapMode(scenario) === 'computer'
+    : selectionMode(scenario) === 'computer';
+  const boardConfig: GameConfig = isSelectionScenario(scenario) && computerScenario
+    ? { ...TEST_CONFIG, modeId: 'computer', humanColor: 0 }
+    : scenario === 'magic-off' || scenario === 'ordinary-off'
+      ? { ...TEST_CONFIG, magicMode: false }
+      : TEST_CONFIG;
 
   useEffect(() => {
     if (seed.forcedRandom === undefined) return;
@@ -245,6 +513,42 @@ export function MagicSwitchTestFixture() {
       Math.random = originalRandom;
     };
   }, [seed]);
+
+  // ── Selection audit (fixture only) ────────────────────────────────────────
+  // Two independent checks, both read-only:
+  //  1. PARITY — the highlighted pawn set must equal the Step 2 groups
+  //     flattened and filtered by SAFE_SET (requirement D). Evaluated against
+  //     the exact seed pieces, so a drift shows up before the effect even runs.
+  //  2. LOCK — the selection store must be idle once the effect is done, i.e.
+  //     the mover lock can never stick.
+  const [selectionSnapshot, setSelectionSnapshot] = useState(
+    () => getMagicSwitchSelectionStoreSnapshot(),
+  );
+  useEffect(
+    () => subscribeMagicSwitchSelectionStore(() => {
+      setSelectionSnapshot(getMagicSwitchSelectionStoreSnapshot());
+    }),
+    [],
+  );
+  const [landingSeen, setLandingSeen] = useState(0);
+  useEffect(() => {
+    if (!MAGIC_SWITCH_TIMING_ENABLED) return;
+    const onTiming = (event: Event) => {
+      const detail = (event as CustomEvent<{ event?: string }>).detail;
+      if (detail?.event === 'landing-complete') setLandingSeen((count) => count + 1);
+    };
+    window.addEventListener('magic-switch-selection-timing', onTiming);
+    return () => window.removeEventListener('magic-switch-selection-timing', onTiming);
+  }, []);
+
+  const parity = useMemo(
+    () => auditSwitchSelectionParity(seed.snapshot.game.pieces, 0),
+    [seed],
+  );
+  const eligiblePreview = useMemo(
+    () => getEligibleSwitchPawns(seed.snapshot.game.pieces, 0),
+    [seed],
+  );
 
   const restart = () => setResetCount((count) => count + 1);
   const returnToFixture = () => {
@@ -292,14 +596,30 @@ export function MagicSwitchTestFixture() {
           pointerEvents: 'none',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 7 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: panelOpen ? 7 : 0 }}>
           <strong style={{ fontSize: 13, letterSpacing: '0.08em', color: '#65F5EA' }}>
             MAGIC SWITCH CHECK
           </strong>
           <span style={{ fontSize: 11, color: '#F5FFFD' }}>
-            Memory only. Saved games disabled.
+            {panelOpen ? 'Memory only. Saved games disabled.' : activeScenario.title}
           </span>
+          <button
+            type="button"
+            data-testid="magic-switch-panel-toggle"
+            aria-expanded={panelOpen}
+            onClick={() => setPanelOpen((open) => !open)}
+            style={{
+              marginLeft: 'auto', minWidth: 74, minHeight: 34, padding: '0 9px',
+              border: '1px solid rgba(101,245,234,0.55)', borderRadius: 8,
+              background: '#12232D', color: '#65F5EA',
+              font: '700 11px Rajdhani, Cairo, sans-serif',
+              whiteSpace: 'nowrap', cursor: 'pointer', pointerEvents: 'auto',
+            }}
+          >
+            {panelOpen ? 'Hide' : 'Controls'}
+          </button>
         </div>
+        {panelOpen && (<>
         <div
           role="group"
           aria-label="Choose a test case"
@@ -437,6 +757,35 @@ export function MagicSwitchTestFixture() {
         <p style={{ margin: '6px 2px 0', fontSize: 11, lineHeight: 1.2, color: '#E7F2F0' }}>
           {activeScenario.hint}
         </p>
+        </>)}
+        {isSelectionScenario(scenario) && (
+          <div
+            data-testid="magic-switch-selection-audit"
+            data-parity-ok={parity.ok ? 'true' : 'false'}
+            data-lock-active={selectionSnapshot.active ? 'true' : 'false'}
+            data-landings={landingSeen}
+            style={{
+              display: 'flex', flexWrap: 'wrap', gap: '4px 10px', alignItems: 'center',
+              margin: '6px 2px 0', padding: '5px 7px', borderRadius: 8,
+              border: `1px solid ${parity.ok ? 'rgba(101,245,234,0.5)' : '#FF6B6B'}`,
+              background: 'rgba(8,26,36,0.85)',
+              font: '700 10px Rajdhani, Cairo, sans-serif', color: '#F5FFFD',
+            }}
+          >
+            <span style={{ color: parity.ok ? '#65F5EA' : '#FF6B6B' }}>
+              PARITY {parity.ok ? 'PASS' : 'FAIL'}
+            </span>
+            <span>expected [{parity.expected.join(' ') || '—'}]</span>
+            <span>actual [{parity.actual.join(' ') || '—'}]</span>
+            <span>eligible {eligiblePreview.length}</span>
+            <span style={{ color: selectionSnapshot.active ? '#FFD166' : '#7FE8C0' }}>
+              {selectionSnapshot.active
+                ? `SELECTING${selectionSnapshot.paused ? ' (paused)' : ''}`
+                : 'IDLE'}
+            </span>
+            <span>landings {landingSeen}</span>
+          </div>
+        )}
       </section>
 
     </div>

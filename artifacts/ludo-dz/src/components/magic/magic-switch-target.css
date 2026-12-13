@@ -1,0 +1,159 @@
+/*
+ * Magic Switch target highlights (Step 3, selection active only).
+ *
+ * Every animated property here is transform or opacity. `will-change` is
+ * declared inside the same class that only ever exists while a highlight is
+ * mounted, so it can never leak onto a resting board.
+ */
+
+.magic-switch-target {
+  pointer-events: none;
+}
+
+/* The field ring breathes: a shallow scale plus a small opacity sway. The
+ * wash under it carries the rest of the "field" reading at a much lower cost
+ * than a second ring. */
+.magic-switch-target__pulse {
+  /* The group is symmetric about its own (0,0), so fill-box centring is exact.
+     Declaring it here (not inline) keeps the SVG's own translate untouched. */
+  transform-box: fill-box;
+  transform-origin: center;
+  will-change: transform, opacity;
+  animation: magic-switch-target-breathe 1.4s ease-in-out infinite;
+}
+
+.magic-switch-target__wash {
+  transform-box: fill-box;
+  transform-origin: center;
+  will-change: opacity;
+  animation: magic-switch-target-wash 1.4s ease-in-out infinite;
+}
+
+/* Confirm: one quick one-shot pulse, no loop, dropped the moment the exit
+ * starts. Applied to the same group so it composes with the breath, which is
+ * cancelled by the confirm class. */
+.magic-switch-target--confirmed .magic-switch-target__pulse {
+  animation: magic-switch-target-confirm 260ms cubic-bezier(0.2, 0.9, 0.25, 1) forwards;
+}
+
+.magic-switch-target--confirmed .magic-switch-target__wash {
+  animation: magic-switch-target-wash-out 260ms ease-out forwards;
+}
+
+@keyframes magic-switch-target-breathe {
+  0%,
+  100% {
+    transform: scale(0.94);
+    opacity: 0.62;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+}
+
+@keyframes magic-switch-target-wash {
+  0%,
+  100% {
+    opacity: 0.5;
+  }
+  50% {
+    opacity: 0.95;
+  }
+}
+
+@keyframes magic-switch-target-confirm {
+  0% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+  40% {
+    transform: scale(1.22);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1.02);
+    opacity: 0.35;
+  }
+}
+
+@keyframes magic-switch-target-wash-out {
+  from {
+    opacity: 0.95;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+/* Hit layer: real HTML buttons, one per eligible pawn, so the tap target is a
+ * CSS-pixel box of at least 44 × 44 on phones. The layer itself is inert; only
+ * the buttons take pointer input, and both unmount with the selection. */
+.magic-switch-target-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  touch-action: manipulation;
+}
+
+.magic-switch-target-hit {
+  position: absolute;
+  display: block;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  border-radius: 50%;
+  pointer-events: auto;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  cursor: pointer;
+  outline: none;
+}
+
+.magic-switch-target-hit:focus-visible {
+  outline: 2px solid #d8fffa;
+  outline-offset: 2px;
+}
+
+
+/* ── Step 4 — fade the field out during the swap ─────────────────────────────
+ * The selection closes when the choice lands, but the rings must not vanish
+ * mid-air: they linger for the swap and fade out over the same window as the
+ * descending pawns. Only opacity moves, and the class is removed with the
+ * nodes, so a resting board keeps zero animated elements. */
+.magic-switch-target--fading .magic-switch-target__pulse {
+  animation: magic-switch-target-fade-out 420ms ease-out forwards;
+}
+
+.magic-switch-target--fading .magic-switch-target__wash {
+  animation: magic-switch-target-fade-out 420ms ease-out forwards;
+}
+
+@keyframes magic-switch-target-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .magic-switch-target__pulse,
+  .magic-switch-target__wash {
+    animation: none;
+    opacity: 0.9;
+  }
+  .magic-switch-target--confirmed .magic-switch-target__pulse,
+  .magic-switch-target--confirmed .magic-switch-target__wash {
+    animation: none;
+    opacity: 0.35;
+  }
+  /* Reduced motion still needs the swap's fade to actually fade: without a
+   * keyframed breathing loop there is nothing to interrupt, so the fade is a
+   * plain opacity transition instead. */
+  .magic-switch-target--fading .magic-switch-target__pulse,
+  .magic-switch-target--fading .magic-switch-target__wash {
+    animation: none;
+    opacity: 0;
+    transition: opacity 180ms ease-out;
+  }
+}

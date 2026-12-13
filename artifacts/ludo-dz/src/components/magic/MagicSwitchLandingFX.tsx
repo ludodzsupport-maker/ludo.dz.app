@@ -125,6 +125,13 @@ interface Props {
     durationMs: number,
     easing: string,
   ) => void;
+  /**
+   * Step 3: when present, the hold phase has no timer of its own — it keeps
+   * orbiting until this resolves with the chosen pawn id (or null for "no
+   * target"/abort). Step 4 plugs the swap in here without touching the FX.
+   * When absent, the profile's fixed holdMs applies exactly as before.
+   */
+  requestHoldChoice?: (() => Promise<string | null>) | null;
   onPhase: (
     phase: MagicSwitchLandingPhase,
     profile: MagicSwitchLandingProfile,
@@ -137,6 +144,12 @@ interface ActiveRun {
   id: number;
   speed: number;
   freezeAngle: MagicSwitchFreezeAngle | null;
+  /**
+   * Step 3: true while the hold phase waits for a player/computer choice.
+   * Such a run has no own hold timer and must NOT be cancelled by pause or by
+   * a viewport change — only by a real teardown (unmount / pagehide / abort).
+   */
+  choiceMode: boolean;
   completed: boolean;
   timers: Set<number>;
   frameId: number | null;
@@ -516,6 +529,7 @@ const MagicSwitchLandingFX = forwardRef<MagicSwitchLandingFXHandle, Props>(
       getPawnPosition,
       getBackLayerHost,
       setMarkerArrowOpacity,
+      requestHoldChoice,
       onPhase,
       onDone,
     },
@@ -635,10 +649,12 @@ const MagicSwitchLandingFX = forwardRef<MagicSwitchLandingFXHandle, Props>(
           return;
         }
 
+        const choiceMode = typeof requestHoldChoice === "function";
         const run: ActiveRun = {
           id,
           speed,
           freezeAngle: freeze,
+          choiceMode,
           completed: false,
           timers: new Set(),
           frameId: null,
@@ -731,91 +747,137 @@ const MagicSwitchLandingFX = forwardRef<MagicSwitchLandingFXHandle, Props>(
           run.frameId = window.requestAnimationFrame(pollFirstVisibleFrame);
         }
 
+        // A recording run ends when its environment changes (unchanged Step 2
+        // behaviour). A CHOICE run must survive every one of those events — a
+        // hidden tab, an address-bar resize or a rotation may not cancel the
+        // swap — so it only honours a real teardown (pagehide / unmount) and
+        // delegates pause/resume to the selection store.
         const abortForEnvironment = () => finish();
         const onVisibilityChange = () => {
-          if (document.visibilityState === "hidden") abortForEnvironment();
+          if (document.visibilityState === "hidden" && !run.choiceMode) abortForEnvironment();
         };
+        const onEnvironmentAbort = () => {
+          if (!run.choiceMode) abortForEnvironment();
+        };
+        const onPageHide = () => abortForEnvironment();
         document.addEventListener("visibilitychange", onVisibilityChange);
-        window.addEventListener("pagehide", abortForEnvironment);
-        window.addEventListener("resize", abortForEnvironment, { passive: true });
-        window.addEventListener("orientationchange", abortForEnvironment, {
+        window.addEventListener("pagehide", onPageHide);
+        window.addEventListener("resize", onEnvironmentAbort, { passive: true });
+        window.addEventListener("orientationchange", onEnvironmentAbort, {
           passive: true,
         });
         run.removeListeners = () => {
           document.removeEventListener("visibilitychange", onVisibilityChange);
-          window.removeEventListener("pagehide", abortForEnvironment);
-          window.removeEventListener("resize", abortForEnvironment);
-          window.removeEventListener("orientationchange", abortForEnvironment);
+          window.removeEventListener("pagehide", onPageHide);
+          window.removeEventListener("resize", onEnvironmentAbort);
+          window.removeEventListener("orientationchange", onEnvironmentAbort);
+        };
+
+        // ── Exit: identical for both hold modes ───────────────────────────
+        const beginExit = () => {
+          updatePhase("exit", id, speed);
+          run.animations.forEach((animation) => animation.stop());
+          run.animations = [];
+          if (profile.orbitEnabled) {
+            if (run.freezeAngle === null) {
+              // Pin the final pose to an exact whole revolution before handoff.
+              orbitAngle.set(orbit.revolutions * 360);
+            }
+            animateValue(orbitOpacity, 0, exitMs, profile.exitEase);
+            animateValue(
+              orbitScale,
+              orbit.startScale,
+              exitMs,
+              profile.exitEase,
+            );
+            setMarkerArrowOpacity(
+              1,
+              exitMs,
+              easingString(profile.exitEase),
+            );
+          }
+          animateValue(liftY, 0, exitMs, profile.exitEase);
+          animateValue(liftScale, 1, exitMs, profile.exitEase);
+        };
+        const finishExit = () => {
+          if (activeRunRef.current !== run || run.completed) return;
+          beginExit();
+          schedule(finish, exitMs);
+        };
+
+        // ── Hold: two modes, one shared orbit choreography ────────────────
+        // A choice-mode hold has no duration of its own; it keeps orbiting
+        // until the awaited promise resolves, then exits. Everything else
+        // (recording runs, no requestHoldChoice) keeps holdMs untouched.
+        const startHoldOrbit = (orbitRunMs: number) => {
+          if (!profile.orbitEnabled || orbitRunMs <= 0) return;
+          if (run.freezeAngle !== null) {
+            orbitAngle.set(run.freezeAngle);
+            emitTestTiming("freeze-angle", id, { angle: run.freezeAngle });
+            return;
+          }
+          const effectiveMs = Math.max(orbitRunMs, scaledDurationMs(orbit.rampMs, speed) * 2);
+          const rampMs = Math.min(
+            scaledDurationMs(orbit.rampMs, speed),
+            Math.floor(effectiveMs / 2),
+          );
+          const periodMs = scaledDurationMs(orbit.periodMs, speed);
+          const revolutionDegrees = orbit.revolutions * 360;
+          const rampDegrees = 0.5 * (360 / periodMs) * rampMs;
+          const cruiseDegrees = revolutionDegrees - 2 * rampDegrees;
+          const rampFraction = rampMs / effectiveMs;
+          addAnimation(
+            animate(
+              orbitAngle,
+              [
+                0,
+                rampDegrees,
+                rampDegrees + cruiseDegrees,
+                revolutionDegrees,
+              ],
+              {
+                duration: effectiveMs / 1000,
+                times: [0, rampFraction, 1 - rampFraction, 1],
+                ease: [
+                  orbit.accelerationEase,
+                  "linear",
+                  orbit.decelerationEase,
+                ],
+              },
+            ),
+          );
         };
 
         schedule(() => {
           updatePhase("hold", id, speed);
-          if (profile.orbitEnabled && profile.holdMs > 0) {
-            if (run.freezeAngle !== null) {
-              orbitAngle.set(run.freezeAngle);
-              emitTestTiming("freeze-angle", id, { angle: run.freezeAngle });
-            } else {
-              const rampMs = Math.min(
-                scaledDurationMs(orbit.rampMs, speed),
-                Math.floor(holdMs / 2),
-              );
-              const periodMs = scaledDurationMs(orbit.periodMs, speed);
-              const revolutionDegrees = orbit.revolutions * 360;
-              const rampDegrees = 0.5 * (360 / periodMs) * rampMs;
-              const cruiseDegrees = revolutionDegrees - 2 * rampDegrees;
-              const rampFraction = rampMs / holdMs;
-              addAnimation(
-                animate(
-                  orbitAngle,
-                  [
-                    0,
-                    rampDegrees,
-                    rampDegrees + cruiseDegrees,
-                    revolutionDegrees,
-                  ],
-                  {
-                    duration: holdMs / 1000,
-                    times: [0, rampFraction, 1 - rampFraction, 1],
-                    ease: [
-                      orbit.accelerationEase,
-                      "linear",
-                      orbit.decelerationEase,
-                    ],
-                  },
-                ),
-              );
-            }
+          if (choiceMode && requestHoldChoice) {
+            // Orbit for one planned revolution (or the full standard hold when
+            // slowed), then keep the ring alive on its final pose while the
+            // choice is pending. No timer, no polling, no per-frame React work.
+            const plannedHold = Math.max(holdMs, scaledDurationMs(orbit.periodMs, speed));
+            startHoldOrbit(plannedHold);
+            let settled = false;
+            const settleWith = (pid: string | null, why: string) => {
+              if (settled) return;
+              settled = true;
+              if (activeRunRef.current !== run || run.completed) return;
+              emitTestTiming("choice-resolved", id, { pid, source: why });
+              finishExit();
+            };
+            requestHoldChoice().then(
+              (pid) => settleWith(pid ?? null, "choice"),
+              () => settleWith(null, "choice-rejected"),
+            );
+            return;
           }
-
-          schedule(() => {
-            updatePhase("exit", id, speed);
-            run.animations.forEach((animation) => animation.stop());
-            run.animations = [];
-            if (profile.orbitEnabled) {
-              if (run.freezeAngle === null) {
-                // Pin the final pose to an exact whole revolution before handoff.
-                orbitAngle.set(orbit.revolutions * 360);
-              }
-              animateValue(orbitOpacity, 0, exitMs, profile.exitEase);
-              animateValue(
-                orbitScale,
-                orbit.startScale,
-                exitMs,
-                profile.exitEase,
-              );
-              setMarkerArrowOpacity(
-                1,
-                exitMs,
-                easingString(profile.exitEase),
-              );
-            }
-            animateValue(liftY, 0, exitMs, profile.exitEase);
-            animateValue(liftScale, 1, exitMs, profile.exitEase);
-            schedule(finish, exitMs);
-          }, holdMs);
+          if (profile.orbitEnabled && profile.holdMs > 0) startHoldOrbit(holdMs);
+          schedule(finishExit, holdMs);
         }, enterMs);
 
-        schedule(finish, failsafeMs);
+        // Choice mode owns its own end-of-run safety through the selection
+        // store (which fails safe to a mandatory target or an abort), so the
+        // fixed recording failsafe must not cut a legitimate pending choice.
+        if (!choiceMode) schedule(finish, failsafeMs);
       },
       [
         cell,
@@ -830,6 +892,7 @@ const MagicSwitchLandingFX = forwardRef<MagicSwitchLandingFXHandle, Props>(
         orbitScale,
         paused,
         profile,
+        requestHoldChoice,
         resetMotionValues,
         setMarkerArrowOpacity,
         updatePhase,
@@ -848,7 +911,9 @@ const MagicSwitchLandingFX = forwardRef<MagicSwitchLandingFXHandle, Props>(
     );
 
     useEffect(() => {
-      if (paused) cancelRef.current();
+      // A choice-mode hold is paused by the selection store, not cancelled:
+      // opening settings (or any other `paused` cause) must not dodge the swap.
+      if (paused && !activeRunRef.current?.choiceMode) cancelRef.current();
     }, [paused]);
 
     useEffect(
