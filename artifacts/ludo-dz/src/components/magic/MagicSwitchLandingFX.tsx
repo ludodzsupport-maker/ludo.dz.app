@@ -1,34 +1,62 @@
+import { createPortal } from "react-dom";
 import {
   forwardRef,
   useCallback,
   useEffect,
   useId,
   useImperativeHandle,
+  useLayoutEffect,
   useRef,
   useState,
-} from 'react';
-import { motion, useAnimationControls, useReducedMotion } from 'framer-motion';
+} from "react";
 import {
-  MAGIC_SWITCH_ARROW_BOTTOM,
-  MAGIC_SWITCH_ARROW_CENTRES,
-  MAGIC_SWITCH_ARROW_PALETTE,
-  MAGIC_SWITCH_ARROW_TOP,
-  MAGIC_SWITCH_ARROW_VIEWBOX_SIZE,
-} from './magic-switch-geometry';
-import './magic-switch-landing.css';
+  animate,
+  motion,
+  useMotionValue,
+  useReducedMotion,
+  type MotionValue,
+} from "framer-motion";
+import { MAGIC_SWITCH_ARROW_PALETTE } from "./magic-switch-geometry";
+import "./magic-switch-landing.css";
 
-export type MagicSwitchLandingPhase = 'idle' | 'enter' | 'hold' | 'exit';
+export type MagicSwitchLandingPhase = "idle" | "enter" | "hold" | "exit";
+export type MagicSwitchFreezeAngle = 0 | 90 | 180 | 270;
 
 /** The only tuning surface for the Switch landing effect. */
 export const MAGIC_SWITCH_LANDING_CONFIG = {
   failsafeMs: 7000,
-  overlaySizeCells: 2.2,
-  pawnClearanceRadiusCells: 0.45,
+  failsafeMarginMs: 1500,
+  orbit: {
+    centerYOffsetCells: 0.2,
+    radiusCells: 0.85,
+    perspectivePx: 120,
+    tiltDegrees: 68,
+    arcDegrees: 100,
+    orientationOffsetDegrees: 45,
+    arrowSeparationDegrees: 180,
+    bodyWidthCells: 0.105,
+    headWidthCells: 0.23,
+    headLengthCells: 0.19,
+    tailWidthExponent: 0.72,
+    pathStepDegrees: 3,
+    outlineWidthPx: 0.85,
+    highlightWidthPx: 0.65,
+    highlightOpacity: 0.92,
+    periodMs: 4000,
+    revolutions: 1,
+    rampMs: 600,
+    accelerationEase: [0.42, 0, 0.58, 0.58] as const,
+    decelerationEase: [0.42, 0.42, 0.58, 1] as const,
+    backOpacity: 0.55,
+    startScale: 0.4,
+    clipOverlapCells: 0.025,
+    layerBoundsMarginCells: 0.25,
+  },
   standard: {
     enterMs: 360,
     holdMs: 4500,
     exitMs: 360,
-    liftCells: 0.60,
+    liftCells: 0.6,
     liftScale: 1.06,
     swayDegrees: 7,
     swayPeriodMs: 1900,
@@ -37,15 +65,10 @@ export const MAGIC_SWITCH_LANDING_CONFIG = {
     bobCells: 0.078,
     bobPeriodMs: 2300,
     shadowScale: 0.78,
-    shadowOpacity: 0.20,
+    shadowOpacity: 0.2,
     shadowBreatheScale: 0.025,
     shadowBreatheOpacity: 0.04,
-    arrowOrbitRadiusCells: 0.65,
-    arrowOrbitScale: 0.72,
-    arrowOpacity: 0.92,
-    orbitDegrees: 360,
-    orbitMs: 4000,
-    orbitEase: [0.42, 0, 0.58, 1] as const,
+    orbitEnabled: true,
     enterEase: [0.16, 1, 0.3, 1] as const,
     exitEase: [0.4, 0, 0.2, 1] as const,
     swayEase: [0.42, 0, 0.58, 1] as const,
@@ -66,12 +89,7 @@ export const MAGIC_SWITCH_LANDING_CONFIG = {
     shadowOpacity: 0.72,
     shadowBreatheScale: 0,
     shadowBreatheOpacity: 0,
-    arrowOrbitRadiusCells: 0.65,
-    arrowOrbitScale: 0.72,
-    arrowOpacity: 0.38,
-    orbitDegrees: 360,
-    orbitMs: 0,
-    orbitEase: [0.42, 0, 0.58, 1] as const,
+    orbitEnabled: false,
     enterEase: [0.16, 1, 0.3, 1] as const,
     exitEase: [0.4, 0, 0.2, 1] as const,
     swayEase: [0.42, 0, 0.58, 1] as const,
@@ -84,7 +102,12 @@ export type MagicSwitchLandingProfile =
 
 export interface MagicSwitchLandingFXHandle {
   /** Starts immediately on a pre-mounted overlay. timeScale is a speed multiplier. */
-  start: (id: number, timeScale?: number) => void;
+  start: (
+    id: number,
+    pid: string,
+    requestedTimeScale?: number,
+    freezeAngle?: MagicSwitchFreezeAngle | null,
+  ) => void;
   /** Stops immediately and restores every animated value to its baseline. */
   cancel: () => void;
 }
@@ -95,7 +118,13 @@ interface Props {
   paused: boolean;
   timeScale: number;
   debugGeometry: boolean;
-  setMarkerArrowOpacity: (opacity: number, durationMs: number, easing: string) => void;
+  getPawnPosition: (pid: string) => readonly [number, number] | null;
+  getBackLayerHost: () => SVGGElement | null;
+  setMarkerArrowOpacity: (
+    opacity: number,
+    durationMs: number,
+    easing: string,
+  ) => void;
   onPhase: (
     phase: MagicSwitchLandingPhase,
     profile: MagicSwitchLandingProfile,
@@ -107,18 +136,37 @@ interface Props {
 interface ActiveRun {
   id: number;
   speed: number;
+  freezeAngle: MagicSwitchFreezeAngle | null;
   completed: boolean;
   timers: Set<number>;
   frameId: number | null;
+  animations: Array<{ stop: () => void }>;
   removeListeners: () => void;
 }
 
-const TEST_TIMING_ENABLED = import.meta.env.VITE_MAGIC_SWITCH_TEST === '1';
-function emitTestTiming(event: string, id: number, extra: Record<string, unknown> = {}) {
-  if (!TEST_TIMING_ENABLED || typeof window === 'undefined') return;
-  window.dispatchEvent(new CustomEvent('magic-switch-test-timing', {
-    detail: { event, id, at: performance.now(), ...extra },
-  }));
+interface Point {
+  x: number;
+  y: number;
+}
+
+interface OrbitArrowGeometry {
+  path: string;
+  highlightPath: string;
+}
+
+const TEST_TIMING_ENABLED = import.meta.env.VITE_MAGIC_SWITCH_TEST === "1";
+
+function emitTestTiming(
+  event: string,
+  id: number,
+  extra: Record<string, unknown> = {},
+) {
+  if (!TEST_TIMING_ENABLED || typeof window === "undefined") return;
+  window.dispatchEvent(
+    new CustomEvent("magic-switch-test-timing", {
+      detail: { event, id, at: performance.now(), ...extra },
+    }),
+  );
 }
 
 function safeTimeScale(value: number) {
@@ -130,456 +178,802 @@ function scaledDurationMs(durationMs: number, speed: number) {
 }
 
 function easingString(ease: readonly [number, number, number, number]) {
-  return `cubic-bezier(${ease.join(', ')})`;
+  return `cubic-bezier(${ease.join(", ")})`;
+}
+
+function fmt(value: number) {
+  return Number(value.toFixed(5));
 }
 
 /**
- * One pre-mounted controller in the unclipped board overlay. Pawn lift and
- * sway remain owned by PawnToken; the SVG overlay mirrors only the lift so it
- * stays centred on the Switch cell without inheriting the pawn's sway.
+ * Build one clockwise curved ribbon arrow. The paired copy is the same path
+ * rotated 180 degrees, so the two heads always chase in the same direction.
  */
-const MagicSwitchLandingFX = forwardRef<MagicSwitchLandingFXHandle, Props>(function MagicSwitchLandingFX({
-  cell,
+function createRingArrowGeometry(): OrbitArrowGeometry {
+  const orbit = MAGIC_SWITCH_LANDING_CONFIG.orbit;
+  const radius = orbit.radiusCells;
+  const startAngle =
+    ((orbit.orientationOffsetDegrees - orbit.arcDegrees / 2) * Math.PI) / 180;
+  const endAngle =
+    ((orbit.orientationOffsetDegrees + orbit.arcDegrees / 2) * Math.PI) / 180;
+  const headSweep = Math.min(
+    endAngle - startAngle,
+    orbit.headLengthCells / radius,
+  );
+  const bodyEndAngle = endAngle - headSweep;
+  const sampleCount = Math.max(
+    16,
+    Math.ceil(((bodyEndAngle - startAngle) * 180) / Math.PI / orbit.pathStepDegrees),
+  );
+  const pointAt = (angle: number): Point => ({
+    x: radius * Math.cos(angle),
+    y: radius * Math.sin(angle),
+  });
+  const radialAt = (angle: number): Point => ({
+    x: Math.cos(angle),
+    y: Math.sin(angle),
+  });
+  const pathPoint = (point: Point) => `${fmt(point.x)},${fmt(point.y)}`;
+  const outer: Point[] = [];
+  const inner: Point[] = [];
+
+  for (let index = 0; index <= sampleCount; index += 1) {
+    const t = index / sampleCount;
+    const angle = startAngle + (bodyEndAngle - startAngle) * t;
+    const point = pointAt(angle);
+    const radial = radialAt(angle);
+    const width = orbit.bodyWidthCells * Math.pow(t, orbit.tailWidthExponent);
+    outer.push({
+      x: point.x + (radial.x * width) / 2,
+      y: point.y + (radial.y * width) / 2,
+    });
+    inner.push({
+      x: point.x - (radial.x * width) / 2,
+      y: point.y - (radial.y * width) / 2,
+    });
+  }
+
+  const headBase = pointAt(bodyEndAngle);
+  const headRadial = radialAt(bodyEndAngle);
+  const headTip = pointAt(endAngle);
+  const headOuter = {
+    x: headBase.x + (headRadial.x * orbit.headWidthCells) / 2,
+    y: headBase.y + (headRadial.y * orbit.headWidthCells) / 2,
+  };
+  const headInner = {
+    x: headBase.x - (headRadial.x * orbit.headWidthCells) / 2,
+    y: headBase.y - (headRadial.y * orbit.headWidthCells) / 2,
+  };
+  const path = [
+    `M ${pathPoint(outer[0])}`,
+    ...outer.slice(1).map((point) => `L ${pathPoint(point)}`),
+    `L ${pathPoint(headOuter)}`,
+    `L ${pathPoint(headTip)}`,
+    `L ${pathPoint(headInner)}`,
+    ...inner
+      .slice(0, -1)
+      .reverse()
+      .map((point) => `L ${pathPoint(point)}`),
+    "Z",
+  ].join(" ");
+
+  // A fine highlight follows the outer edge of the shaft and stops before the
+  // arrowhead, echoing the marker's bright leading edge without a filter.
+  const highlightStartIndex = Math.max(2, Math.floor(sampleCount * 0.12));
+  const highlightEndIndex = Math.max(
+    highlightStartIndex + 2,
+    Math.floor(sampleCount * 0.88),
+  );
+  const highlightPath = [
+    `M ${pathPoint(outer[highlightStartIndex])}`,
+    ...outer
+      .slice(highlightStartIndex + 1, highlightEndIndex + 1)
+      .map((point) => `L ${pathPoint(point)}`),
+  ].join(" ");
+
+  return { path, highlightPath };
+}
+
+const ORBIT_ARROW = createRingArrowGeometry();
+type NumericMotionValue = MotionValue<number>;
+
+interface OrbitLayerProps {
+  layer: "back" | "front";
+  pawnPosition: readonly [number, number];
+  lightBoard: boolean;
+  phase: MagicSwitchLandingPhase;
+  gradientId: string;
+  orbitAngle: NumericMotionValue;
+  orbitOpacity: NumericMotionValue;
+  orbitScale: NumericMotionValue;
+  liftY: NumericMotionValue;
+  liftScale: NumericMotionValue;
+}
+
+/**
+ * One static half-clip containing a copy of the same spinning ring. The rear
+ * copy is portaled behind PawnToken; the front copy sits above the pawn.
+ */
+function MagicSwitchOrbitLayer({
+  layer,
+  pawnPosition,
   lightBoard,
-  paused,
-  timeScale,
-  debugGeometry,
-  setMarkerArrowOpacity,
-  onPhase,
-  onDone,
-}, ref) {
-  const reducedMotion = useReducedMotion() === true;
-  const profile: MagicSwitchLandingProfile = reducedMotion
-    ? MAGIC_SWITCH_LANDING_CONFIG.reduced
-    : MAGIC_SWITCH_LANDING_CONFIG.standard;
-  const [phase, setPhase] = useState<MagicSwitchLandingPhase>('idle');
-  const orbitControls = useAnimationControls();
-  const liftControls = useAnimationControls();
-  const firstArrowControls = useAnimationControls();
-  const secondArrowControls = useAnimationControls();
-  const fadeRef = useRef<SVGGElement | null>(null);
-  const fadeAnimationRef = useRef<Animation | null>(null);
-  const activeRunRef = useRef<ActiveRun | null>(null);
-  const startRef = useRef<(id: number, requestedTimeScale?: number) => void>(() => {});
-  const cancelRef = useRef<() => void>(() => {});
-  const timeScaleRef = useRef(timeScale);
-  const gradientId = `magic-switch-landing-${useId().replace(/:/g, '')}-fill`;
-  const clipId = `magic-switch-landing-${useId().replace(/:/g, '')}-clearance`;
-  timeScaleRef.current = timeScale;
-
-  const overlayCells = MAGIC_SWITCH_LANDING_CONFIG.overlaySizeCells;
-  const overlayUnits = overlayCells * MAGIC_SWITCH_ARROW_VIEWBOX_SIZE;
-  const overlayInsetUnits = (overlayCells - 1) * MAGIC_SWITCH_ARROW_VIEWBOX_SIZE / 2;
-  const overlayCenterUnits = overlayUnits / 2;
-  const overlayX = cell[1] + 0.5 - overlayCells / 2;
-  const overlayY = cell[0] + 0.5 - overlayCells / 2;
-  const markerArrowX = overlayInsetUnits;
-  const markerArrowY = overlayInsetUnits;
-  const orbitRadiusUnits = profile.arrowOrbitRadiusCells * MAGIC_SWITCH_ARROW_VIEWBOX_SIZE;
-  const firstArrowTarget = {
-    x: overlayCenterUnits + orbitRadiusUnits - (markerArrowX + MAGIC_SWITCH_ARROW_CENTRES.top[0]),
-    y: overlayCenterUnits - (markerArrowY + MAGIC_SWITCH_ARROW_CENTRES.top[1]),
-  };
-  const secondArrowTarget = {
-    x: overlayCenterUnits - orbitRadiusUnits - (markerArrowX + MAGIC_SWITCH_ARROW_CENTRES.bottom[0]),
-    y: overlayCenterUnits - (markerArrowY + MAGIC_SWITCH_ARROW_CENTRES.bottom[1]),
-  };
-  const palette = lightBoard ? MAGIC_SWITCH_ARROW_PALETTE.light : MAGIC_SWITCH_ARROW_PALETTE.dark;
-  const debugVisible = TEST_TIMING_ENABLED && debugGeometry;
-
-  const resetArrowControls = useCallback(() => {
-    fadeAnimationRef.current?.cancel();
-    fadeAnimationRef.current = null;
-    orbitControls.stop();
-    liftControls.stop();
-    firstArrowControls.stop();
-    secondArrowControls.stop();
-    if (fadeRef.current) fadeRef.current.style.opacity = '0';
-    orbitControls.set({ rotate: 0 });
-    liftControls.set({ y: 0, scale: 1 });
-    firstArrowControls.set({ x: 0, y: 0, scale: 1 });
-    secondArrowControls.set({ x: 0, y: 0, scale: 1 });
-    setMarkerArrowOpacity(1, 0, 'linear');
-  }, [firstArrowControls, liftControls, orbitControls, secondArrowControls, setMarkerArrowOpacity]);
-
-  const animateFade = useCallback((
-    from: number,
-    to: number,
-    durationMs: number,
-    ease: readonly [number, number, number, number],
-  ) => {
-    const element = fadeRef.current;
-    if (!element) return;
-    fadeAnimationRef.current?.cancel();
-    element.style.opacity = String(from);
-    if (typeof element.animate === 'function' && durationMs > 0) {
-      fadeAnimationRef.current = element.animate(
-        [{ opacity: from }, { opacity: to }],
-        {
-          duration: durationMs,
-          easing: easingString(ease),
-          fill: 'forwards',
-        },
-      );
-    } else {
-      element.style.opacity = String(to);
-      fadeAnimationRef.current = null;
-    }
-  }, []);
-
-  const updatePhase = useCallback((next: MagicSwitchLandingPhase, id: number, speed: number) => {
-    setPhase(next);
-    onPhase(next, profile, speed);
-    emitTestTiming('phase', id, { phase: next, timeScale: speed });
-  }, [onPhase, profile]);
-
-  const endRun = useCallback((run: ActiveRun, notifyDone: boolean) => {
-    if (run.completed) return;
-    run.completed = true;
-    run.timers.forEach(timer => window.clearTimeout(timer));
-    run.timers.clear();
-    if (run.frameId !== null) {
-      window.cancelAnimationFrame(run.frameId);
-      run.frameId = null;
-    }
-    run.removeListeners();
-    if (activeRunRef.current === run) activeRunRef.current = null;
-    resetArrowControls();
-    updatePhase('idle', run.id, run.speed);
-    if (notifyDone) onDone(run.id);
-  }, [onDone, resetArrowControls, updatePhase]);
-
-  const cancel = useCallback(() => {
-    const run = activeRunRef.current;
-    if (run) endRun(run, true);
-    else resetArrowControls();
-  }, [endRun, resetArrowControls]);
-  cancelRef.current = cancel;
-
-  const start = useCallback((id: number, requestedTimeScale?: number) => {
-    cancelRef.current();
-    const speed = safeTimeScale(requestedTimeScale ?? timeScaleRef.current);
-    if (paused || document.visibilityState === 'hidden') {
-      resetArrowControls();
-      onPhase('idle', profile, speed);
-      onDone(id);
-      return;
-    }
-
-    const run: ActiveRun = {
-      id,
-      speed,
-      completed: false,
-      timers: new Set(),
-      frameId: null,
-      removeListeners: () => {},
-    };
-    activeRunRef.current = run;
-    resetArrowControls();
-
-    const enterMs = scaledDurationMs(profile.enterMs, speed);
-    const holdMs = scaledDurationMs(profile.holdMs, speed);
-    const exitMs = scaledDurationMs(profile.exitMs, speed);
-    const plannedRunMs = profile.enterMs + profile.holdMs + profile.exitMs;
-    const failsafeMs = scaledDurationMs(
-      Math.max(MAGIC_SWITCH_LANDING_CONFIG.failsafeMs, plannedRunMs + 1500),
-      speed,
-    );
-    const enterTransition = { duration: enterMs / 1000, ease: profile.enterEase };
-
-    updatePhase('enter', id, speed);
-    setMarkerArrowOpacity(0, enterMs, easingString(profile.enterEase));
-    animateFade(0, profile.arrowOpacity, enterMs, profile.enterEase);
-    void liftControls.start({
-      y: -profile.liftCells,
-      scale: profile.liftScale,
-      transition: enterTransition,
-    });
-    void firstArrowControls.start({
-      x: firstArrowTarget.x,
-      y: firstArrowTarget.y,
-      scale: profile.arrowOrbitScale,
-      transition: enterTransition,
-    });
-    void secondArrowControls.start({
-      x: secondArrowTarget.x,
-      y: secondArrowTarget.y,
-      scale: profile.arrowOrbitScale,
-      transition: enterTransition,
-    });
-
-    if (TEST_TIMING_ENABLED) {
-      const firstFrameStart = performance.now();
-      let probeFrame = 0;
-      const pollFirstVisibleFrame = () => {
-        if (activeRunRef.current !== run || run.completed) return;
-        probeFrame += 1;
-        const opacity = fadeRef.current
-          ? Number(window.getComputedStyle(fadeRef.current).opacity)
-          : 0;
-        if (opacity > 0.001) {
-          emitTestTiming('first-visible-frame', id, {
-            opacity,
-            probeFrame,
-            latencyMs: performance.now() - firstFrameStart,
-          });
-          run.frameId = null;
-          return;
-        }
-        if (performance.now() - firstFrameStart < 1500) {
-          run.frameId = window.requestAnimationFrame(pollFirstVisibleFrame);
-        } else {
-          run.frameId = null;
-        }
-      };
-      run.frameId = window.requestAnimationFrame(pollFirstVisibleFrame);
-    }
-
-    const schedule = (callback: () => void, delayMs: number) => {
-      const timer = window.setTimeout(() => {
-        run.timers.delete(timer);
-        if (activeRunRef.current !== run || run.completed) return;
-        callback();
-      }, delayMs);
-      run.timers.add(timer);
-      return timer;
-    };
-    const finish = () => endRun(run, true);
-    const abortForEnvironment = () => finish();
-    const onVisibilityChange = () => {
-      if (document.visibilityState === 'hidden') abortForEnvironment();
-    };
-    document.addEventListener('visibilitychange', onVisibilityChange);
-    window.addEventListener('pagehide', abortForEnvironment);
-    window.addEventListener('resize', abortForEnvironment, { passive: true });
-    window.addEventListener('orientationchange', abortForEnvironment, { passive: true });
-    run.removeListeners = () => {
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-      window.removeEventListener('pagehide', abortForEnvironment);
-      window.removeEventListener('resize', abortForEnvironment);
-      window.removeEventListener('orientationchange', abortForEnvironment);
-    };
-
-    schedule(() => {
-      updatePhase('hold', id, speed);
-      if (profile.orbitMs > 0) {
-        void orbitControls.start({
-          rotate: profile.orbitDegrees,
-          transition: {
-            duration: scaledDurationMs(profile.orbitMs, speed) / 1000,
-            ease: profile.orbitEase,
-            repeat: Infinity,
-          },
-        });
-      }
-      schedule(() => {
-        updatePhase('exit', id, speed);
-        const currentOpacity = fadeRef.current
-          ? Number(window.getComputedStyle(fadeRef.current).opacity)
-          : profile.arrowOpacity;
-        setMarkerArrowOpacity(1, exitMs, easingString(profile.exitEase));
-        animateFade(currentOpacity, 0, exitMs, profile.exitEase);
-        const exitTransition = { duration: exitMs / 1000, ease: profile.exitEase };
-        orbitControls.stop();
-        void orbitControls.start({ rotate: 0, transition: exitTransition });
-        void liftControls.start({ y: 0, scale: 1, transition: exitTransition });
-        void firstArrowControls.start({ x: 0, y: 0, scale: 1, transition: exitTransition });
-        void secondArrowControls.start({ x: 0, y: 0, scale: 1, transition: exitTransition });
-        schedule(finish, exitMs);
-      }, holdMs);
-    }, enterMs);
-
-    schedule(finish, failsafeMs);
-  }, [
-    animateFade,
-    endRun,
-    firstArrowControls,
-    firstArrowTarget.x,
-    firstArrowTarget.y,
-    liftControls,
-    onDone,
-    onPhase,
-    orbitControls,
-    paused,
-    profile,
-    resetArrowControls,
-    secondArrowControls,
-    secondArrowTarget.x,
-    secondArrowTarget.y,
-    setMarkerArrowOpacity,
-    updatePhase,
-  ]);
-  startRef.current = start;
-
-  useImperativeHandle(ref, () => ({
-    start: (id, requestedTimeScale) => startRef.current(id, requestedTimeScale),
-    cancel: () => cancelRef.current(),
-  }), []);
-
-  useEffect(() => {
-    if (paused) cancelRef.current();
-  }, [paused]);
-
-  useEffect(() => () => {
-    const run = activeRunRef.current;
-    if (run) endRun(run, false);
-    resetArrowControls();
-  }, [endRun, resetArrowControls]);
-
-  const debugCenter = overlayCenterUnits;
-  const debugRadius = profile.arrowOrbitRadiusCells * MAGIC_SWITCH_ARROW_VIEWBOX_SIZE;
-  const debugClearance = MAGIC_SWITCH_LANDING_CONFIG.pawnClearanceRadiusCells * MAGIC_SWITCH_ARROW_VIEWBOX_SIZE;
+  phase,
+  gradientId,
+  orbitAngle,
+  orbitOpacity,
+  orbitScale,
+  liftY,
+  liftScale,
+}: OrbitLayerProps) {
+  const isBack = layer === "back";
+  const orbit = MAGIC_SWITCH_LANDING_CONFIG.orbit;
+  const palette = lightBoard
+    ? MAGIC_SWITCH_ARROW_PALETTE.light
+    : MAGIC_SWITCH_ARROW_PALETTE.dark;
+  const active = phase !== "idle";
+  const extent = orbit.radiusCells + orbit.layerBoundsMarginCells;
+  const overlap = orbit.clipOverlapCells;
+  const clipY = isBack ? -extent : -overlap;
+  const clipHeight = extent + overlap;
+  const clipViewBoxY = clipY;
 
   return (
     <motion.g
-      animate={liftControls}
-      initial={{ y: 0, scale: 1 }}
+      className="magic-switch-landing__layer"
+      data-testid={
+        TEST_TIMING_ENABLED
+          ? isBack
+            ? "magic-switch-orbit-back-layer"
+            : "magic-switch-landing-overlay"
+          : undefined
+      }
+      data-phase={TEST_TIMING_ENABLED ? phase : undefined}
+      data-orbit-anchor-x={TEST_TIMING_ENABLED ? pawnPosition[0] : undefined}
+      data-orbit-anchor-y={TEST_TIMING_ENABLED ? pawnPosition[1] : undefined}
       style={{
-        transformBox: 'fill-box',
-        transformOrigin: '50% 50%',
-        willChange: phase === 'idle' ? undefined : 'transform',
+        y: liftY,
+        scale: liftScale,
+        transformBox: "fill-box",
+        transformOrigin: "50% 50%",
+        willChange: active ? "transform" : undefined,
       }}
       pointerEvents="none"
+      aria-hidden="true"
     >
-      <svg
-        x={overlayX}
-        y={overlayY}
-        width={overlayCells}
-        height={overlayCells}
-        viewBox={`0 0 ${overlayUnits} ${overlayUnits}`}
-        overflow="visible"
-        pointerEvents="none"
-        aria-hidden="true"
-        data-phase={phase}
-        data-testid="magic-switch-landing-overlay"
-        className="magic-switch-landing"
-        style={{ overflow: 'visible', pointerEvents: 'none' }}
+      <g
+        transform={`translate(${pawnPosition[0]} ${pawnPosition[1] + orbit.centerYOffsetCells})`}
       >
-        <defs>
-          <linearGradient id={gradientId} x1="0" y1="0" x2="1" y2="1">
-            <stop stopColor={palette.start}/>
-            <stop offset="1" stopColor={palette.end}/>
-          </linearGradient>
-          <clipPath id={clipId} clipPathUnits="userSpaceOnUse">
-            <path
-              d={`M0 0 H${overlayUnits} V${overlayUnits} H0 Z M${debugCenter - debugClearance},${debugCenter} a${debugClearance},${debugClearance} 0 1,0 ${debugClearance * 2},0 a${debugClearance},${debugClearance} 0 1,0 ${-debugClearance * 2},0`}
-              clipRule="evenodd"
-            />
-          </clipPath>
-        </defs>
-        <g
-          ref={fadeRef}
-          style={{ opacity: 0 }}
-          className="magic-switch-landing__fade"
-          clipPath={`url(#${clipId})`}
-          pointerEvents="none"
+        <svg
+          className="magic-switch-landing__perspective"
+          data-testid={
+            TEST_TIMING_ENABLED
+              ? `magic-switch-orbit-perspective-${layer}`
+              : undefined
+          }
+          x={-extent}
+          y={-extent}
+          width={extent * 2}
+          height={extent * 2}
+          viewBox={`${-extent} ${-extent} ${extent * 2} ${extent * 2}`}
+          preserveAspectRatio="none"
+          overflow="visible"
+          style={{
+            transform: `perspective(${orbit.perspectivePx}px) rotateX(${orbit.tiltDegrees}deg)`,
+            transformBox: "fill-box",
+            transformOrigin: "50% 50%",
+            transformStyle: "preserve-3d",
+            willChange: active ? "transform" : undefined,
+          }}
+          aria-hidden="true"
         >
-          <motion.g
-            animate={orbitControls}
-            initial={{ rotate: 0 }}
-            className="magic-switch-landing__orbit"
-            style={{
-              transformBox: 'view-box',
-              transformOrigin: '50% 50%',
-              willChange: phase === 'idle' ? undefined : 'transform',
-            }}
-            pointerEvents="none"
+          <defs>
+            <linearGradient
+              id={gradientId}
+              gradientUnits="userSpaceOnUse"
+              x1={-orbit.radiusCells}
+              y1={-orbit.radiusCells}
+              x2={orbit.radiusCells}
+              y2={orbit.radiusCells}
+            >
+              <stop stopColor={palette.start} />
+              <stop offset="1" stopColor={palette.end} />
+            </linearGradient>
+          </defs>
+          <svg
+            className="magic-switch-landing__clip"
+            data-testid={
+              TEST_TIMING_ENABLED
+                ? `magic-switch-orbit-${layer}-clip`
+                : undefined
+            }
+            x={-extent}
+            y={clipY}
+            width={extent * 2}
+            height={clipHeight}
+            viewBox={`${-extent} ${clipViewBoxY} ${extent * 2} ${clipHeight}`}
+            preserveAspectRatio="none"
+            overflow="hidden"
+            opacity={isBack ? orbit.backOpacity : 1}
+            aria-hidden="true"
           >
-            <g transform={`translate(${markerArrowX} ${markerArrowY})`} pointerEvents="none">
+            <motion.g
+              data-testid={
+                TEST_TIMING_ENABLED
+                  ? `magic-switch-orbit-ring-${layer}`
+                  : undefined
+              }
+              style={{
+                scale: orbitScale,
+                opacity: orbitOpacity,
+                transformBox: "fill-box",
+                transformOrigin: "50% 50%",
+                willChange: active ? "transform, opacity" : undefined,
+              }}
+              pointerEvents="none"
+            >
               <motion.g
-                animate={firstArrowControls}
-                initial={{ x: 0, y: 0, scale: 1 }}
-                className="magic-switch-landing__arrow"
-                style={{ transformBox: 'fill-box', transformOrigin: '50% 50%' }}
+                className="magic-switch-landing__rotation"
+                data-testid={
+                  TEST_TIMING_ENABLED
+                    ? `magic-switch-orbit-rotation-${layer}`
+                    : undefined
+                }
+                style={{
+                  rotate: orbitAngle,
+                  transformBox: "fill-box",
+                  transformOrigin: "50% 50%",
+                  willChange: active ? "transform" : undefined,
+                }}
                 pointerEvents="none"
               >
-                <path
-                  d={MAGIC_SWITCH_ARROW_TOP}
-                  fill={`url(#${gradientId})`}
-                  stroke={palette.stroke}
-                  strokeWidth={lightBoard ? '2.5' : '1.5'}
-                  strokeLinejoin="round"
-                />
-                {lightBoard && (
+                <g
+                  data-testid={
+                    TEST_TIMING_ENABLED
+                      ? `magic-switch-orbit-svg-${layer}`
+                      : undefined
+                  }
+                  data-arc-degrees={
+                    TEST_TIMING_ENABLED ? orbit.arcDegrees : undefined
+                  }
+                  data-arrow-separation-degrees={
+                    TEST_TIMING_ENABLED
+                      ? orbit.arrowSeparationDegrees
+                      : undefined
+                  }
+                >
                   <path
-                    d={MAGIC_SWITCH_ARROW_TOP}
+                    data-testid={
+                      TEST_TIMING_ENABLED
+                        ? `magic-switch-orbit-arrow-a-${layer}`
+                        : undefined
+                    }
+                    d={ORBIT_ARROW.path}
+                    fill={`url(#${gradientId})`}
+                    stroke={palette.stroke}
+                    strokeWidth={orbit.outlineWidthPx}
+                    strokeLinejoin="round"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                  <path
+                    d={ORBIT_ARROW.highlightPath}
                     fill="none"
                     stroke={MAGIC_SWITCH_ARROW_PALETTE.highlight}
-                    strokeWidth="0.8"
+                    strokeWidth={orbit.highlightWidthPx}
+                    strokeLinecap="round"
                     strokeLinejoin="round"
+                    opacity={orbit.highlightOpacity}
+                    vectorEffect="non-scaling-stroke"
                   />
-                )}
+                  <g transform={`rotate(${orbit.arrowSeparationDegrees})`}>
+                    <path
+                      data-testid={
+                        TEST_TIMING_ENABLED
+                          ? `magic-switch-orbit-arrow-b-${layer}`
+                          : undefined
+                      }
+                      d={ORBIT_ARROW.path}
+                      fill={`url(#${gradientId})`}
+                      stroke={palette.stroke}
+                      strokeWidth={orbit.outlineWidthPx}
+                      strokeLinejoin="round"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                    <path
+                      d={ORBIT_ARROW.highlightPath}
+                      fill="none"
+                      stroke={MAGIC_SWITCH_ARROW_PALETTE.highlight}
+                      strokeWidth={orbit.highlightWidthPx}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      opacity={orbit.highlightOpacity}
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  </g>
+                </g>
               </motion.g>
-              <motion.g
-                animate={secondArrowControls}
-                initial={{ x: 0, y: 0, scale: 1 }}
-                className="magic-switch-landing__arrow"
-                style={{ transformBox: 'fill-box', transformOrigin: '50% 50%' }}
-                pointerEvents="none"
-              >
-                <path
-                  d={MAGIC_SWITCH_ARROW_BOTTOM}
-                  fill={`url(#${gradientId})`}
-                  stroke={palette.stroke}
-                  strokeWidth={lightBoard ? '2.5' : '1.5'}
-                  strokeLinejoin="round"
-                />
-                {lightBoard && (
-                  <path
-                    d={MAGIC_SWITCH_ARROW_BOTTOM}
-                    fill="none"
-                    stroke={MAGIC_SWITCH_ARROW_PALETTE.highlight}
-                    strokeWidth="0.8"
-                    strokeLinejoin="round"
-                  />
-                )}
-              </motion.g>
-            </g>
-          </motion.g>
-        </g>
-        {debugVisible && (
-          <g
-            data-testid="magic-switch-orbit-debug"
-            className="magic-switch-landing__debug"
-            fill="none"
-            pointerEvents="none"
-          >
-            <rect
-              x="0.5"
-              y="0.5"
-              width={overlayUnits - 1}
-              height={overlayUnits - 1}
-              stroke="#FF42D0"
-              strokeWidth="1.5"
-              strokeDasharray="6 4"
-            />
-            <circle
-              cx={debugCenter}
-              cy={debugCenter}
-              r={debugRadius}
-              stroke="#FFD166"
-              strokeWidth="1.5"
-              strokeDasharray="6 4"
-            />
-            <circle
-              cx={debugCenter}
-              cy={debugCenter}
-              r={debugClearance}
-              stroke="#7EE7FF"
-              strokeWidth="1.5"
-              strokeDasharray="3 3"
-            />
-            <path
-              d={`M${debugCenter - 7},${debugCenter} H${debugCenter + 7} M${debugCenter},${debugCenter - 7} V${debugCenter + 7}`}
-              stroke="#FFFFFF"
-              strokeWidth="2"
-            />
-            <circle cx={debugCenter} cy={debugCenter} r="2.5" fill="#FF42D0" stroke="none"/>
-          </g>
-        )}
-      </svg>
+            </motion.g>
+          </svg>
+        </svg>
+      </g>
     </motion.g>
   );
-});
+}
+
+/**
+ * Pre-mounted controller, so a landing never waits for a React phase render.
+ * The pawn owns its existing lift/sway; the ring mirrors lift/scale only and
+ * stays at the resolved pawn anchor instead of following sway rotation.
+ */
+const MagicSwitchLandingFX = forwardRef<MagicSwitchLandingFXHandle, Props>(
+  function MagicSwitchLandingFX(
+    {
+      cell,
+      lightBoard,
+      paused,
+      timeScale,
+      debugGeometry,
+      getPawnPosition,
+      getBackLayerHost,
+      setMarkerArrowOpacity,
+      onPhase,
+      onDone,
+    },
+    ref,
+  ) {
+    const reducedMotion = useReducedMotion() === true;
+    const profile: MagicSwitchLandingProfile = reducedMotion
+      ? MAGIC_SWITCH_LANDING_CONFIG.reduced
+      : MAGIC_SWITCH_LANDING_CONFIG.standard;
+    const [phase, setPhase] = useState<MagicSwitchLandingPhase>("idle");
+    const [pawnPosition, setPawnPosition] = useState<readonly [number, number]>(
+      [cell[1] + 0.5, cell[0] + 0.5],
+    );
+    const [backLayerHost, setBackLayerHost] = useState<SVGGElement | null>(
+      null,
+    );
+    const orbitAngle = useMotionValue(0);
+    const orbitOpacity = useMotionValue(0);
+    const orbitScale = useMotionValue(MAGIC_SWITCH_LANDING_CONFIG.orbit.startScale);
+    const liftY = useMotionValue(0);
+    const liftScale = useMotionValue(1);
+    const activeRunRef = useRef<ActiveRun | null>(null);
+    const startRef = useRef<
+      (
+        id: number,
+        pid: string,
+        requestedTimeScale?: number,
+        requestedFreezeAngle?: MagicSwitchFreezeAngle | null,
+      ) => void
+    >(() => {});
+    const cancelRef = useRef<() => void>(() => {});
+    const timeScaleRef = useRef(timeScale);
+    const gradientBase = `magic-switch-landing-${useId().replace(/:/g, "")}`;
+    timeScaleRef.current = timeScale;
+
+    const debugVisible = TEST_TIMING_ENABLED && debugGeometry;
+
+    useLayoutEffect(() => {
+      const host = getBackLayerHost();
+      if (host) setBackLayerHost(host);
+    }, [getBackLayerHost]);
+
+    const resetMotionValues = useCallback(() => {
+      orbitAngle.stop();
+      orbitOpacity.stop();
+      orbitScale.stop();
+      liftY.stop();
+      liftScale.stop();
+      orbitAngle.set(0);
+      orbitOpacity.set(0);
+      orbitScale.set(MAGIC_SWITCH_LANDING_CONFIG.orbit.startScale);
+      liftY.set(0);
+      liftScale.set(1);
+      setMarkerArrowOpacity(1, 0, "linear");
+    }, [liftScale, liftY, orbitAngle, orbitOpacity, orbitScale, setMarkerArrowOpacity]);
+
+    const updatePhase = useCallback(
+      (next: MagicSwitchLandingPhase, id: number, speed: number) => {
+        setPhase(next);
+        onPhase(next, profile, speed);
+        emitTestTiming("phase", id, { phase: next, timeScale: speed });
+      },
+      [onPhase, profile],
+    );
+
+    const endRun = useCallback(
+      (run: ActiveRun, notifyDone: boolean) => {
+        if (run.completed) return;
+        run.completed = true;
+        run.timers.forEach((timer) => window.clearTimeout(timer));
+        run.timers.clear();
+        run.animations.forEach((animation) => animation.stop());
+        run.animations = [];
+        if (run.frameId !== null) {
+          window.cancelAnimationFrame(run.frameId);
+          run.frameId = null;
+        }
+        run.removeListeners();
+        if (activeRunRef.current === run) activeRunRef.current = null;
+        resetMotionValues();
+        updatePhase("idle", run.id, run.speed);
+        if (notifyDone) onDone(run.id);
+      },
+      [onDone, resetMotionValues, updatePhase],
+    );
+
+    const cancel = useCallback(() => {
+      const run = activeRunRef.current;
+      if (run) endRun(run, true);
+      else resetMotionValues();
+    }, [endRun, resetMotionValues]);
+    cancelRef.current = cancel;
+
+    const start = useCallback(
+      (
+        id: number,
+        pid: string,
+        requestedTimeScale?: number,
+        requestedFreezeAngle?: MagicSwitchFreezeAngle | null,
+      ) => {
+        cancelRef.current();
+        const speed = safeTimeScale(requestedTimeScale ?? timeScaleRef.current);
+        const anchor =
+          getPawnPosition(pid) ?? ([cell[1] + 0.5, cell[0] + 0.5] as const);
+        setPawnPosition(anchor);
+        const freeze = TEST_TIMING_ENABLED &&
+          (requestedFreezeAngle === 0 || requestedFreezeAngle === 90 ||
+            requestedFreezeAngle === 180 || requestedFreezeAngle === 270)
+          ? requestedFreezeAngle
+          : null;
+
+        if (paused || document.visibilityState === "hidden") {
+          resetMotionValues();
+          setPhase("idle");
+          onPhase("idle", profile, speed);
+          onDone(id);
+          return;
+        }
+
+        const run: ActiveRun = {
+          id,
+          speed,
+          freezeAngle: freeze,
+          completed: false,
+          timers: new Set(),
+          frameId: null,
+          animations: [],
+          removeListeners: () => {},
+        };
+        activeRunRef.current = run;
+        resetMotionValues();
+
+        const enterMs = scaledDurationMs(profile.enterMs, speed);
+        const holdMs = scaledDurationMs(profile.holdMs, speed);
+        const exitMs = scaledDurationMs(profile.exitMs, speed);
+        const plannedRunMs = profile.enterMs + profile.holdMs + profile.exitMs;
+        const failsafeMs = scaledDurationMs(
+          Math.max(
+            MAGIC_SWITCH_LANDING_CONFIG.failsafeMs,
+            plannedRunMs + MAGIC_SWITCH_LANDING_CONFIG.failsafeMarginMs,
+          ),
+          speed,
+        );
+        const orbit = MAGIC_SWITCH_LANDING_CONFIG.orbit;
+
+        const schedule = (callback: () => void, delayMs: number) => {
+          const timer = window.setTimeout(() => {
+            run.timers.delete(timer);
+            if (activeRunRef.current !== run || run.completed) return;
+            callback();
+          }, delayMs);
+          run.timers.add(timer);
+          return timer;
+        };
+        const addAnimation = (animation: { stop: () => void }) => {
+          run.animations.push(animation);
+          return animation;
+        };
+        const animateValue = (
+          value: MotionValue<number>,
+          target: number,
+          durationMs: number,
+          ease: readonly [number, number, number, number],
+          delayMs = 0,
+        ) => {
+          const begin = () => {
+            if (activeRunRef.current !== run || run.completed) return;
+            if (durationMs <= 0) value.set(target);
+            else
+              addAnimation(
+                animate(value, target, { duration: durationMs / 1000, ease }),
+              );
+          };
+          if (delayMs > 0) schedule(begin, delayMs);
+          else begin();
+        };
+        const finish = () => endRun(run, true);
+
+        updatePhase("enter", id, speed);
+        if (profile.orbitEnabled) {
+          setMarkerArrowOpacity(0, enterMs, easingString(profile.enterEase));
+          animateValue(orbitScale, 1, enterMs, profile.enterEase);
+          animateValue(orbitOpacity, 1, enterMs, profile.enterEase);
+        } else {
+          setMarkerArrowOpacity(1, 0, "linear");
+        }
+
+        animateValue(liftY, -profile.liftCells, enterMs, profile.enterEase);
+        animateValue(liftScale, profile.liftScale, enterMs, profile.enterEase);
+
+        if (TEST_TIMING_ENABLED) {
+          const firstFrameStart = performance.now();
+          let probeFrame = 0;
+          const pollFirstVisibleFrame = () => {
+            if (activeRunRef.current !== run || run.completed) return;
+            probeFrame += 1;
+            const opacity = orbitOpacity.get();
+            if (opacity > 0.001) {
+              emitTestTiming("first-visible-frame", id, {
+                opacity,
+                probeFrame,
+                latencyMs: performance.now() - firstFrameStart,
+              });
+              run.frameId = null;
+              return;
+            }
+            if (performance.now() - firstFrameStart < 1500) {
+              run.frameId = window.requestAnimationFrame(pollFirstVisibleFrame);
+            } else {
+              run.frameId = null;
+            }
+          };
+          run.frameId = window.requestAnimationFrame(pollFirstVisibleFrame);
+        }
+
+        const abortForEnvironment = () => finish();
+        const onVisibilityChange = () => {
+          if (document.visibilityState === "hidden") abortForEnvironment();
+        };
+        document.addEventListener("visibilitychange", onVisibilityChange);
+        window.addEventListener("pagehide", abortForEnvironment);
+        window.addEventListener("resize", abortForEnvironment, { passive: true });
+        window.addEventListener("orientationchange", abortForEnvironment, {
+          passive: true,
+        });
+        run.removeListeners = () => {
+          document.removeEventListener("visibilitychange", onVisibilityChange);
+          window.removeEventListener("pagehide", abortForEnvironment);
+          window.removeEventListener("resize", abortForEnvironment);
+          window.removeEventListener("orientationchange", abortForEnvironment);
+        };
+
+        schedule(() => {
+          updatePhase("hold", id, speed);
+          if (profile.orbitEnabled && profile.holdMs > 0) {
+            if (run.freezeAngle !== null) {
+              orbitAngle.set(run.freezeAngle);
+              emitTestTiming("freeze-angle", id, { angle: run.freezeAngle });
+            } else {
+              const rampMs = Math.min(
+                scaledDurationMs(orbit.rampMs, speed),
+                Math.floor(holdMs / 2),
+              );
+              const periodMs = scaledDurationMs(orbit.periodMs, speed);
+              const revolutionDegrees = orbit.revolutions * 360;
+              const rampDegrees = 0.5 * (360 / periodMs) * rampMs;
+              const cruiseDegrees = revolutionDegrees - 2 * rampDegrees;
+              const rampFraction = rampMs / holdMs;
+              addAnimation(
+                animate(
+                  orbitAngle,
+                  [
+                    0,
+                    rampDegrees,
+                    rampDegrees + cruiseDegrees,
+                    revolutionDegrees,
+                  ],
+                  {
+                    duration: holdMs / 1000,
+                    times: [0, rampFraction, 1 - rampFraction, 1],
+                    ease: [
+                      orbit.accelerationEase,
+                      "linear",
+                      orbit.decelerationEase,
+                    ],
+                  },
+                ),
+              );
+            }
+          }
+
+          schedule(() => {
+            updatePhase("exit", id, speed);
+            run.animations.forEach((animation) => animation.stop());
+            run.animations = [];
+            if (profile.orbitEnabled) {
+              if (run.freezeAngle === null) {
+                // Pin the final pose to an exact whole revolution before handoff.
+                orbitAngle.set(orbit.revolutions * 360);
+              }
+              animateValue(orbitOpacity, 0, exitMs, profile.exitEase);
+              animateValue(
+                orbitScale,
+                orbit.startScale,
+                exitMs,
+                profile.exitEase,
+              );
+              setMarkerArrowOpacity(
+                1,
+                exitMs,
+                easingString(profile.exitEase),
+              );
+            }
+            animateValue(liftY, 0, exitMs, profile.exitEase);
+            animateValue(liftScale, 1, exitMs, profile.exitEase);
+            schedule(finish, exitMs);
+          }, holdMs);
+        }, enterMs);
+
+        schedule(finish, failsafeMs);
+      },
+      [
+        cell,
+        endRun,
+        getPawnPosition,
+        liftScale,
+        liftY,
+        onDone,
+        onPhase,
+        orbitAngle,
+        orbitOpacity,
+        orbitScale,
+        paused,
+        profile,
+        resetMotionValues,
+        setMarkerArrowOpacity,
+        updatePhase,
+      ],
+    );
+    startRef.current = start;
+
+    useImperativeHandle(
+      ref,
+      () => ({
+        start: (id, pid, requestedTimeScale, requestedFreezeAngle) =>
+          startRef.current(id, pid, requestedTimeScale, requestedFreezeAngle),
+        cancel: () => cancelRef.current(),
+      }),
+      [],
+    );
+
+    useEffect(() => {
+      if (paused) cancelRef.current();
+    }, [paused]);
+
+    useEffect(
+      () => () => {
+        const run = activeRunRef.current;
+        if (run) endRun(run, false);
+        resetMotionValues();
+      },
+      [endRun, resetMotionValues],
+    );
+
+    const orbit = MAGIC_SWITCH_LANDING_CONFIG.orbit;
+    const frontGradientId = `${gradientBase}-front-fill`;
+    const backGradientId = `${gradientBase}-back-fill`;
+    const debugExtent = orbit.radiusCells + orbit.layerBoundsMarginCells;
+    const debugLayer = debugVisible ? (
+      <g
+        data-testid="magic-switch-orbit-debug"
+        className="magic-switch-landing__debug"
+        pointerEvents="none"
+      >
+        <g
+          transform={`translate(${pawnPosition[0]} ${pawnPosition[1] + orbit.centerYOffsetCells})`}
+        >
+          <motion.g
+            style={{
+              y: liftY,
+              scale: liftScale,
+              transformBox: "fill-box",
+              transformOrigin: "50% 50%",
+            }}
+          >
+            <svg
+              x={-debugExtent}
+              y={-debugExtent}
+              width={debugExtent * 2}
+              height={debugExtent * 2}
+              viewBox={`${-debugExtent} ${-debugExtent} ${debugExtent * 2} ${debugExtent * 2}`}
+              preserveAspectRatio="none"
+              overflow="visible"
+              className="magic-switch-landing__perspective"
+              style={{
+                transform: `perspective(${orbit.perspectivePx}px) rotateX(${orbit.tiltDegrees}deg)`,
+                transformBox: "fill-box",
+                transformOrigin: "50% 50%",
+                transformStyle: "preserve-3d",
+              }}
+              aria-hidden="true"
+            >
+              <ellipse
+                data-testid="magic-switch-orbit-debug-ellipse"
+                cx="0"
+                cy="0"
+                rx={orbit.radiusCells}
+                ry={orbit.radiusCells}
+                fill="none"
+                stroke="#FFD166"
+                strokeWidth="1.1"
+                strokeDasharray="3 2"
+                vectorEffect="non-scaling-stroke"
+              />
+              <circle
+                data-testid="magic-switch-orbit-debug-ring-center"
+                cx="0"
+                cy="0"
+                r="0.035"
+                fill="#FF42D0"
+                stroke="#FFFFFF"
+                strokeWidth="0.7"
+                vectorEffect="non-scaling-stroke"
+              />
+            </svg>
+          </motion.g>
+        </g>
+        <g transform={`translate(${pawnPosition[0]} ${pawnPosition[1]})`}>
+          <path
+            data-testid="magic-switch-orbit-debug-pawn-center"
+            d="M -0.075 0 H 0.075 M 0 -0.075 V 0.075"
+            fill="none"
+            stroke="#FFFFFF"
+            strokeWidth="1.1"
+            vectorEffect="non-scaling-stroke"
+          />
+          <circle cx="0" cy="0" r="0.025" fill="#FFFFFF" stroke="none" />
+        </g>
+      </g>
+    ) : null;
+
+    const backLayer = backLayerHost
+      ? createPortal(
+          <MagicSwitchOrbitLayer
+            layer="back"
+            pawnPosition={pawnPosition}
+            lightBoard={lightBoard}
+            phase={phase}
+            gradientId={backGradientId}
+            orbitAngle={orbitAngle}
+            orbitOpacity={orbitOpacity}
+            orbitScale={orbitScale}
+            liftY={liftY}
+            liftScale={liftScale}
+          />,
+          backLayerHost,
+        )
+      : null;
+
+    return (
+      <>
+        <MagicSwitchOrbitLayer
+          layer="front"
+          pawnPosition={pawnPosition}
+          lightBoard={lightBoard}
+          phase={phase}
+          gradientId={frontGradientId}
+          orbitAngle={orbitAngle}
+          orbitOpacity={orbitOpacity}
+          orbitScale={orbitScale}
+          liftY={liftY}
+          liftScale={liftScale}
+        />
+        {debugLayer}
+        {backLayer}
+      </>
+    );
+  },
+);
 
 export default MagicSwitchLandingFX;

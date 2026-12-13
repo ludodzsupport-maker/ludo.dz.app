@@ -28,6 +28,7 @@ import { createMagicGatePlacement, createMagicGatePlacementSafe, MAGIC_GATE_INIT
 import { applyMagicGatePostMove, applyMagicPostMove, applyRedBackwardMove, computeRedBackwardTarget, resolveMagicForcedMove } from '../lib/magic/magic-post-move';
 import type { GameConfig } from './GameConfigOverlay';
 import type {
+  MagicSwitchFreezeAngle,
   MagicSwitchLandingFXHandle,
   MagicSwitchLandingPhase,
   MagicSwitchLandingProfile,
@@ -98,7 +99,7 @@ function emitMagicSwitchTiming(event: string, id: number, extra: Record<string, 
 // ─── Types ────────────────────────────────────────────────────────────────────
 import type { BoardStyle } from '../App';
 import { SAVED_GAME_VERSION, clearSavedGame, writeSavedGame, type SavedGameSnapshot } from '../lib/saved-game';
-interface Props { config: GameConfig; lang: 'fr' | 'ar'; boardStyle?: BoardStyle; initialSnapshot?: SavedGameSnapshot | null; onBack: () => void; disableSavedGamePersistence?: boolean; magicSwitchTimeScale?: number; magicSwitchDebugGeometry?: boolean; }
+interface Props { config: GameConfig; lang: 'fr' | 'ar'; boardStyle?: BoardStyle; initialSnapshot?: SavedGameSnapshot | null; onBack: () => void; disableSavedGamePersistence?: boolean; magicSwitchTimeScale?: number; magicSwitchFreezeAngle?: MagicSwitchFreezeAngle | null; magicSwitchDebugGeometry?: boolean; }
 
 // ─── Animation speed (continuous sliders) ─────────────────────────────────────
 // The former three-mode preset table (ANIM: fast / normal / slow) is retired.
@@ -3155,7 +3156,7 @@ type HopBurstEvent = { x: number; y: number; neon: string; id: number };
 // Classic-only per-step dust puff (see DustPuffEffect) — one fires at every
 // cell a pawn vacates mid-move, not just the final destination.
 type DustPuffEvent = { x: number; y: number; id: number };
-type MagicSwitchLanding = { id: number; pid: string };
+type MagicSwitchLanding = { id: number; pid: string; position: readonly [number, number] };
 type MagicSwitchPhaseHandler = (
   phase: MagicSwitchLandingPhase,
   profile: MagicSwitchLandingProfile,
@@ -3249,6 +3250,7 @@ interface BoardSVGProps {
   // The single active landing is moved to the end of pawn paint order only
   // while its Switch effect is alive; phase motion remains local to the pawn.
   switchLanding: MagicSwitchLanding | null;
+  switchOrbitBackLayerRef: { current: SVGGElement | null };
   onSwitchPawnPhaseController: (pid: string, handler: MagicSwitchPhaseHandler | null) => void;
   onSwitchMarkerHandoffController: (handle: MagicSwitchMarkerHandoffHandle | null) => void;
   // Magic gate teleport FX (Magic Mode only; null/[] otherwise).
@@ -3269,7 +3271,7 @@ const BoardSVG = memo(function BoardSVG({
   onDzSparkleStep,
   boardStyle, paused, captureSpeakPulse,
   escapeMarkers, onEscapeMarkerDone,
-  hiddenMagicKind, magicMode, switchLanding,
+  hiddenMagicKind, magicMode, switchLanding, switchOrbitBackLayerRef,
   onSwitchPawnPhaseController, onSwitchMarkerHandoffController,
   gateSwallow, gateArrival, onGateSwallowDone, onGateArrivalDone, gatePhase,
 }: BoardSVGProps) {
@@ -5200,6 +5202,19 @@ const BoardSVG = memo(function BoardSVG({
           phase={gatePhase}
         />
       )}
+      {/*
+        Rear orbit paint is portaled here so pawn tokens naturally occlude it.
+        Keep this host immediately BEFORE FlagSplatLayer: FlagSplatLayer counts
+        direct SVG siblings from its own node to locate the active pawn.
+      */}
+      {magicMode && game.magicSwitch && (
+        <g
+          ref={switchOrbitBackLayerRef}
+          data-testid={MAGIC_SWITCH_TIMING_ENABLED ? 'magic-switch-back-layer-host' : undefined}
+          pointerEvents="none"
+          aria-hidden="true"
+        />
+      )}
       {isFlag && <FlagSplatLayer pieceAnims={pieceAnims} />}
 
       {/* ── Pieces ── each PawnToken manages its own dual-control animation ── */}
@@ -5546,7 +5561,7 @@ function ExitConfirmationModal({ lang, isNeon, isClassic, isDz, onSaveExit, onDi
 }
 
 // ─── Main GameBoardScreen ─────────────────────────────────────────────────────
-export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onBack, disableSavedGamePersistence = false, magicSwitchTimeScale = 1, magicSwitchDebugGeometry = false }: Props) {
+export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onBack, disableSavedGamePersistence = false, magicSwitchTimeScale = 1, magicSwitchFreezeAngle = null, magicSwitchDebugGeometry = false }: Props) {
   const magicSwitchTestScreenIdRef = useRef<number | null>(null);
   if (MAGIC_SWITCH_TIMING_ENABLED && magicSwitchTestScreenIdRef.current === null) {
     magicSwitchTestScreenIdRef.current = ++magicSwitchTestScreenSequence;
@@ -5715,14 +5730,27 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   const [magicSwitchLanding, setMagicSwitchLanding] = useState<MagicSwitchLanding | null>(null);
   const activeSwitchLandingRef = useRef<MagicSwitchLanding | null>(null);
   const switchEffectControllerRef = useRef<MagicSwitchLandingFXHandle | null>(null);
+  const switchOrbitBackLayerRef = useRef<SVGGElement | null>(null);
   const switchPawnPhaseControllersRef = useRef(new Map<string, MagicSwitchPhaseHandler>());
   const switchMarkerHandoffRef = useRef<MagicSwitchMarkerHandoffHandle | null>(null);
-  const pendingSwitchEffectStartRef = useRef<{ id: number; pid: string; timeScale: number } | null>(null);
+  const pendingSwitchEffectStartRef = useRef<{
+    id: number;
+    pid: string;
+    timeScale: number;
+    freezeAngle: MagicSwitchFreezeAngle | null;
+  } | null>(null);
   const magicSwitchEffectTimeScale = MAGIC_SWITCH_TIMING_ENABLED && Number.isFinite(magicSwitchTimeScale)
     ? Math.max(0.1, Math.min(1, magicSwitchTimeScale))
     : 1;
+  const magicSwitchEffectFreezeAngle: MagicSwitchFreezeAngle | null = MAGIC_SWITCH_TIMING_ENABLED
+    && (magicSwitchFreezeAngle === 0 || magicSwitchFreezeAngle === 90
+      || magicSwitchFreezeAngle === 180 || magicSwitchFreezeAngle === 270)
+    ? magicSwitchFreezeAngle
+    : null;
   const magicSwitchEffectTimeScaleRef = useRef(magicSwitchEffectTimeScale);
+  const magicSwitchEffectFreezeAngleRef = useRef<MagicSwitchFreezeAngle | null>(magicSwitchEffectFreezeAngle);
   magicSwitchEffectTimeScaleRef.current = magicSwitchEffectTimeScale;
+  magicSwitchEffectFreezeAngleRef.current = magicSwitchEffectFreezeAngle;
   const onSwitchPawnPhaseController = useCallback((pid: string, handler: MagicSwitchPhaseHandler | null) => {
     if (handler) switchPawnPhaseControllersRef.current.set(pid, handler);
     else switchPawnPhaseControllersRef.current.delete(pid);
@@ -5742,7 +5770,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       if (activeSwitchLandingRef.current?.id === pending.id) {
         emitMagicSwitchTiming('effect-controller-ready', pending.id, { pid: pending.pid, timeScale: pending.timeScale, screenInstance: magicSwitchTestScreenIdRef.current });
         emitMagicSwitchTiming('effect-start', pending.id, { pid: pending.pid, timeScale: pending.timeScale, source: 'pending', screenInstance: magicSwitchTestScreenIdRef.current });
-        handle.start(pending.id, pending.timeScale);
+        handle.start(pending.id, pending.pid, pending.timeScale, pending.freezeAngle);
       }
     }
   }, []);
@@ -5753,9 +5781,29 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   ) => {
     const active = activeSwitchLandingRef.current;
     if (!active) return;
+    const renderCountBeforePhase = magicSwitchTestRenderCountRef.current;
     switchPawnPhaseControllersRef.current.get(active.pid)?.(phase, profile, timeScale);
+    if (MAGIC_SWITCH_TIMING_ENABLED && phase !== 'idle') {
+      // The pawn's phase handler is reached through a ref, not parent state.
+      // Two-frame test-only sampling separates a child Motion/paint update from
+      // any unrelated GameBoardScreen commits during the same effect window.
+      window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
+        const renderCountAfterPhase = magicSwitchTestRenderCountRef.current;
+        emitMagicSwitchTiming('phase-render-audit', active.id, {
+          phase,
+          renderCountBefore: renderCountBeforePhase,
+          renderCountAfter: renderCountAfterPhase,
+          renderCountDelta: renderCountAfterPhase - renderCountBeforePhase,
+          screenInstance: magicSwitchTestScreenIdRef.current,
+        });
+      }));
+    }
   }, []);
-  const beginMagicSwitchLanding = useCallback((id: number, pid: string) => {
+  const beginMagicSwitchLanding = useCallback((
+    id: number,
+    pid: string,
+    position: readonly [number, number],
+  ) => {
     const active = activeSwitchLandingRef.current;
     if (active?.id === id && active.pid === pid) {
       emitMagicSwitchTiming('effect-start-deduped', id, { pid, screenInstance: magicSwitchTestScreenIdRef.current });
@@ -5764,6 +5812,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     const handle = switchEffectControllerRef.current;
     emitMagicSwitchTiming('effect-start-request', id, { pid, controllerReady: !!handle, screenInstance: magicSwitchTestScreenIdRef.current });
     const timeScale = magicSwitchEffectTimeScaleRef.current;
+    const freezeAngle = magicSwitchEffectFreezeAngleRef.current;
     // Cancel the previous run while its owner is still current so that its idle
     // phase restores the correct pawn before the next landing takes ownership.
     if (active && active.id !== id) {
@@ -5773,17 +5822,17 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
         setMagicSwitchLanding(current => current?.id === active.id ? null : current);
       }
     }
-    activeSwitchLandingRef.current = { id, pid };
-    setMagicSwitchLanding({ id, pid });
+    activeSwitchLandingRef.current = { id, pid, position };
+    setMagicSwitchLanding({ id, pid, position });
     pendingSwitchEffectStartRef.current = null;
     // The board-level controller is pre-mounted in Magic Mode. Starting it in
     // this callback avoids waiting for a phase render or a lazy overlay mount.
     if (handle) {
       emitMagicSwitchTiming('effect-start', id, { pid, timeScale, source: 'imperative', screenInstance: magicSwitchTestScreenIdRef.current });
-      handle.start(id, timeScale);
+      handle.start(id, pid, timeScale, freezeAngle);
     } else {
       emitMagicSwitchTiming('effect-start-pending', id, { pid, timeScale, screenInstance: magicSwitchTestScreenIdRef.current });
-      pendingSwitchEffectStartRef.current = { id, pid, timeScale };
+      pendingSwitchEffectStartRef.current = { id, pid, timeScale, freezeAngle };
     }
   }, []);
   const finishMagicSwitchLanding = useCallback((id: number) => {
@@ -5884,6 +5933,14 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   const isAnimatingRef = useRef(isAnimating);
   gameRef.current        = game;
   isAnimatingRef.current = isAnimating;
+  const getMagicSwitchPawnPosition = useCallback((pid: string): readonly [number, number] | null => {
+    const active = activeSwitchLandingRef.current;
+    if (active?.pid === pid) return active.position;
+    const latestGame = gameRef.current;
+    const piece = latestGame.pieces.find(candidate => E.pieceId(candidate.player, candidate.index) === pid);
+    return piece ? getPieceXY(piece, latestGame.pieces) : null;
+  }, []);
+  const getMagicSwitchBackLayerHost = useCallback(() => switchOrbitBackLayerRef.current, []);
 
   const clearRollTimers = useCallback(() => {
     rollTimers.current.forEach(clearTimeout);
@@ -6501,9 +6558,21 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     const capturedPid = capturedP ? E.pieceId(capturedP.player, capturedP.index) : null;
     // The Switch predicate sees only the resolved final cell (after any gate
     // destination and forced-move resolution), never a hop-path intermediate.
-    const switchLandingForMove = magicModeOn && nextState.magicSwitch
+    const switchLandingCell = magicModeOn && nextState.magicSwitch
       && didMoveEndOnSwitchCell(E.getGridPos(ps, pTo), nextState.magicSwitch)
-      ? { id: moveSeq, pid }
+      ? nextState.magicSwitch.cell
+      : null;
+    const switchLandingPiece = switchLandingCell
+      ? nextState.pieces.find(candidate => E.pieceId(candidate.player, candidate.index) === pid)
+      : null;
+    const switchLandingForMove = switchLandingCell
+      ? {
+          id: moveSeq,
+          pid,
+          position: switchLandingPiece
+            ? getPieceXY(switchLandingPiece, nextState.pieces)
+            : [switchLandingCell[1] + 0.5, switchLandingCell[0] + 0.5] as const,
+        }
       : null;
 
     // ── Magic gate teleport: the two visual anchors ───────────────────────────
@@ -6598,7 +6667,11 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
               if (pendingSwitchArrivalRef.current !== moveSeq) return;
               pendingSwitchArrivalRef.current = null;
               emitMagicSwitchTiming('switch-pawn-stop', switchLandingForMove.id, { pid, moveSeq, screenInstance: magicSwitchTestScreenIdRef.current });
-              beginMagicSwitchLanding(switchLandingForMove.id, switchLandingForMove.pid);
+              beginMagicSwitchLanding(
+                switchLandingForMove.id,
+                switchLandingForMove.pid,
+                switchLandingForMove.position,
+              );
             }
           : undefined;
         setPieceAnims(prev => ({
@@ -6660,7 +6733,11 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       // visuals have been queued and without introducing a render/frame gap.
       if (switchLandingForMove) {
         emitMagicSwitchTiming('switch-pawn-stop', switchLandingForMove.id, { pid, moveSeq, screenInstance: magicSwitchTestScreenIdRef.current });
-        beginMagicSwitchLanding(switchLandingForMove.id, switchLandingForMove.pid);
+        beginMagicSwitchLanding(
+          switchLandingForMove.id,
+          switchLandingForMove.pid,
+          switchLandingForMove.position,
+        );
       }
     };
 
@@ -7469,6 +7546,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
               hiddenMagicKind={magicRevealController.active?.kind ?? null}
               magicMode={magicModeOn}
               switchLanding={magicSwitchLanding}
+              switchOrbitBackLayerRef={switchOrbitBackLayerRef}
               onSwitchPawnPhaseController={onSwitchPawnPhaseController}
               onSwitchMarkerHandoffController={onSwitchMarkerHandoffController}
               gateSwallow={gateSwallow}
@@ -7504,6 +7582,8 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
                   paused={appHidden || showExitConfirm}
                   timeScale={magicSwitchEffectTimeScale}
                   debugGeometry={magicSwitchDebugEnabled}
+                  getPawnPosition={getMagicSwitchPawnPosition}
+                  getBackLayerHost={getMagicSwitchBackLayerHost}
                   setMarkerArrowOpacity={setSwitchMarkerArrowOpacity}
                   onPhase={onSwitchLandingPhase}
                   onDone={finishMagicSwitchLanding}

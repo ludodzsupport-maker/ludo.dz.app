@@ -15,8 +15,9 @@ import {
   magicSwitchEligibleCells,
   magicSwitchRelPosAtCell,
 } from '../../lib/magic/magic-switch';
+import type { MagicSwitchFreezeAngle } from './MagicSwitchLandingFX';
 
-type Scenario = 'landing' | 'capture-repeat' | 'gate' | 'forced' | 'restore' | 'magic-off';
+type Scenario = 'landing' | 'capture-repeat' | 'gate' | 'forced' | 'restore' | 'magic-off' | 'ordinary' | 'ordinary-off';
 
 const MAGIC_SWITCH_TEST_FIXTURE_MARKER = 'magic-switch-test-fixture-only';
 const TEST_CONFIG: GameConfig = {
@@ -73,23 +74,36 @@ function makeFixtureSeed(scenario: Scenario): FixtureSeed {
     throw new Error('Magic Switch fixture could not seed the gate arrival case.');
   }
 
+  const isOrdinaryLanding = scenario === 'ordinary' || scenario === 'ordinary-off';
   const startRel = scenario === 'gate'
     ? (gateScenario!.gateRel as number) - 1
     : scenario === 'restore'
       ? switchRel
-      : ordinaryStartRel;
+      : isOrdinaryLanding
+        ? ordinaryStartRel - 1
+        : ordinaryStartRel;
   const startCell = E.getGridPos(0, startRel);
   if (!startCell) throw new Error('Magic Switch fixture has an invalid pawn start.');
+  const ordinaryLandingCell = isOrdinaryLanding ? E.getGridPos(0, startRel + 1) : null;
+  if (isOrdinaryLanding && !ordinaryLandingCell) {
+    throw new Error('Magic Switch fixture has an invalid ordinary landing cell.');
+  }
 
   const gateCell = scenario === 'gate'
     ? gateScenario!.cell
     : magicGateEligibleCells().find((cell) => (
         keyOf(cell) !== keyOf(switchCell)
         && keyOf(cell) !== keyOf(startCell)
+        && (!ordinaryLandingCell || keyOf(cell) !== keyOf(ordinaryLandingCell))
       ));
   if (!gateCell) throw new Error('Magic Switch fixture could not place a legal gate.');
 
-  const blocked = new Set([keyOf(switchCell), keyOf(gateCell), keyOf(startCell)]);
+  const blocked = new Set([
+    keyOf(switchCell),
+    keyOf(gateCell),
+    keyOf(startCell),
+    ...(ordinaryLandingCell ? [keyOf(ordinaryLandingCell)] : []),
+  ]);
   const dieCells = magicGateEligibleCells().filter((cell) => !blocked.has(keyOf(cell))).slice(0, 2);
   if (dieCells.length !== 2) throw new Error('Magic Switch fixture could not place both dice.');
 
@@ -196,8 +210,18 @@ const SCENARIOS: ReadonlyArray<{ id: Scenario; title: string; hint: string }> = 
   },
   {
     id: 'magic-off',
-    title: 'Magic off',
-    hint: 'The same landing is seeded, but Magic Mode is off: no Switch marker or landing effect should load or run.',
+    title: 'Switch, Magic off',
+    hint: 'The same Switch landing is seeded, but Magic Mode is off. No Switch marker or landing effect should load or run.',
+  },
+  {
+    id: 'ordinary',
+    title: 'Ordinary landing',
+    hint: 'Player 0 rolls 1 and lands one cell before the seeded Switch. Magic Mode remains on.',
+  },
+  {
+    id: 'ordinary-off',
+    title: 'Ordinary, Magic off',
+    hint: 'Same player, one-step roll, and ordinary destination with Magic Mode off.',
   },
 ];
 
@@ -205,10 +229,11 @@ export function MagicSwitchTestFixture() {
   const [scenario, setScenario] = useState<Scenario>('landing');
   const [resetCount, setResetCount] = useState(0);
   const [timeScale, setTimeScale] = useState(1);
+  const [freezeAngle, setFreezeAngle] = useState<MagicSwitchFreezeAngle | null>(null);
   const [debugGeometry, setDebugGeometry] = useState(false);
   const seed = useMemo(() => makeFixtureSeed(scenario), [scenario, resetCount]);
   const activeScenario = SCENARIOS.find((entry) => entry.id === scenario)!;
-  const boardConfig = scenario === 'magic-off'
+  const boardConfig = scenario === 'magic-off' || scenario === 'ordinary-off'
     ? { ...TEST_CONFIG, magicMode: false }
     : TEST_CONFIG;
 
@@ -241,6 +266,7 @@ export function MagicSwitchTestFixture() {
         initialSnapshot={seed.snapshot}
         disableSavedGamePersistence
         magicSwitchTimeScale={timeScale}
+        magicSwitchFreezeAngle={freezeAngle}
         magicSwitchDebugGeometry={debugGeometry}
         onBack={returnToFixture}
       />
@@ -261,6 +287,9 @@ export function MagicSwitchTestFixture() {
           background: 'rgba(5,16,25,0.97)',
           color: '#F5FFFD',
           fontFamily: 'Rajdhani, Cairo, sans-serif',
+          // Let taps pass through the test panel so it cannot mask the board;
+          // interactive fixture controls opt back in below.
+          pointerEvents: 'none',
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 7 }}>
@@ -296,6 +325,7 @@ export function MagicSwitchTestFixture() {
                   font: '700 11px Rajdhani, Cairo, sans-serif',
                   whiteSpace: 'nowrap',
                   cursor: 'pointer',
+                  pointerEvents: 'auto',
                 }}
               >
                 {entry.title}
@@ -317,6 +347,7 @@ export function MagicSwitchTestFixture() {
               font: '700 11px Rajdhani, Cairo, sans-serif',
               whiteSpace: 'nowrap',
               cursor: 'pointer',
+              pointerEvents: 'auto',
             }}
           >
             Restart case
@@ -340,6 +371,7 @@ export function MagicSwitchTestFixture() {
               font: '700 11px Rajdhani, Cairo, sans-serif',
               whiteSpace: 'nowrap',
               cursor: 'pointer',
+              pointerEvents: 'auto',
             }}
           >
             {debugGeometry ? 'Geometry ON' : 'Geometry debug'}
@@ -358,13 +390,48 @@ export function MagicSwitchTestFixture() {
             step="0.1"
             value={timeScale}
             onChange={event => setTimeScale(Number(event.currentTarget.value))}
-            style={{ flex: '1 1 auto', minWidth: 56, accentColor: '#65F5EA' }}
+            style={{ flex: '1 1 auto', minWidth: 56, accentColor: '#65F5EA', pointerEvents: 'auto' }}
           />
           <output htmlFor="magic-switch-time-scale" style={{ flex: '0 0 auto', minWidth: 32, textAlign: 'right', fontSize: 11, fontWeight: 700 }}>
             {timeScale.toFixed(1)}×
           </output>
           <span style={{ flex: '0 0 auto', fontSize: 9, color: '#E7F2F0' }}>
             0.1× = 10× slower
+          </span>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 7, margin: '6px 2px 0' }}>
+          <label htmlFor="magic-switch-freeze-angle" style={{ flex: '0 0 auto', fontSize: 10, fontWeight: 700, letterSpacing: '0.06em', color: '#65F5EA' }}>
+            HOLD ANGLE
+          </label>
+          <select
+            id="magic-switch-freeze-angle"
+            aria-label="Freeze Magic Switch ring angle during hold"
+            value={freezeAngle ?? 'live'}
+            onChange={event => {
+              const value = event.currentTarget.value;
+              setFreezeAngle(value === 'live' ? null : Number(value) as MagicSwitchFreezeAngle);
+            }}
+            style={{
+              flex: '1 1 auto',
+              minWidth: 92,
+              minHeight: 34,
+              border: '1px solid rgba(245,255,253,0.26)',
+              borderRadius: 7,
+              padding: '0 8px',
+              background: '#12232D',
+              color: '#F5FFFD',
+              font: '700 11px Rajdhani, Cairo, sans-serif',
+              pointerEvents: 'auto',
+            }}
+          >
+            <option value="live">Live spin</option>
+            <option value="0">0°</option>
+            <option value="90">90°</option>
+            <option value="180">180°</option>
+            <option value="270">270°</option>
+          </select>
+          <span style={{ flex: '0 0 auto', fontSize: 9, color: '#E7F2F0' }}>
+            frozen only during hold
           </span>
         </div>
         <p style={{ margin: '6px 2px 0', fontSize: 11, lineHeight: 1.2, color: '#E7F2F0' }}>
