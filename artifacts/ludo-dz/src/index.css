@@ -172,6 +172,17 @@
   }
 }
 
+/* One-shot hint when the player taps the last enabled Magic Tool: it cannot
+   be switched off (all-off would equal Magic Mode off). A short horizontal
+   nudge, cleared by its own animationend in GameConfigOverlay — no loop, no
+   timers. The reduced-motion block below collapses it to 0.01 ms. */
+@keyframes magic-tool-nudge {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-3px); }
+  50% { transform: translateX(3px); }
+  75% { transform: translateX(-2px); }
+}
+
 /* Respect user motion preferences for all infinite animations */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
