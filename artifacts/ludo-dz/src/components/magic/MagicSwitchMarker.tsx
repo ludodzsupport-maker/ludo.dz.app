@@ -12,11 +12,14 @@ interface Props {
   cell: readonly [number, number];
   paused: boolean;
   lightBoard: boolean;
+  /** Relocation visual: 'out' fades away at the old cell, 'in' fades in at the
+   *  new cell, 'hidden' keeps it invisible (swap in progress), 'idle' = normal. */
+  phase?: 'idle' | 'out' | 'in' | 'hidden';
 }
 
 /** A self-clipping, pointer-transparent visual; no game logic lives here. */
 const MagicSwitchMarker = memo(forwardRef<MagicSwitchMarkerHandoffHandle, Props>(function MagicSwitchMarker(
-  { cell, paused, lightBoard },
+  { cell, paused, lightBoard, phase = 'idle' },
   forwardedRef,
 ) {
   const ref = useRef<SVGSVGElement>(null);
@@ -93,11 +96,18 @@ const MagicSwitchMarker = memo(forwardRef<MagicSwitchMarkerHandoffHandle, Props>
     if (arrowsRef.current) arrowsRef.current.style.opacity = '1';
   }, []);
 
+  const relocClass =
+    phase === 'out' ? 'magic-switch__reloc-out'
+    : phase === 'in' ? 'magic-switch__reloc-in'
+    : phase === 'hidden' ? 'magic-switch__reloc-hidden'
+    : undefined;
+
   return (
     <svg ref={ref} x={cell[1]} y={cell[0]} width="1" height="1"
       viewBox={`0 0 ${MAGIC_SWITCH_ARROW_VIEWBOX_SIZE} ${MAGIC_SWITCH_ARROW_VIEWBOX_SIZE}`}
       overflow="hidden" pointerEvents="none" aria-hidden="true"
       className={paused || !visible ? 'magic-switch magic-switch--still' : 'magic-switch'}>
+      <g className={relocClass}>
       <defs>
         <linearGradient id="magic-switch-fill" x1="0" y1="0" x2="1" y2="1">
           <stop stopColor={palette.start}/>
@@ -126,6 +136,7 @@ const MagicSwitchMarker = memo(forwardRef<MagicSwitchMarkerHandoffHandle, Props>
               fill="none" stroke={MAGIC_SWITCH_ARROW_PALETTE.highlight} strokeWidth="0.8"/>
           )}
         </g>
+      </g>
       </g>
     </svg>
   );

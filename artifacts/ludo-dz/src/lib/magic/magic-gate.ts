@@ -14,9 +14,8 @@ export interface MagicGatePlacement {
 }
 
 // The visual-only gate was originally mounted at the centre of MAIN_PATH[2]
-// ([row 6, column 3]). Keep that exact starting location when a Magic Mode
-// match is created, and use the same regular-track eligibility rule for every
-// later relocation.
+// ([row 6, column 3]); initial placement is now random (same eligibility /
+// blocked-cell rules as relocation). Kept as a last-resort fallback only.
 export const MAGIC_GATE_INITIAL_CELL = [6, 3] as const;
 
 /**
@@ -40,10 +39,10 @@ export function createMagicGatePlacement(): MagicGatePlacement {
 }
 
 /**
- * Create a gate placement for a game that already has pieces (e.g. resume
- * repair of an old save missing the gate). Prefers the canonical initial cell
- * when it is free; otherwise picks any eligible cell that is not occupied by a
- * pawn or another magic item. Never places on a pawn or another magic marker.
+ * Create a gate placement for a new game or to repair a missing/invalid gate.
+ * Picks a random eligible cell that is not occupied by a pawn or another magic
+ * item (same eligibility/blocked-cell rules as relocation, minus current/dest).
+ * Falls back to the canonical cell only when no eligible free cell exists.
  */
 export function createMagicGatePlacementSafe(
   pieces: readonly Piece[],
@@ -57,10 +56,12 @@ export function createMagicGatePlacementSafe(
     if (grid) blocked.add(magicGateCellKey(grid));
   }
   for (const item of magicItems) blocked.add(magicGateCellKey(item.cell));
-  if (!blocked.has(magicGateCellKey(initial.cell))) return initial;
   const free = magicGateEligibleCells().filter(c => !blocked.has(magicGateCellKey(c)));
-  const pick = free.length > 0 ? free[Math.floor(Math.random() * free.length)] : initial.cell;
-  return { cell: [pick[0], pick[1]] as [number, number] };
+  if (free.length > 0) {
+    const pick = free[Math.floor(Math.random() * free.length)];
+    return { cell: [pick[0], pick[1]] as [number, number] };
+  }
+  return { cell: [initial.cell[0], initial.cell[1]] as [number, number] };
 }
 
 export function magicGateCellKey(cell: readonly [number, number]): string {

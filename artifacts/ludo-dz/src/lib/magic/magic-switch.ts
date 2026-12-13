@@ -269,3 +269,27 @@ export function chooseComputerSwitchTarget(
   }
   return best?.pawn ?? null;
 }
+
+/**
+ * Relocate the Switch after it was triggered. Reuses the existing
+ * `pickMagicSwitchPlacement` helper (same eligibility + behind-start
+ * exclusion). The new cell is never the one just left, never on a pawn, and
+ * never on the gate or a dice marker (pass them as `blockedItems`). If no
+ * eligible cell exists the switch stays in place.
+ */
+export function relocateMagicSwitch(
+  current: MagicSwitchPlacement,
+  pieces: readonly Piece[],
+  blockedItems: readonly MagicSwitchCell[],
+  random: MagicSwitchRandomSource = Math.random,
+): MagicSwitchPlacement {
+  const occupiedPawnCells: MagicSwitchCell[] = [];
+  for (const p of pieces) {
+    if (p.relPos < 0 || p.relPos >= TRACK_SIZE) continue;
+    const cell = getGridPos(p.player, p.relPos);
+    if (cell) occupiedPawnCells.push([cell[0], cell[1]]);
+  }
+  const next = pickMagicSwitchPlacement(random, [...blockedItems, ...occupiedPawnCells], current.cell);
+  if (next) return next;
+  return { cell: [current.cell[0], current.cell[1]] as const };
+}
