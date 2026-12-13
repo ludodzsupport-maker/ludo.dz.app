@@ -50,8 +50,8 @@ import {
   pickRandomSwitchPawn,
 } from '../lib/magic/magic-switch-selection';
 import { createMagicDicePlacements } from '../lib/magic/magic-dice';
-import { didMoveEndOnSwitchCell, pickMagicSwitchPlacement } from '../lib/magic/magic-switch';
-import { createMagicGatePlacement, createMagicGatePlacementSafe, MAGIC_GATE_INITIAL_CELL } from '../lib/magic/magic-gate';
+import { didMoveEndOnSwitchCell, pickMagicSwitchPlacement, relocateMagicSwitch } from '../lib/magic/magic-switch';
+import { createMagicGatePlacementSafe, MAGIC_GATE_INITIAL_CELL } from '../lib/magic/magic-gate';
 import { applyMagicGatePostMove, applyMagicPostMove, applyRedBackwardMove, computeRedBackwardTarget, resolveMagicForcedMove } from '../lib/magic/magic-post-move';
 import type { GameConfig } from './GameConfigOverlay';
 import type {
@@ -3360,6 +3360,10 @@ interface BoardSVGProps {
   onGateArrivalDone: () => void;
   /** The gate's own relocation cascade: 'out' → 'in' → 'idle'. */
   gatePhase: GatePhase;
+  /** Switch relocation visual: old cell for the ghost marker (null = none). */
+  switchRelocOldCell?: readonly [number, number] | null;
+  /** True while the switch relocation fade is playing (after swap ends). */
+  switchRelocAnimating?: boolean;
 }
 
 const BoardSVG = memo(function BoardSVG({
@@ -3374,6 +3378,7 @@ const BoardSVG = memo(function BoardSVG({
   hiddenMagicKind, magicMode, switchLanding, switchTargets, switchTargetsFading, switchOrbitBackLayerRef,
   onSwitchPawnPhaseController, onSwitchSwapLift, onSwitchMarkerHandoffController,
   gateSwallow, gateArrival, onGateSwallowDone, onGateArrivalDone, gatePhase,
+  switchRelocOldCell, switchRelocAnimating,
 }: BoardSVGProps) {
   const activeNeon  = E.PLAYER_NEONS[game.activePlayer];
   const activeColor = E.PLAYER_COLORS[game.activePlayer];
@@ -5209,12 +5214,31 @@ const BoardSVG = memo(function BoardSVG({
       {/* Behind all tools and pawns; the nested SVG clips to its cell. */}
       {magicMode && game.magicSwitch && (
         <Suspense fallback={null}>
-          <MagicSwitchMarker
-            ref={onSwitchMarkerHandoffController}
-            cell={game.magicSwitch.cell}
-            paused={isPaused}
-            lightBoard={!(!boardStyle || boardStyle === 'neon')}
-          />
+          {(() => {
+            const oldCell = switchRelocOldCell ?? null;
+            const realPhase = oldCell ? (switchRelocAnimating ? 'in' as const : 'hidden' as const) : ('idle' as const);
+            const oldPhase = switchRelocAnimating ? 'out' as const : 'idle' as const;
+            return (
+              <>
+                {oldCell && (
+                  <MagicSwitchMarker
+                    key={`switch-reloc-old-${oldCell[0]}-${oldCell[1]}`}
+                    cell={oldCell}
+                    paused={isPaused}
+                    lightBoard={!(!boardStyle || boardStyle === 'neon')}
+                    phase={oldPhase}
+                  />
+                )}
+                <MagicSwitchMarker
+                  ref={onSwitchMarkerHandoffController}
+                  cell={game.magicSwitch.cell}
+                  paused={isPaused}
+                  lightBoard={!(!boardStyle || boardStyle === 'neon')}
+                  phase={realPhase}
+                />
+              </>
+            );
+          })()}
         </Suspense>
       )}
 
@@ -6001,6 +6025,55 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   const [switchFadingTargets, setSwitchFadingTargets] = useState<readonly MagicSwitchSelectionTarget[]>(NO_SWITCH_TARGETS);
   /** Where each swap run's flash is centred, in board units. */
   const switchSwapCentreRef = useRef<readonly [number, number]>([7.5, 7.5]);
+  // ── Switch relocation visual ──────────────────────────────────────────────
+  // The relocation is committed to game state (so saves are correct) before
+  // this visual plays. The real marker is already at the new cell in state; we
+  // render it fading in while a ghost fades out at the old cell. Cosmetic only
+  // — never part of the mover lock.
+  const pendingSwitchRelocationRef = useRef<{ oldCell: readonly [number, number]; newCell: readonly [number, number] } | null>(null);
+  const [switchRelocation, setSwitchRelocation] = useState<{ oldCell: readonly [number, number] } | null>(null);
+  const switchRelocationTimerRef = useRef<number | null>(null);
+  const clearSwitchRelocationVisual = useCallback(() => {
+    if (switchRelocationTimerRef.current !== null) {
+      window.clearTimeout(switchRelocationTimerRef.current);
+      switchRelocationTimerRef.current = null;
+    }
+    setSwitchRelocation(null);
+    pendingSwitchRelocationRef.current = null;
+  }, []);
+  const startSwitchRelocationVisual = useCallback((oldCell: readonly [number, number]) => {
+    if (switchRelocationTimerRef.current !== null) {
+      window.clearTimeout(switchRelocationTimerRef.current);
+      switchRelocationTimerRef.current = null;
+    }
+    setSwitchRelocation({ oldCell });
+    // Hold long enough for the 300-400ms fade to finish, then drop the ghost.
+    switchRelocationTimerRef.current = window.setTimeout(() => {
+      switchRelocationTimerRef.current = null;
+      setSwitchRelocation(null);
+    }, 420);
+  }, []);
+
+  /** Relocate the switch immediately (single commit) and play the visual.
+   *  Used when the switch was triggered but there is no swap to fold into. */
+  const commitSwitchRelocationNow = useCallback(() => {
+    const base = gameRef.current;
+    const currentSwitch = base.magicSwitch;
+    if (!currentSwitch) return;
+    const blockedItems: readonly [number, number][] = [
+      ...(base.magicGate ? [base.magicGate.cell as [number, number]] : []),
+      ...(base.magicDice ?? []).map(d => d.cell as [number, number]),
+    ];
+    const nextSwitch = relocateMagicSwitch(currentSwitch, base.pieces, blockedItems);
+    const oldCell = [currentSwitch.cell[0], currentSwitch.cell[1]] as const;
+    const newCell = [nextSwitch.cell[0], nextSwitch.cell[1]] as const;
+    const finalState = { ...base, magicSwitch: nextSwitch };
+    setGame(finalState);
+    gameRef.current = finalState;
+    if (oldCell[0] !== newCell[0] || oldCell[1] !== newCell[1]) {
+      startSwitchRelocationVisual(oldCell);
+    }
+  }, [startSwitchRelocationVisual]);
   const setSwapActive = useCallback((active: boolean) => {
     if (switchSwapActiveRef.current === active) return;
     switchSwapActiveRef.current = active;
@@ -6065,7 +6138,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       });
     });
     switchSelectionRef.current = {
-      activeId: eligible.length === 0 ? 0 : active.id,
+      activeId: active.id,
       targets,
       selectedPid: null,
       lastSource: '',
@@ -6074,9 +6147,9 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       moverPid: active.pid,
     };
     selectionChosenRef.current = null;
-    // A landing with nothing to swap with must not commit at all: it never
-    // opens a session, never mounts a highlight and never shows a tap target.
-    // The FX exits through its ordinary path, exactly as before Step 3.
+    // A landing with nothing to swap with still triggers the switch: no
+    // selection session/highlight is opened, but the landing's completion will
+    // relocate the switch (same single-commit rule as every other trigger).
     if (eligible.length === 0) {
       emitSelectionTiming('no-target', { activeId: active.id });
       return null;
@@ -6152,13 +6225,38 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       run.targetPid,
       run.dice,
     );
+    // The switch was triggered by this landing — relocate it in the SAME
+    // single final-state commit as the swap (or alone on the unresolved path).
+    const base = resolution ? resolution.state : gameRef.current;
+    const currentSwitch = base.magicSwitch;
+    let finalState = base;
+    if (currentSwitch) {
+      const blockedItems: readonly [number, number][] = [
+        ...(base.magicGate ? [base.magicGate.cell as [number, number]] : []),
+        ...(base.magicDice ?? []).map(d => d.cell as [number, number]),
+      ];
+      const nextSwitch = relocateMagicSwitch(currentSwitch, finalState.pieces, blockedItems);
+      const oldCell = [currentSwitch.cell[0], currentSwitch.cell[1]] as const;
+      const newCell = [nextSwitch.cell[0], nextSwitch.cell[1]] as const;
+      pendingSwitchRelocationRef.current = { oldCell, newCell };
+      finalState = { ...finalState, magicSwitch: nextSwitch };
+    } else {
+      pendingSwitchRelocationRef.current = null;
+    }
+
     if (!resolution) {
+      // Swap not representable: commit only the relocation (single commit).
+      if (currentSwitch) {
+        setGame(finalState);
+        gameRef.current = finalState;
+      }
       emitMagicSwitchTiming('swap-unresolved', runId, { mover: run.moverPid, target: run.targetPid });
       return;
     }
-    // THE single commit of the swap.
-    setGame(resolution.state);
-    gameRef.current = resolution.state;
+
+    // THE single commit of the swap + switch relocation.
+    setGame(finalState);
+    gameRef.current = finalState;
     emitMagicSwitchTiming('swap-commit', runId, {
       mover: run.moverPid,
       target: run.targetPid,
@@ -6189,20 +6287,29 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
 
   const finishMagicSwitchSwap = useCallback((runId: number) => {
     const run = switchSwapRunRef.current;
-    if (run && run.id === runId) switchSwapRunRef.current = null;
+    const isCurrentRun = !!run && run.id === runId;
+    if (isCurrentRun) switchSwapRunRef.current = null;
     // Clearing these is what releases the mover lock and drops the faded
     // rings; it runs on every exit path (natural end, cancel, supersede,
     // unmount).
     setSwapActive(false);
     setSwitchFadingTargets(NO_SWITCH_TARGETS);
+    // Start the switch relocation visual after the swap has fully ended and the
+    // pawns have settled. The state was already committed (with the new cell).
+    const pending = pendingSwitchRelocationRef.current;
+    if (isCurrentRun) pendingSwitchRelocationRef.current = null;
+    if (isCurrentRun && pending && (pending.oldCell[0] !== pending.newCell[0] || pending.oldCell[1] !== pending.newCell[1])) {
+      startSwitchRelocationVisual(pending.oldCell);
+    }
     emitMagicSwitchTiming('swap-done', runId, {});
-  }, [setSwapActive]);
+  }, [setSwapActive, startSwitchRelocationVisual]);
 
   const startMagicSwitchSwap = useCallback((landingId: number, moverPid: string, targetPid: string, dice: number) => {
     if (pendingSwapKickRef.current !== null) {
       window.cancelAnimationFrame(pendingSwapKickRef.current);
       pendingSwapKickRef.current = null;
     }
+    pendingSwitchRelocationRef.current = null;
     const latest = gameRef.current;
     const [moverPlayer, moverIndex] = moverPid.split(':').map(Number);
     const [targetPlayer, targetIndex] = targetPid.split(':').map(Number);
@@ -6210,6 +6317,8 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     const target = latest.pieces.find(p => p.player === targetPlayer && p.index === targetIndex);
     if (!mover || !target) {
       emitMagicSwitchTiming('swap-skipped', landingId, { reason: 'pawn-missing' });
+      // The switch was triggered but the swap is impossible — still relocate.
+      commitSwitchRelocationNow();
       return;
     }
     const moverXY = getPieceXY(mover, latest.pieces);
@@ -6254,7 +6363,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       pendingSwapKickRef.current = window.requestAnimationFrame(() => kick(attempt + 1));
     };
     kick(0);
-  }, [commitMagicSwitchSwap, finishMagicSwitchSwap, setSwapActive]);
+  }, [commitMagicSwitchSwap, finishMagicSwitchSwap, setSwapActive, commitSwitchRelocationNow]);
   const startMagicSwitchSwapRef = useRef(startMagicSwitchSwap);
   startMagicSwitchSwapRef.current = startMagicSwitchSwap;
 
@@ -6273,20 +6382,28 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     // swap below.
     endMagicSwitchSelection();
     const selectionFor = switchSelectionRef.current;
-    const chosen = selectionFor.activeId === id ? selectionFor.selectedPid : null;
-    const source = selectionFor.activeId === id ? selectionFor.lastSource : null;
+    const ownedByThisLanding = selectionFor.activeId === id;
+    const chosen = ownedByThisLanding ? selectionFor.selectedPid : null;
+    const source = ownedByThisLanding ? selectionFor.lastSource : null;
     emitSelectionTiming('landing-complete', { id, chosen, source });
-    // Step 4 — the swap. A landing with no choice (or a session that was
-    // aborted/superseded) simply ends here, exactly as before Step 4.
+    // Step 4 — the swap. When a target was chosen, the swap commit also
+    // relocates the switch (one single final-state commit). When no target was
+    // chosen, the switch still relocates now (single commit) and the marker
+    // fades to its new cell — no swap, no lock.
     if (chosen) {
-      startMagicSwitchSwap(
+      startMagicSwitchSwapRef.current(
         id,
         selectionFor.moverPid,
         chosen,
         switchLandingDiceRef.current,
       );
+      return;
     }
-  }, []);
+    if (ownedByThisLanding) {
+      // No-target / no-choice landing: relocate the switch (single commit).
+      commitSwitchRelocationNow();
+    }
+  }, [commitSwitchRelocationNow]);
 
   const [shockwave,     setShockwave]     = useState<ShockwaveEvent | null>(null);
   const [homeImpact,    setHomeImpact]    = useState<HomeImpactEvent | null>(null);
@@ -7781,7 +7898,8 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     clearMoveRecoveryTimer();
     clearGateArrivalTimer();
     clearGateRelocateTimers();
-  }, [clearMoveRecoveryTimer, clearRollTimers, clearGateArrivalTimer, clearGateRelocateTimers]);
+    clearSwitchRelocationVisual();
+  }, [clearMoveRecoveryTimer, clearRollTimers, clearGateArrivalTimer, clearGateRelocateTimers, clearSwitchRelocationVisual]);
 
   // ── Neon only: fully pause the board while the exit modal is open ─────────
   // The modal's backdrop is intentionally semi-transparent (the board shows
@@ -7866,10 +7984,11 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     setGateSwallow(null);
     setGateArrival(null);
     setGatePhase('idle');
+    clearSwitchRelocationVisual();
     const freshGame = E.createGame(config.players, config.rule === 'quick' ? 2 : 4, playerSlots);
     const newGame = config.magicMode
       ? (() => {
-          const magicGate = createMagicGatePlacement();
+          const magicGate = createMagicGatePlacementSafe(freshGame.pieces, []);
           const magicDice = createMagicDicePlacements([magicGate.cell]);
           const magicSwitch = pickMagicSwitchPlacement(Math.random, [magicGate.cell, ...magicDice.map(d => d.cell)]);
           return { ...freshGame, magicGate, magicDice, ...(magicSwitch ? { magicSwitch } : {}) };
@@ -7888,7 +8007,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     setCaptureCounts([0, 0, 0, 0]);
     setMatchDurationMs(0);
     matchStartRef.current = Date.now();
-  }, [clearRollTimers, clearGateArrivalTimer, clearGateRelocateTimers, config.players, config.rule, config.magicMode, playerSlots, unlockMoveInteraction]);
+  }, [clearRollTimers, clearGateArrivalTimer, clearGateRelocateTimers, clearSwitchRelocationVisual, config.players, config.rule, config.magicMode, playerSlots, unlockMoveInteraction]);
 
   // ── Placement play availability — while the victory pause is up, how many
   // colours are still on the board? Two or more → the match can be continued
@@ -8088,6 +8207,8 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
               onGateSwallowDone={clearGateSwallow}
               onGateArrivalDone={clearGateArrival}
               gatePhase={gatePhase}
+              switchRelocOldCell={switchRelocation?.oldCell ?? pendingSwitchRelocationRef.current?.oldCell ?? null}
+              switchRelocAnimating={!!switchRelocation}
             />
 
             {/* Step 3 tap layer: one generous, non-overlapping HTML button per
