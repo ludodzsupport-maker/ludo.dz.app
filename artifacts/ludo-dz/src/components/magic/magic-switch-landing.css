@@ -1,0 +1,34 @@
+/*
+ * The two paint copies share one MotionValue-driven ring. Their nested SVG
+ * viewports are static half-clips; CSS 3D perspective lives on the common
+ * circle plane, not on either clip or on the spinning child.
+ */
+.magic-switch-landing__layer,
+.magic-switch-landing__perspective,
+.magic-switch-landing__clip,
+.magic-switch-landing__rotation,
+.magic-switch-landing__debug {
+  pointer-events: none;
+}
+
+.magic-switch-landing__layer,
+.magic-switch-landing__perspective,
+.magic-switch-landing__debug {
+  overflow: visible;
+}
+
+.magic-switch-landing__perspective {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  transform-style: preserve-3d;
+}
+
+.magic-switch-landing__clip {
+  overflow: hidden;
+}
+
+.magic-switch-landing__rotation {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  transform-style: preserve-3d;
+}

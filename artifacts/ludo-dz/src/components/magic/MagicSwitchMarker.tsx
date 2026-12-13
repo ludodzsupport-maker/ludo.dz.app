@@ -1,4 +1,11 @@
-import { memo, useEffect, useRef, useState } from 'react';
+import { forwardRef, memo, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import {
+  MAGIC_SWITCH_ARROW_BOTTOM,
+  MAGIC_SWITCH_ARROW_PALETTE,
+  MAGIC_SWITCH_ARROW_TOP,
+  MAGIC_SWITCH_ARROW_VIEWBOX_SIZE,
+  type MagicSwitchMarkerHandoffHandle,
+} from './magic-switch-geometry';
 import './magic-switch-marker.css';
 
 interface Props {
@@ -7,13 +14,52 @@ interface Props {
   lightBoard: boolean;
 }
 
-const ARROW_TOP = 'M22 39 C27 28 37 23 49 23 H66 V17 L79 29 L66 41 V35 H49 C39 35 32 38 28 45 Z';
-const ARROW_BOTTOM = 'M78 50 C73 61 63 66 51 66 H34 V72 L21 60 L34 48 V54 H51 C61 54 68 51 72 44 Z';
-
 /** A self-clipping, pointer-transparent visual; no game logic lives here. */
-const MagicSwitchMarker = memo(function MagicSwitchMarker({ cell, paused, lightBoard }: Props) {
+const MagicSwitchMarker = memo(forwardRef<MagicSwitchMarkerHandoffHandle, Props>(function MagicSwitchMarker(
+  { cell, paused, lightBoard },
+  forwardedRef,
+) {
   const ref = useRef<SVGSVGElement>(null);
+  const arrowsRef = useRef<SVGGElement>(null);
+  const floatRef = useRef<SVGGElement>(null);
+  const handoffAnimationRef = useRef<Animation | null>(null);
   const [visible, setVisible] = useState(false);
+  const palette = lightBoard ? MAGIC_SWITCH_ARROW_PALETTE.light : MAGIC_SWITCH_ARROW_PALETTE.dark;
+
+  useImperativeHandle(forwardedRef, () => ({
+    setArrowOpacity(opacity, durationMs, easing) {
+      const element = arrowsRef.current;
+      if (!element) return;
+      const target = Math.max(0, Math.min(1, opacity));
+      const marker = ref.current;
+      const float = floatRef.current;
+      const floatAnimation = () => float?.getAnimations()
+        .find(animation => (animation as CSSAnimation).animationName === 'magic-switch-float');
+      if (target < 0.5 && marker && !marker.classList.contains('magic-switch--handoff')) {
+        marker.classList.add('magic-switch--handoff');
+        const animation = floatAnimation();
+        if (animation) {
+          animation.pause();
+          animation.currentTime = 0;
+        }
+      } else if (target >= 0.5 && marker?.classList.contains('magic-switch--handoff')) {
+        marker.classList.remove('magic-switch--handoff');
+        floatAnimation()?.play();
+      }
+      const current = Number(window.getComputedStyle(element).opacity);
+      handoffAnimationRef.current?.cancel();
+      handoffAnimationRef.current = null;
+      element.style.opacity = String(Number.isFinite(current) ? current : 1);
+      if (typeof element.animate === 'function' && durationMs > 0) {
+        handoffAnimationRef.current = element.animate(
+          [{ opacity: Number.isFinite(current) ? current : 1 }, { opacity: target }],
+          { duration: durationMs, easing, fill: 'forwards' },
+        );
+      } else {
+        element.style.opacity = String(target);
+      }
+    },
+  }), []);
 
   useEffect(() => {
     const element = ref.current;
@@ -41,35 +87,48 @@ const MagicSwitchMarker = memo(function MagicSwitchMarker({ cell, paused, lightB
     };
   }, []);
 
+  useEffect(() => () => {
+    handoffAnimationRef.current?.cancel();
+    handoffAnimationRef.current = null;
+    if (arrowsRef.current) arrowsRef.current.style.opacity = '1';
+  }, []);
+
   return (
-    <svg ref={ref} x={cell[1]} y={cell[0]} width="1" height="1" viewBox="0 0 100 100"
+    <svg ref={ref} x={cell[1]} y={cell[0]} width="1" height="1"
+      viewBox={`0 0 ${MAGIC_SWITCH_ARROW_VIEWBOX_SIZE} ${MAGIC_SWITCH_ARROW_VIEWBOX_SIZE}`}
       overflow="hidden" pointerEvents="none" aria-hidden="true"
       className={paused || !visible ? 'magic-switch magic-switch--still' : 'magic-switch'}>
       <defs>
         <linearGradient id="magic-switch-fill" x1="0" y1="0" x2="1" y2="1">
-          <stop stopColor={lightBoard ? '#19BDB5' : '#65F5EA'}/>
-          <stop offset="1" stopColor={lightBoard ? '#087C79' : '#12AFA9'}/>
+          <stop stopColor={palette.start}/>
+          <stop offset="1" stopColor={palette.end}/>
         </linearGradient>
         <radialGradient id="magic-switch-base">
           <stop stopColor="#071D2A" stopOpacity="0.48"/><stop offset="1" stopColor="#071D2A" stopOpacity="0"/>
         </radialGradient>
       </defs>
       <ellipse cx="50" cy="55" rx="41" ry="37" fill="url(#magic-switch-base)"/>
-      <g fill="none" stroke="#65F5EA" strokeWidth="1.6" opacity="0.58">
+      <g fill="none" stroke={MAGIC_SWITCH_ARROW_PALETTE.dark.start} strokeWidth="1.6" opacity="0.58">
         <ellipse cx="50" cy="70" rx="31" ry="10"/>
         <ellipse cx="50" cy="70" rx="23" ry="6.5"/>
-        <path d="M23 61 Q28 55 37 54 M63 83 Q73 82 79 76" stroke="#E8C98B" strokeLinecap="round"/>
+        <path d="M23 61 Q28 55 37 54 M63 83 Q73 82 79 76"
+          stroke={MAGIC_SWITCH_ARROW_PALETTE.accent} strokeLinecap="round"/>
       </g>
       <ellipse className="magic-switch__pulse" cx="50" cy="70" rx="29" ry="9"
-        fill="none" stroke="#D8FFFA" strokeWidth="1.5"/>
-      <g className="magic-switch__float" fill="url(#magic-switch-fill)"
-        stroke={lightBoard ? '#07565A' : '#D8FFFA'} strokeWidth={lightBoard ? '2.5' : '1.5'} strokeLinejoin="round">
-        <path d={ARROW_TOP}/>
-        <path d={ARROW_BOTTOM}/>
-        {lightBoard && <path d={`${ARROW_TOP} ${ARROW_BOTTOM}`} fill="none" stroke="#D8FFFA" strokeWidth="0.8"/>}
+        fill="none" stroke={MAGIC_SWITCH_ARROW_PALETTE.highlight} strokeWidth="1.5"/>
+      <g ref={arrowsRef} style={{ opacity: 1 }}>
+        <g ref={floatRef} className="magic-switch__float" fill="url(#magic-switch-fill)"
+          stroke={palette.stroke} strokeWidth={lightBoard ? '2.5' : '1.5'} strokeLinejoin="round">
+          <path d={MAGIC_SWITCH_ARROW_TOP}/>
+          <path d={MAGIC_SWITCH_ARROW_BOTTOM}/>
+          {lightBoard && (
+            <path d={`${MAGIC_SWITCH_ARROW_TOP} ${MAGIC_SWITCH_ARROW_BOTTOM}`}
+              fill="none" stroke={MAGIC_SWITCH_ARROW_PALETTE.highlight} strokeWidth="0.8"/>
+          )}
+        </g>
       </g>
     </svg>
   );
-});
+}));
 
 export default MagicSwitchMarker;

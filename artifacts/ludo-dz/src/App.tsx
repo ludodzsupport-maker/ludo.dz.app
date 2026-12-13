@@ -1,4 +1,4 @@
-import { Suspense, lazy, useState, useEffect, useCallback, useRef, useTransition } from 'react';
+import { Suspense, lazy, useState, useEffect, useCallback, useRef, useTransition, type ComponentType } from 'react';
 import { tryUnlockBgm } from '@/lib/sound-manager';
 import { SplashScreen } from '@/components/SplashScreen';
 import { WelcomeScreen } from '@/components/WelcomeScreen';
@@ -52,6 +52,21 @@ const CURTAIN_SAFETY_MS = 1400;
 const GameBoardScreen = lazy(() =>
   import('@/components/GameBoardScreen').then((m) => ({ default: m.GameBoardScreen }))
 );
+// This Preview-only Vite flag selects the one-file, in-memory QA fixture.
+// The glob is deliberate: deleting that file before launch still builds cleanly.
+const MAGIC_SWITCH_TEST_ENABLED = import.meta.env.VITE_MAGIC_SWITCH_TEST === '1';
+const MagicSwitchTestFixture = MAGIC_SWITCH_TEST_ENABLED
+  ? lazy(async () => {
+      const loadFixture = import.meta.glob<{
+        MagicSwitchTestFixture: ComponentType;
+      }>('./components/magic/MagicSwitchTestFixture.tsx')[
+        './components/magic/MagicSwitchTestFixture.tsx'
+      ];
+      if (!loadFixture) throw new Error('Magic Switch test fixture file is missing.');
+      const module = await loadFixture();
+      return { default: module.MagicSwitchTestFixture };
+    })
+  : null;
 // Fire-and-forget warm-up; identical specifier to the import above, so Vite
 // resolves it to the same chunk. Never awaited, never retried.
 void import('@/components/GameBoardScreen').catch(() => {});
@@ -425,6 +440,14 @@ function AppContent() {
 }
 
 function App() {
+  if (MAGIC_SWITCH_TEST_ENABLED && MagicSwitchTestFixture) {
+    return (
+      <Suspense fallback={null}>
+        <MagicSwitchTestFixture />
+      </Suspense>
+    );
+  }
+
   return (
     <>
       {/*

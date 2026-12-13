@@ -8,7 +8,8 @@
   animation: magic-switch-pulse 5s ease-out infinite;
 }
 .magic-switch--still .magic-switch__float,
-.magic-switch--still .magic-switch__pulse {
+.magic-switch--still .magic-switch__pulse,
+.magic-switch--handoff .magic-switch__float {
   animation-play-state: paused;
 }
 @keyframes magic-switch-float {

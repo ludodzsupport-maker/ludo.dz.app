@@ -59,3 +59,6 @@ Thumbs.db
 
 # Offline-rendered verification previews (see ludo-sound-architecture.md) — not shipped assets
 artifacts/ludo-dz/sound-preview/
+
+# Browser-captured mobile QA frames — not shipped assets
+artifacts/ludo-dz/visual-preview/
