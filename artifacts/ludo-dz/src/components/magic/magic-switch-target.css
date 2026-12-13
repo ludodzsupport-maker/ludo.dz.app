@@ -117,6 +117,25 @@
   outline-offset: 2px;
 }
 
+
+/* ── Step 4 — fade the field out during the swap ─────────────────────────────
+ * The selection closes when the choice lands, but the rings must not vanish
+ * mid-air: they linger for the swap and fade out over the same window as the
+ * descending pawns. Only opacity moves, and the class is removed with the
+ * nodes, so a resting board keeps zero animated elements. */
+.magic-switch-target--fading .magic-switch-target__pulse {
+  animation: magic-switch-target-fade-out 420ms ease-out forwards;
+}
+
+.magic-switch-target--fading .magic-switch-target__wash {
+  animation: magic-switch-target-fade-out 420ms ease-out forwards;
+}
+
+@keyframes magic-switch-target-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .magic-switch-target__pulse,
   .magic-switch-target__wash {
@@ -127,5 +146,14 @@
   .magic-switch-target--confirmed .magic-switch-target__wash {
     animation: none;
     opacity: 0.35;
+  }
+  /* Reduced motion still needs the swap's fade to actually fade: without a
+   * keyframed breathing loop there is nothing to interrupt, so the fade is a
+   * plain opacity transition instead. */
+  .magic-switch-target--fading .magic-switch-target__pulse,
+  .magic-switch-target--fading .magic-switch-target__wash {
+    animation: none;
+    opacity: 0;
+    transition: opacity 180ms ease-out;
   }
 }

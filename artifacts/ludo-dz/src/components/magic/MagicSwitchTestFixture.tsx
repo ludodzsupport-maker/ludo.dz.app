@@ -40,7 +40,33 @@ type Scenario =
   | 'select-none-human'
   | 'select-many-computer'
   | 'select-one-computer'
-  | 'select-none-computer';
+  | 'select-none-computer'
+  // Step 4 additions: the swap itself, its capture, and the extra turn.
+  | 'swap-human'
+  | 'swap-computer'
+  | 'swap-capture'
+  | 'swap-extra-turn'
+  | 'swap-reduced';
+
+/**
+ * Step 4 swap scenarios. Each one lands the mover on Switch, makes a choice,
+ * and therefore performs a real swap:
+ *   swap-human      → the player taps a target, both pawns exchange;
+ *   swap-computer   → the AI picks a target itself;
+ *   swap-capture    → the chosen destination is occupied by an opponent, so the
+ *                     swap must capture through the engine's own rule;
+ *   swap-extra-turn → the mover rolls a pinned 6, so after the swap the turn
+ *                     must stay with the mover (identical to an ordinary 6);
+ *   swap-reduced    → the same human swap with reduced motion requested, so the
+ *                     fade-only choreography is exercised.
+ */
+const SWAP_SCENARIOS: readonly Scenario[] = [
+  'swap-human',
+  'swap-computer',
+  'swap-capture',
+  'swap-extra-turn',
+  'swap-reduced',
+];
 
 /** The six Step 3 scenarios all land the mover on Switch, then choose. */
 const SELECTION_SCENARIOS: readonly Scenario[] = [
@@ -50,6 +76,7 @@ const SELECTION_SCENARIOS: readonly Scenario[] = [
   'select-many-computer',
   'select-one-computer',
   'select-none-computer',
+  ...SWAP_SCENARIOS,
 ];
 
 const isSelectionScenario = (scenario: Scenario) => SELECTION_SCENARIOS.includes(scenario);
@@ -57,6 +84,14 @@ const selectionMode = (scenario: Scenario): 'human' | 'computer' =>
   scenario.endsWith('-computer') ? 'computer' : 'human';
 const selectionCount = (scenario: Scenario): 'many' | 'one' | 'none' =>
   scenario.includes('-one-') ? 'one' : scenario.includes('-none-') ? 'none' : 'many';
+/** Step 4: does this scenario perform an actual swap after the choice? */
+const isSwapScenario = (scenario: Scenario): boolean => SWAP_SCENARIOS.includes(scenario);
+const swapMode = (scenario: Scenario): 'human' | 'computer' =>
+  scenario === 'swap-computer' ? 'computer' : 'human';
+
+/** The pinned die face for a scenario, or null to leave the roll alone. */
+const scenarioForcedDice = (scenario: Scenario): number | null =>
+  scenario === 'swap-extra-turn' ? 6 : null;
 
 const MAGIC_SWITCH_TEST_FIXTURE_MARKER = 'magic-switch-test-fixture-only';
 const TEST_CONFIG: GameConfig = {
@@ -137,6 +172,30 @@ function seedSelectionTargets(
   const [first, second] = opponents;
   if (layout === 'one') {
     place(first, 0, picks[0]);
+    return next;
+  }
+  // ── Step 4 swap scenarios ────────────────────────────────────────────────
+  // A plain swap must be observed WITHOUT a capture side-effect, so the two
+  // neutral swap scenarios seed exactly one isolated target. (A same-colour
+  // stack on the destination is legitimate — the engine sends every opponent
+  // pawn on that cell home, exactly as an ordinary move would — but it would
+  // make "did the swap work?" impossible to read on its own.)
+  if (scenario === 'swap-human' || scenario === 'swap-computer'
+    || scenario === 'swap-extra-turn' || scenario === 'swap-reduced') {
+    place(first, 0, picks[1]);
+    return next;
+  }
+  // swap-capture: TWO separate targets, so the flow needs a real tap. Choosing
+  // the occupied one makes the swap resolve a genuine capture through the
+  // engine's own rule — the victim is simply a pawn the rules already see
+  // standing on the mover's destination. The other, free target is there so a
+  // player can equally choose a capture-free swap.
+  if (scenario === 'swap-capture' && second !== undefined) {
+    // Victim + target on ONE cell (so choosing it captures), plus a second,
+    // free target on a DIFFERENT cell so the flow genuinely needs a tap.
+    place(first, 0, picks[0]);
+    place(second, 0, picks[0]);
+    place(second, 1, picks[1]);
     return next;
   }
   // many: a stacked pair on ONE cell (same colour, two buttons) plus two
@@ -379,6 +438,31 @@ const SCENARIOS: ReadonlyArray<{ id: Scenario; title: string; hint: string }> = 
     title: 'Sel·none·C',
     hint: 'Computer landing with no target: immediate exit, no swap, the AI turn proceeds normally.',
   },
+  {
+    id: 'swap-human',
+    title: 'Swap·H',
+    hint: 'Human choice with several targets: tap one, both pawns rise, flash, exchange and lower. Turn then proceeds.',
+  },
+  {
+    id: 'swap-computer',
+    title: 'Swap·C',
+    hint: 'Computer landing: the AI picks a target, the same swap plays. Human and computer take the same path.',
+  },
+  {
+    id: 'swap-capture',
+    title: 'Swap·capture',
+    hint: 'The chosen destination is occupied: the swap resolves the capture through the engine rule and the victim flies home.',
+  },
+  {
+    id: 'swap-extra-turn',
+    title: 'Swap·turn-6',
+    hint: 'The landing rolled a 6: after the swap the mover must keep the turn, exactly like an ordinary 6.',
+  },
+  {
+    id: 'swap-reduced',
+    title: 'Swap·reduced',
+    hint: 'Reduced motion: the swap is a short cross-fade with no lifts and no burst.',
+  },
 ];
 
 export function MagicSwitchTestFixture() {
@@ -386,6 +470,23 @@ export function MagicSwitchTestFixture() {
   const [scenario, setScenario] = useState<Scenario>('landing');
   const [resetCount, setResetCount] = useState(0);
   const [timeScale, setTimeScale] = useState(1);
+  // swap-extra-turn: pin the landing roll to a 6 so the extra-turn path is
+  // deterministic instead of waiting for luck. Every other scenario clears the
+  // pin, so no other flow is affected. Test build only (see setForcedDiceFace).
+  useEffect(() => {
+    E.setForcedDiceFace(scenarioForcedDice(scenario));
+    return () => E.setForcedDiceFace(null);
+  }, [scenario, resetCount]);
+  // swap-extra-turn also pins the roll the TURN RULE evaluates for the seeded
+  // one-step landing, so the "a 6 keeps the turn after a swap" path is
+  // deterministic. Test build only; every other scenario clears it.
+  useEffect(() => {
+    const w = window as unknown as { __magicTurnDice?: number };
+    const pinned = scenarioForcedDice(scenario);
+    if (pinned === null) delete w.__magicTurnDice;
+    else w.__magicTurnDice = pinned;
+    return () => { delete w.__magicTurnDice; };
+  }, [scenario, resetCount]);
   const [freezeAngle, setFreezeAngle] = useState<MagicSwitchFreezeAngle | null>(null);
   const [debugGeometry, setDebugGeometry] = useState(false);
   // The panel must never cover the board while a choice is pending: collapsed
@@ -395,7 +496,10 @@ export function MagicSwitchTestFixture() {
   const activeScenario = SCENARIOS.find((entry) => entry.id === scenario)!;
   // Step 3 computer scenarios run a REAL vs-computer match, so the mover on
   // Switch is genuinely the human seat and the next decision is the AI's.
-  const boardConfig: GameConfig = isSelectionScenario(scenario) && selectionMode(scenario) === 'computer'
+  const computerScenario = isSwapScenario(scenario)
+    ? swapMode(scenario) === 'computer'
+    : selectionMode(scenario) === 'computer';
+  const boardConfig: GameConfig = isSelectionScenario(scenario) && computerScenario
     ? { ...TEST_CONFIG, modeId: 'computer', humanColor: 0 }
     : scenario === 'magic-off' || scenario === 'ordinary-off'
       ? { ...TEST_CONFIG, magicMode: false }

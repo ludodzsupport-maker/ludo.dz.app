@@ -23,6 +23,9 @@ import { GateArrivalFX, GateSwallowFX } from './magic/MagicTeleportFX';
 import { MagicDieRevealOverlay } from './magic/MagicDieRevealOverlay';
 import { useMagicDieReveal } from './magic/useMagicDieReveal';
 import MagicSwitchTargetLayer from './magic/MagicSwitchTargetLayer';
+import MagicSwitchSwapFX from './magic/MagicSwitchSwapFX';
+import type { MagicSwitchSwapFXHandle } from './magic/MagicSwitchSwapFX';
+import { resolveMagicSwitchSwap } from '../lib/magic/magic-switch-swap';
 import type { MagicSwitchTargetLayerHandle } from './magic/MagicSwitchTargetLayer';
 import { MagicSwitchTargetRings } from './magic/MagicSwitchTargetRings';
 import {
@@ -1989,7 +1992,7 @@ const PawnToken = memo(function PawnToken({
   pid, player, finalX, finalY, startX, startY, hopSteps, hopMs, springCfg, isMovable, onPieceClick,
   onLastHopLand, onDefeatArrived, onTeleportArrivalEnd, isClassic, isDz, isNormal, isFlag, onStepLand, onDustStep, onDzSparkleStep,
   stackScale, showSafeStar, paused, speakPulse, threatRole, escapeMarkerId, onEscapeMarkerDone,
-  teleport, magicSwitchPhaseEnabled, onMagicSwitchPawnPhaseController,
+  teleport, magicSwitchPhaseEnabled, onMagicSwitchPawnPhaseController, onMagicSwitchSwapLift,
 }: {
   pid: string; player: number;
   finalX: number; finalY: number;
@@ -2020,6 +2023,8 @@ const PawnToken = memo(function PawnToken({
   teleport?: true | 'arrive'; // Magic gate teleport only (see PieceAnim.teleport). Undefined for every ordinary move.
   magicSwitchPhaseEnabled: boolean;
   onMagicSwitchPawnPhaseController: (pid: string, handler: MagicSwitchPhaseHandler | null) => void;
+  /** Step 4: registers this pawn's swap-lift write channel (null on unmount). */
+  onMagicSwitchSwapLift: (pid: string, lift: MagicSwitchPawnLift | null) => void;
 }) {
   const baseCtrl  = useAnimationControls();
   const arcCtrl   = useAnimationControls();
@@ -2162,6 +2167,28 @@ const PawnToken = memo(function PawnToken({
     onMagicSwitchPawnPhaseController(pid, onMagicSwitchLandingPhase);
     return () => onMagicSwitchPawnPhaseController(pid, null);
   }, [magicSwitchPhaseEnabled, onMagicSwitchPawnPhaseController, onMagicSwitchLandingPhase, pid]);
+
+  // ── Magic Switch step 4 — the swap lift channel ───────────────────────────
+  // One call moves this pawn on the same switch-lift control its own Switch
+  // hover uses, so a swap lift never fights the hover, the hop arc or the
+  // stack scale. Zero renders: this is a Motion control write, not state.
+  useEffect(() => {
+    if (!magicSwitchPhaseEnabled) return;
+    onMagicSwitchSwapLift(pid, (y, scale, durationMs, ease) => {
+      switchLiftCtrl.stop();
+      const seconds = durationMs <= 0 ? 0 : durationMs / 1000;
+      if (seconds === 0) {
+        switchLiftCtrl.set({ y, scale });
+        return;
+      }
+      void switchLiftCtrl.start({
+        y,
+        scale,
+        transition: { duration: seconds, ease: ease ?? [0.22, 0.61, 0.24, 1] },
+      });
+    });
+    return () => onMagicSwitchSwapLift(pid, null);
+  }, [magicSwitchPhaseEnabled, onMagicSwitchSwapLift, pid]);
 
   // ── Effect 0: universal stack-scale transition (all themes) ────────────────
   // Independent of the position/arc/squash controls above — glides the whole
@@ -3212,6 +3239,22 @@ type MagicSwitchPhaseHandler = (
   profile: MagicSwitchLandingProfile,
   timeScale: number,
 ) => void;
+/** Step 4: moves one pawn's switch-lift control (y, scale) with no render. */
+type MagicSwitchPawnLift = (
+  y: number,
+  scale: number,
+  durationMs: number,
+  ease?: readonly [number, number, number, number],
+) => void;
+/** Step 4: the board-level lift entry point the swap FX calls, by pid. */
+type MagicSwitchSwapLift = (
+  pid: string,
+  y: number,
+  scale: number,
+  durationMs: number,
+  ease?: readonly [number, number, number, number],
+) => void;
+
 type PieceAnim = {
   steps: HopStep[] | 'defeat' | null;
   startX?: number;   // piece's visual X before the hop starts (for axis-diff)
@@ -3303,8 +3346,12 @@ interface BoardSVGProps {
   // Step 3 selection: the eligible pawns currently highlighted, or an empty
   // array while no selection is active (the rings then render nothing at all).
   switchTargets: readonly MagicSwitchSelectionTarget[];
+  /** Step 4: rings stay for the swap and fade out with it. */
+  switchTargetsFading: boolean;
   switchOrbitBackLayerRef: { current: SVGGElement | null };
   onSwitchPawnPhaseController: (pid: string, handler: MagicSwitchPhaseHandler | null) => void;
+  /** Step 4: per-pawn swap-lift registry (same idea, one write channel). */
+  onSwitchSwapLift: (pid: string, lift: MagicSwitchPawnLift | null) => void;
   onSwitchMarkerHandoffController: (handle: MagicSwitchMarkerHandoffHandle | null) => void;
   // Magic gate teleport FX (Magic Mode only; null/[] otherwise).
   gateSwallow: GateSwallowEvent | null;
@@ -3324,8 +3371,8 @@ const BoardSVG = memo(function BoardSVG({
   onDzSparkleStep,
   boardStyle, paused, captureSpeakPulse,
   escapeMarkers, onEscapeMarkerDone,
-  hiddenMagicKind, magicMode, switchLanding, switchTargets, switchOrbitBackLayerRef,
-  onSwitchPawnPhaseController, onSwitchMarkerHandoffController,
+  hiddenMagicKind, magicMode, switchLanding, switchTargets, switchTargetsFading, switchOrbitBackLayerRef,
+  onSwitchPawnPhaseController, onSwitchSwapLift, onSwitchMarkerHandoffController,
   gateSwallow, gateArrival, onGateSwallowDone, onGateArrivalDone, gatePhase,
 }: BoardSVGProps) {
   const activeNeon  = E.PLAYER_NEONS[game.activePlayer];
@@ -5272,7 +5319,7 @@ const BoardSVG = memo(function BoardSVG({
           while a human choice is pending; before FlagSplatLayer so the flag
           theme's sibling indexing (it counts from its own <g> to the pawns)
           stays intact. */}
-      {switchTargets.length > 0 && <MagicSwitchTargetRings targets={switchTargets} />}
+      {switchTargets.length > 0 && <MagicSwitchTargetRings targets={switchTargets} fading={switchTargetsFading} />}
       {isFlag && <FlagSplatLayer pieceAnims={pieceAnims} />}
 
       {/* ── Pieces ── each PawnToken manages its own dual-control animation ── */}
@@ -5299,6 +5346,7 @@ const BoardSVG = memo(function BoardSVG({
             onTeleportArrivalEnd={anim.onTeleportArrivalEnd}
             magicSwitchPhaseEnabled={!!magicMode}
             onMagicSwitchPawnPhaseController={onSwitchPawnPhaseController}
+            onMagicSwitchSwapLift={onSwitchSwapLift}
             isClassic={isClassic}
             isDz={isDz}
             isNormal={isNormal}
@@ -5790,6 +5838,8 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   const switchEffectControllerRef = useRef<MagicSwitchLandingFXHandle | null>(null);
   const switchOrbitBackLayerRef = useRef<SVGGElement | null>(null);
   const switchPawnPhaseControllersRef = useRef(new Map<string, MagicSwitchPhaseHandler>());
+  // Step 4 — one lift write-channel per pawn, for the swap choreography.
+  const switchSwapLiftRef = useRef(new Map<string, MagicSwitchPawnLift>());
   const switchMarkerHandoffRef = useRef<MagicSwitchMarkerHandoffHandle | null>(null);
   const pendingSwitchEffectStartRef = useRef<{
     id: number;
@@ -5812,6 +5862,14 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   const onSwitchPawnPhaseController = useCallback((pid: string, handler: MagicSwitchPhaseHandler | null) => {
     if (handler) switchPawnPhaseControllersRef.current.set(pid, handler);
     else switchPawnPhaseControllersRef.current.delete(pid);
+  }, []);
+  const onSwitchSwapLift = useCallback((pid: string, lift: MagicSwitchPawnLift | null) => {
+    if (lift) switchSwapLiftRef.current.set(pid, lift);
+    else switchSwapLiftRef.current.delete(pid);
+  }, []);
+  /** The swap FX's entry point into a pawn: one Motion write, zero renders. */
+  const liftPawnForSwap = useCallback<MagicSwitchSwapLift>((pid, y, scale, durationMs, ease) => {
+    switchSwapLiftRef.current.get(pid)?.(y, scale, durationMs, ease);
   }, []);
   const onSwitchMarkerHandoffController = useCallback((handle: MagicSwitchMarkerHandoffHandle | null) => {
     switchMarkerHandoffRef.current = handle;
@@ -5881,6 +5939,17 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       }
     }
     activeSwitchLandingRef.current = { id, pid, position };
+    // The swap needs the roll that produced THIS landing; doMove has already
+    // cleared state.dice by now, so it is handed over with the landing.
+    switchLandingDiceRef.current = switchLandingForMoveDiceRef.current;
+    // Test builds can pin the roll the TURN RULE evaluates, so the extra-turn
+    // path is provable without waiting for luck. Production: always false.
+    if (MAGIC_SWITCH_TIMING_ENABLED) {
+      const pinned = (window as unknown as { __magicTurnDice?: unknown }).__magicTurnDice;
+      if (typeof pinned === 'number' && pinned >= 1 && pinned <= 6) {
+        switchLandingDiceRef.current = pinned;
+      }
+    }
     setMagicSwitchLanding({ id, pid, position });
     pendingSwitchEffectStartRef.current = null;
     // The board-level controller is pre-mounted in Magic Mode. Starting it in
@@ -5911,6 +5980,32 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   // hit buttons stay glued to the pawns through every resize/rotation.
   const switchBoardRef = useRef<HTMLDivElement | null>(null);
   const selectionParityRef = useRef(true);
+
+  // ── Step 4 — the swap run ────────────────────────────────────────────────
+  // One boolean of React state owns "a swap is on screen". It gates the mover
+  // lock and the swap FX layer, and it is cleared on EVERY exit path (done,
+  // cancel, supersede, unmount), so the board can never stay busy. The run's
+  // data lives in a ref: starting/ending a swap re-renders once each, and the
+  // per-frame choreography inside the FX layer never re-renders at all.
+  const [switchSwapActive, setSwitchSwapActive] = useState(false);
+  const switchSwapActiveRef = useRef(false);
+  const switchSwapFxRef = useRef<MagicSwitchSwapFXHandle | null>(null);
+  const switchSwapRunRef = useRef<{ id: number; moverPid: string; targetPid: string; dice: number } | null>(null);
+  const pendingSwapKickRef = useRef<number | null>(null);
+  /** The roll that produced the landing currently in flight (0 when unknown). */
+  const switchLandingDiceRef = useRef(0);
+  /** Set by the move pipeline immediately before the landing starts. */
+  const switchLandingForMoveDiceRef = useRef(0);
+  /** The rings of the last closed selection, kept ONLY to fade them out during
+   *  the swap. Cleared the moment the swap ends, so nothing lingers. */
+  const [switchFadingTargets, setSwitchFadingTargets] = useState<readonly MagicSwitchSelectionTarget[]>(NO_SWITCH_TARGETS);
+  /** Where each swap run's flash is centred, in board units. */
+  const switchSwapCentreRef = useRef<readonly [number, number]>([7.5, 7.5]);
+  const setSwapActive = useCallback((active: boolean) => {
+    if (switchSwapActiveRef.current === active) return;
+    switchSwapActiveRef.current = active;
+    setSwitchSwapActive(active);
+  }, []);
 
   // The chosen target lives ONLY in `switchSelectionRef` (selectedPid) and in
   // the resolved promise — never in saved state, never in React state. That is
@@ -6035,6 +6130,134 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     return pid;
   }, [chooseSwitchTarget]);
 
+  /**
+   * Step 4 — one swap, one commit.
+   *
+   * The final state is resolved FIRST (swap + capture + turn, by the pure
+   * resolver), then committed exactly once at the flash peak of the swap
+   * choreography. Nothing else in the turn changes: this is the same "one
+   * final state, visuals over it" pattern the magic post-move uses, which is
+   * why a save/leave mid-animation restores straight to the final state.
+   *
+   * If the swap cannot be represented (a pawn vanished, an unrepresentable
+   * destination) we commit nothing and the turn simply continues — no stuck
+   * lock, no half-applied board.
+   */
+  const commitMagicSwitchSwap = useCallback((runId: number) => {
+    const run = switchSwapRunRef.current;
+    if (!run || run.id !== runId) return;
+    const resolution = resolveMagicSwitchSwap(
+      gameRef.current,
+      run.moverPid,
+      run.targetPid,
+      run.dice,
+    );
+    if (!resolution) {
+      emitMagicSwitchTiming('swap-unresolved', runId, { mover: run.moverPid, target: run.targetPid });
+      return;
+    }
+    // THE single commit of the swap.
+    setGame(resolution.state);
+    gameRef.current = resolution.state;
+    emitMagicSwitchTiming('swap-commit', runId, {
+      mover: run.moverPid,
+      target: run.targetPid,
+      captured: resolution.capturedPids,
+      extraTurn: resolution.extraTurn,
+      forfeited: resolution.forfeited,
+      landingDice: run.dice,
+    });
+    // The captured pawn(s) fly home with the existing defeat arc. This is the
+    // ordinary capture dressing, reused — not a second capture system.
+    if (resolution.capturedPids.length > 0) {
+      setPieceAnims(prev => {
+        const next = { ...prev };
+        for (const pid of resolution.capturedPids) {
+          const [player, index] = pid.split(':').map(Number);
+          next[pid] = {
+            steps: 'defeat',
+            onArrival: () => {
+              setHomeImpact({ player, index, id: Date.now() });
+              setTimeout(() => setHomeImpact(null), 750);
+            },
+          };
+        }
+        return next;
+      });
+    }
+  }, []);
+
+  const finishMagicSwitchSwap = useCallback((runId: number) => {
+    const run = switchSwapRunRef.current;
+    if (run && run.id === runId) switchSwapRunRef.current = null;
+    // Clearing these is what releases the mover lock and drops the faded
+    // rings; it runs on every exit path (natural end, cancel, supersede,
+    // unmount).
+    setSwapActive(false);
+    setSwitchFadingTargets(NO_SWITCH_TARGETS);
+    emitMagicSwitchTiming('swap-done', runId, {});
+  }, [setSwapActive]);
+
+  const startMagicSwitchSwap = useCallback((landingId: number, moverPid: string, targetPid: string, dice: number) => {
+    if (pendingSwapKickRef.current !== null) {
+      window.cancelAnimationFrame(pendingSwapKickRef.current);
+      pendingSwapKickRef.current = null;
+    }
+    const latest = gameRef.current;
+    const [moverPlayer, moverIndex] = moverPid.split(':').map(Number);
+    const [targetPlayer, targetIndex] = targetPid.split(':').map(Number);
+    const mover = latest.pieces.find(p => p.player === moverPlayer && p.index === moverIndex);
+    const target = latest.pieces.find(p => p.player === targetPlayer && p.index === targetIndex);
+    if (!mover || !target) {
+      emitMagicSwitchTiming('swap-skipped', landingId, { reason: 'pawn-missing' });
+      return;
+    }
+    const moverXY = getPieceXY(mover, latest.pieces);
+    const targetXY = getPieceXY(target, latest.pieces);
+    const runId = landingId;
+    switchSwapRunRef.current = { id: runId, moverPid, targetPid, dice };
+    switchSwapCentreRef.current = [
+      (moverXY[0] + targetXY[0]) / 2,
+      (moverXY[1] + targetXY[1]) / 2,
+    ];
+    // Keep this landing's rings on screen for the swap, so the field fades out
+    // with the exchange instead of blinking away when the choice resolved.
+    setSwitchFadingTargets(switchSelectionRef.current.targets);
+    setSwapActive(true);
+    emitMagicSwitchTiming('swap-start', runId, {
+      mover: moverPid,
+      target: targetPid,
+      timeScale: magicSwitchEffectTimeScaleRef.current,
+      screenInstance: magicSwitchTestScreenIdRef.current,
+    });
+    // The FX layer mounts with `switchSwapActive`, so its ref is NOT populated
+    // in this same tick (the state update has not committed yet). Starting is
+    // therefore deferred by one frame: by then the layer exists and the whole
+    // choreography plays. Waiting a frame costs nothing and keeps the commit
+    // exactly where it belongs — at the flash peak.
+    const kick = (attempt: number) => {
+      const handle = switchSwapFxRef.current;
+      if (handle) {
+        handle.start(
+          { id: runId, moverPid, targetPid, centre: switchSwapCentreRef.current },
+          magicSwitchEffectTimeScaleRef.current,
+        );
+        return;
+      }
+      if (attempt >= 12) {
+        // Defensive: without the FX layer the swap must still resolve exactly
+        // once, or the turn would hang on a lock nobody clears.
+        commitMagicSwitchSwap(runId);
+        finishMagicSwitchSwap(runId);
+        return;
+      }
+      pendingSwapKickRef.current = window.requestAnimationFrame(() => kick(attempt + 1));
+    };
+    kick(0);
+  }, [commitMagicSwitchSwap, finishMagicSwitchSwap, setSwapActive]);
+  const startMagicSwitchSwapRef = useRef(startMagicSwitchSwap);
+  startMagicSwitchSwapRef.current = startMagicSwitchSwap;
+
   const finishMagicSwitchLanding = useCallback((id: number) => {
     emitMagicSwitchTiming('effect-parent-done', id, {
       activeId: activeSwitchLandingRef.current?.id,
@@ -6046,20 +6269,25 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     if (activeSwitchLandingRef.current?.id === id) activeSwitchLandingRef.current = null;
     setMagicSwitchLanding(current => current?.id === id ? null : current);
     // Step 3 cleanup: the session must never outlive its landing. The chosen
-    // target stays readable in switchSelectionRef for Step 4 (which performs
-    // the swap here); Step 3 deliberately performs no swap, no turn change, no
-    // capture and no extra turn.
+    // target stays readable in switchSelectionRef so Step 4 can perform the
+    // swap below.
     endMagicSwitchSelection();
-    emitSelectionTiming('landing-complete', {
-      id,
-      chosen: switchSelectionRef.current.activeId === id
-        ? switchSelectionRef.current.selectedPid
-        : null,
-      source: switchSelectionRef.current.activeId === id
-        ? switchSelectionRef.current.lastSource
-        : null,
-    });
+    const selectionFor = switchSelectionRef.current;
+    const chosen = selectionFor.activeId === id ? selectionFor.selectedPid : null;
+    const source = selectionFor.activeId === id ? selectionFor.lastSource : null;
+    emitSelectionTiming('landing-complete', { id, chosen, source });
+    // Step 4 — the swap. A landing with no choice (or a session that was
+    // aborted/superseded) simply ends here, exactly as before Step 4.
+    if (chosen) {
+      startMagicSwitchSwap(
+        id,
+        selectionFor.moverPid,
+        chosen,
+        switchLandingDiceRef.current,
+      );
+    }
   }, []);
+
   const [shockwave,     setShockwave]     = useState<ShockwaveEvent | null>(null);
   const [homeImpact,    setHomeImpact]    = useState<HomeImpactEvent | null>(null);
   const [homeFinishVFX, setHomeFinishVFX] = useState<ShockwaveEvent | null>(null);
@@ -6342,7 +6570,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   // it can never stick.
   const switchLandingOwnsTurn = magicSwitchLanding != null;
   const magicBusy   = magicRevealController.active != null || game.magicForced != null
-    || switchSelectionActive || switchLandingOwnsTurn;
+    || switchSelectionActive || switchLandingOwnsTurn || switchSwapActive;
 
   // Belt and braces for the mover lock: whenever the landing that opened a
   // selection disappears, the session is released unconditionally. This runs
@@ -6845,6 +7073,8 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       ? {
           id: moveSeq,
           pid,
+          /** The roll that produced this landing (doMove zeroes state.dice). */
+          dice: currentGame.dice,
           position: switchLandingPiece
             ? getPieceXY(switchLandingPiece, nextState.pieces)
             : [switchLandingCell[1] + 0.5, switchLandingCell[0] + 0.5] as const,
@@ -7008,6 +7238,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       // committed. Start the pre-mounted landing effect now, after capture
       // visuals have been queued and without introducing a render/frame gap.
       if (switchLandingForMove) {
+        switchLandingForMoveDiceRef.current = switchLandingForMove.dice;
         emitMagicSwitchTiming('switch-pawn-stop', switchLandingForMove.id, { pid, moveSeq, screenInstance: magicSwitchTestScreenIdRef.current });
         beginMagicSwitchLanding(
           switchLandingForMove.id,
@@ -7533,6 +7764,16 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     switchEffectControllerRef.current = null;
     activeSwitchLandingRef.current = null;
     switchPawnPhaseControllersRef.current.clear();
+    // Step 4: a swap that is mid-flight unmounts with the screen. The swap has
+    // already committed its final state (or has not committed at all), so the
+    // only thing to do is release the lock and drop the effect.
+    switchSwapFxRef.current?.cancel();
+    if (pendingSwapKickRef.current !== null) {
+      window.cancelAnimationFrame(pendingSwapKickRef.current);
+      pendingSwapKickRef.current = null;
+    }
+    switchSwapRunRef.current = null;
+    switchSwapLiftRef.current.clear();
     switchMarkerHandoffRef.current = null;
     switchTargetLayerRef.current = null;
     selectionChosenRef.current = null;
@@ -7836,7 +8077,9 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
               hiddenMagicKind={magicRevealController.active?.kind ?? null}
               magicMode={magicModeOn}
               switchLanding={magicSwitchLanding}
-              switchTargets={switchSelectionActive ? switchSelection.targets : NO_SWITCH_TARGETS}
+              switchTargets={switchSelectionActive ? switchSelection.targets : switchFadingTargets}
+              switchTargetsFading={switchSwapActive && !switchSelectionActive}
+              onSwitchSwapLift={onSwitchSwapLift}
               switchOrbitBackLayerRef={switchOrbitBackLayerRef}
               onSwitchPawnPhaseController={onSwitchPawnPhaseController}
               onSwitchMarkerHandoffController={onSwitchMarkerHandoffController}
@@ -7896,6 +8139,20 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
                   onDone={finishMagicSwitchLanding}
                 />
               </Suspense>
+              {/* Step 4 — the swap flash. Lives in the same board-unit space as
+                  the market/rings, above the pawns, and unmounts with the run
+                  so a resting board has no animated node at all. */}
+              {switchSwapActive && (
+                <Suspense fallback={null}>
+                  <MagicSwitchSwapFX
+                    ref={switchSwapFxRef}
+                    liftPawn={liftPawnForSwap}
+                    onExchange={commitMagicSwitchSwap}
+                    onDone={finishMagicSwitchSwap}
+                    paused={appHidden || showExitConfirm}
+                  />
+                </Suspense>
+              )}
             </svg>
           )}
           </div>

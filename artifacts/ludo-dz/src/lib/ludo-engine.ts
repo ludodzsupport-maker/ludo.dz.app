@@ -193,7 +193,7 @@ function calcMovable(pieces: Piece[], player: number, dice: number): string[] {
     .map(p => pieceId(p.player, p.index));
 }
 
-function nextPlayer(pieces: Piece[], current: number, slots: readonly number[]): number {
+export function nextPlayer(pieces: Piece[], current: number, slots: readonly number[]): number {
   const idx = slots.indexOf(current);
   for (let i = 1; i < slots.length; i++) {
     const next = slots[(idx + i) % slots.length];
@@ -453,6 +453,37 @@ export function doRoll(state: GameState): GameState {
   return { ...state, dice, diceRolled: true, movable, phase: 'selecting', consecutiveSixes: sixs, message };
 }
 
+/**
+ * The single capture rule of the game.
+ *
+ * A pawn that ENDS on a main-track cell that is not a safe star sends every
+ * opposing pawn standing on that same absolute cell back home (relPos -1).
+ * Coloured lanes, home bases and finished pawns are never affected.
+ *
+ * Extracted from `doMove` so the Magic Switch swap (which also ends a pawn on a
+ * cell) resolves captures through the exact same code path instead of a copy.
+ * Returns a fresh array; inputs are never mutated.
+ */
+export function captureAtCell(
+  pieces: readonly Piece[],
+  player: number,
+  relPos: number,
+): { pieces: Piece[]; captured: boolean } {
+  if (relPos < 1 || relPos >= TRACK_SIZE) return { pieces: pieces.map(p => ({ ...p })), captured: false };
+  const abs = (PLAYER_STARTS[player] + relPos) % MAIN_PATH_SIZE;
+  if (SAFE_SET.has(abs)) return { pieces: pieces.map(p => ({ ...p })), captured: false };
+  const [row, column] = MAIN_PATH[abs];
+  let captured = false;
+  const next = pieces.map(op => {
+    if (op.player === player || op.relPos < 0 || op.relPos >= TRACK_SIZE) return op;
+    const oAbs = (PLAYER_STARTS[op.player] + op.relPos) % MAIN_PATH_SIZE;
+    const [or, oc] = MAIN_PATH[oAbs];
+    if (or === row && oc === column) { captured = true; return { ...op, relPos: -1 }; }
+    return op;
+  });
+  return { pieces: next, captured };
+}
+
 export function doMove(state: GameState, pid: string): GameState {
   const [ps, is] = pid.split(':').map(Number);
   let pieces = state.pieces.map(p => ({ ...p }));
@@ -465,21 +496,10 @@ export function doMove(state: GameState, pid: string): GameState {
     piece.relPos = Math.min(piece.relPos + state.dice, FINISHED_POS);
   }
 
-  // Capture check (main track only, non-safe squares)
-  let captured = false;
-  if (piece.relPos >= 1 && piece.relPos < TRACK_SIZE) {
-    const abs = (PLAYER_STARTS[ps] + piece.relPos) % MAIN_PATH_SIZE;
-    if (!SAFE_SET.has(abs)) {
-      const [pr, pc] = MAIN_PATH[abs];
-      pieces = pieces.map(op => {
-        if (op.player === ps || op.relPos < 0 || op.relPos >= TRACK_SIZE) return op;
-        const oAbs = (PLAYER_STARTS[op.player] + op.relPos) % MAIN_PATH_SIZE;
-        const [or, oc] = MAIN_PATH[oAbs];
-        if (or === pr && oc === pc) { captured = true; return { ...op, relPos: -1 }; }
-        return op;
-      });
-    }
-  }
+  // Capture check (main track only, non-safe squares) — the one shared rule.
+  const capture = captureAtCell(pieces, ps, piece.relPos);
+  pieces = capture.pieces;
+  const captured = capture.captured;
 
   // Win check
   const won = pieces.filter(p => p.player === ps).every(p => p.relPos === FINISHED_POS);

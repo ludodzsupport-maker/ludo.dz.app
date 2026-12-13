@@ -8,6 +8,12 @@ const RING_INNER = "#D8FFFA";
 
 interface Props {
   targets: readonly MagicSwitchSelectionTarget[];
+  /**
+   * Step 4: the selection has closed and the swap is playing. The field stays
+   * on screen for the length of the exchange and fades out with it, instead of
+   * disappearing the instant the choice resolved.
+   */
+  fading?: boolean;
 }
 
 /**
@@ -21,7 +27,7 @@ interface Props {
  * paints under every pawn (the ring reads as the pawn's "field", never as a
  * badge on top of it).
  */
-export const MagicSwitchTargetRings = memo(function MagicSwitchTargetRings({ targets }: Props) {
+export const MagicSwitchTargetRings = memo(function MagicSwitchTargetRings({ targets, fading = false }: Props) {
   if (targets.length === 0) return null;
   return (
     <g data-testid="magic-switch-target-rings" pointerEvents="none" aria-hidden="true">
@@ -30,7 +36,7 @@ export const MagicSwitchTargetRings = memo(function MagicSwitchTargetRings({ tar
           key={target.pid}
           data-magic-switch-target-pid={target.pid}
           transform={`translate(${target.x} ${target.y})`}
-          className="magic-switch-target"
+          className={fading ? "magic-switch-target magic-switch-target--fading" : "magic-switch-target"}
         >
           {/* Wash: the field itself — a wide, soft cyan disc the pawn stands in. */}
           <ellipse

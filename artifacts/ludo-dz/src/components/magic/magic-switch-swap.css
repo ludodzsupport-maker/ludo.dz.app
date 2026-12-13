@@ -1,0 +1,14 @@
+/* ─── Magic Switch step 4 — swap flash ────────────────────────────────────────
+   Only the tiny inner spark needs a stylesheet rule; everything that moves per
+   frame is written as an attribute or style by the effect layer (a radius or an
+   opacity), so no filter, no layout, and no paint work beyond two circles.
+
+   The spark is the only *continuously* composited node, and it is removed from
+   the tree the moment a swap ends, so a resting board has zero animated nodes
+   and zero `will-change`. */
+.magic-switch-swap__spark {
+  transform-box: fill-box;
+  transform-origin: center;
+  will-change: transform, opacity;
+  pointer-events: none;
+}

@@ -323,7 +323,6 @@ const MagicSwitchTargetLayer = forwardRef<MagicSwitchTargetLayerHandle, Props>(
             }}
             type="button"
             className="magic-switch-target-hit"
-            data-testid="magic-switch-target-hit"
             data-target-pid={target.pid}
             aria-label={`Choisir le pion ${target.player + 1}-${target.index + 1}`}
             onClick={() => handleTap(target.pid)}
