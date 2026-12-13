@@ -352,6 +352,16 @@ export function createGame(numPlayers: number, pawnsPerPlayer = 4, playerSlots?:
   };
 }
 
+// Test-fixture dice override. Only the test build ever writes it; production has
+// `forcedDiceFace === null` forever (see doRoll).
+let forcedDiceFace: number | null = null;
+
+/** Test-only: pin the next roll result. No-op outside the fixture build. */
+export function setForcedDiceFace(face: number | null): void {
+  if (import.meta.env.VITE_MAGIC_SWITCH_TEST !== '1') return;
+  forcedDiceFace = face === null ? null : Math.min(6, Math.max(1, Math.round(face)));
+}
+
 // ─── Weighted roll — early-game assist ────────────────────────────────────────
 // Used only when ALL of a player's pawns are still at home (relPos === -1),
 // meaning the player has not yet released a single pawn. Weights 6 at 3×
@@ -432,7 +442,11 @@ export function doRoll(state: GameState): GameState {
   const allHome = state.pieces
     .filter(p => p.player === state.activePlayer)
     .every(p => p.relPos === -1);
-  const dice    = allHome ? weightedSixRoll() : funWeightedRoll(state);
+  // Test fixture hook: VITE_MAGIC_SWITCH_TEST builds may pin the next face so a
+  // verification run can force a 6 (extra-turn path) without waiting for luck.
+  // In production the flag is false at build time and this branch is dropped.
+  const forced    = import.meta.env.VITE_MAGIC_SWITCH_TEST === '1' ? forcedDiceFace : null;
+  const dice      = forced ?? (allHome ? weightedSixRoll() : funWeightedRoll(state));
   const movable = calcMovable(state.pieces, state.activePlayer, dice);
   const sixs    = dice === 6 ? state.consecutiveSixes + 1 : 0;
   const message = movable.length === 0 ? 'Aucun mouvement possible' : '';

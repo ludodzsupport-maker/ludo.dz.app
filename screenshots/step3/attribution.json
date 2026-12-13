@@ -1,0 +1,1169 @@
+{
+  "select-many-human": {
+    "totalBoardCommits": 6,
+    "phaseCounts": {},
+    "commits": [
+      {
+        "t": 7778,
+        "dt": null,
+        "phase": "selecting",
+        "anim": false,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "first"
+        ]
+      },
+      {
+        "t": 8275,
+        "dt": 497,
+        "phase": "selecting",
+        "anim": true,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "isAnimating:false->true",
+          "st_anims:obj->obj"
+        ]
+      },
+      {
+        "t": 8632,
+        "dt": 357,
+        "phase": "rolling",
+        "anim": false,
+        "landingId": 1,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "gamePhase:\"selecting\"->\"rolling\"",
+          "isAnimating:true->false",
+          "landingId:null->1",
+          "activePlayer:0->2",
+          "st_game:gameState->gameState",
+          "st_anims:obj->obj",
+          "st_landing:null->obj",
+          "st_hop:[0]->[1]"
+        ]
+      },
+      {
+        "t": 8929,
+        "dt": 297,
+        "phase": "rolling",
+        "anim": false,
+        "landingId": 1,
+        "selActive": true,
+        "selVersion": 1,
+        "changes": [
+          "selActive:false->true",
+          "selVersion:0->1"
+        ]
+      },
+      {
+        "t": 8979,
+        "dt": 51,
+        "phase": "rolling",
+        "anim": false,
+        "landingId": 1,
+        "selActive": true,
+        "selVersion": 1,
+        "changes": [
+          "st_hop:[1]->[0]"
+        ]
+      },
+      {
+        "t": 9194,
+        "dt": 215,
+        "phase": "rolling",
+        "anim": false,
+        "landingId": 1,
+        "selActive": true,
+        "selVersion": 1,
+        "changes": []
+      }
+    ],
+    "selectionWindowCommits": 0,
+    "selectionCausedCommits": 0,
+    "otherCommitsInWindow": 0,
+    "beginAt": 8896,
+    "decided": null,
+    "noTarget": false,
+    "landingChosen": null
+  },
+  "select-one-human": {
+    "totalBoardCommits": 8,
+    "phaseCounts": {},
+    "commits": [
+      {
+        "t": 3921,
+        "dt": null,
+        "phase": "selecting",
+        "anim": false,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "first"
+        ]
+      },
+      {
+        "t": 4419,
+        "dt": 497,
+        "phase": "selecting",
+        "anim": true,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "isAnimating:false->true",
+          "st_anims:obj->obj"
+        ]
+      },
+      {
+        "t": 4944,
+        "dt": 525,
+        "phase": "rolling",
+        "anim": false,
+        "landingId": 1,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "gamePhase:\"selecting\"->\"rolling\"",
+          "isAnimating:true->false",
+          "landingId:null->1",
+          "activePlayer:0->2",
+          "st_game:gameState->gameState",
+          "st_anims:obj->obj",
+          "st_landing:null->obj",
+          "st_hop:[0]->[1]"
+        ]
+      },
+      {
+        "t": 5225,
+        "dt": 281,
+        "phase": "rolling",
+        "anim": false,
+        "landingId": 1,
+        "selActive": true,
+        "selVersion": 1,
+        "changes": [
+          "selActive:false->true",
+          "selVersion:0->1"
+        ]
+      },
+      {
+        "t": 5289,
+        "dt": 64,
+        "phase": "rolling",
+        "anim": false,
+        "landingId": 1,
+        "selActive": true,
+        "selVersion": 1,
+        "changes": [
+          "st_hop:[1]->[0]"
+        ]
+      },
+      {
+        "t": 5336,
+        "dt": 47,
+        "phase": "rolling",
+        "anim": false,
+        "landingId": 1,
+        "selActive": true,
+        "selVersion": 1,
+        "changes": []
+      },
+      {
+        "t": 5918,
+        "dt": 583,
+        "phase": "rolling",
+        "anim": false,
+        "landingId": 1,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "selActive:true->false",
+          "selVersion:1->0"
+        ]
+      },
+      {
+        "t": 6341,
+        "dt": 422,
+        "phase": "rolling",
+        "anim": false,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "landingId:1->null",
+          "st_landing:obj->null"
+        ]
+      }
+    ],
+    "selectionWindowCommits": 0,
+    "selectionCausedCommits": 0,
+    "otherCommitsInWindow": 0,
+    "beginAt": 5212,
+    "decided": "2:0/single-target",
+    "noTarget": false,
+    "landingChosen": null
+  },
+  "select-none-human": {
+    "totalBoardCommits": 6,
+    "phaseCounts": {},
+    "commits": [
+      {
+        "t": 4134,
+        "dt": null,
+        "phase": "selecting",
+        "anim": false,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "first"
+        ]
+      },
+      {
+        "t": 4632,
+        "dt": 498,
+        "phase": "selecting",
+        "anim": true,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "isAnimating:false->true",
+          "st_anims:obj->obj"
+        ]
+      },
+      {
+        "t": 5042,
+        "dt": 410,
+        "phase": "rolling",
+        "anim": false,
+        "landingId": 1,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "gamePhase:\"selecting\"->\"rolling\"",
+          "isAnimating:true->false",
+          "landingId:null->1",
+          "activePlayer:0->2",
+          "st_game:gameState->gameState",
+          "st_anims:obj->obj",
+          "st_landing:null->obj",
+          "st_hop:[0]->[1]"
+        ]
+      },
+      {
+        "t": 5386,
+        "dt": 345,
+        "phase": "rolling",
+        "anim": false,
+        "landingId": 1,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "st_hop:[1]->[0]"
+        ]
+      },
+      {
+        "t": 5554,
+        "dt": 168,
+        "phase": "rolling",
+        "anim": false,
+        "landingId": 1,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": []
+      },
+      {
+        "t": 5727,
+        "dt": 173,
+        "phase": "rolling",
+        "anim": false,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "landingId:1->null",
+          "st_landing:obj->null"
+        ]
+      }
+    ],
+    "selectionWindowCommits": 0,
+    "selectionCausedCommits": 0,
+    "otherCommitsInWindow": 0,
+    "beginAt": null,
+    "decided": null,
+    "noTarget": true,
+    "landingChosen": null
+  },
+  "select-many-computer": {
+    "totalBoardCommits": 17,
+    "phaseCounts": {},
+    "commits": [
+      {
+        "t": 4306,
+        "dt": null,
+        "phase": "selecting",
+        "anim": false,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "first"
+        ]
+      },
+      {
+        "t": 4799,
+        "dt": 492,
+        "phase": "selecting",
+        "anim": true,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "isAnimating:false->true",
+          "st_anims:obj->obj"
+        ]
+      },
+      {
+        "t": 5300,
+        "dt": 502,
+        "phase": "rolling",
+        "anim": false,
+        "landingId": 1,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "gamePhase:\"selecting\"->\"rolling\"",
+          "isAnimating:true->false",
+          "landingId:null->1",
+          "activePlayer:0->2",
+          "st_game:gameState->gameState",
+          "st_anims:obj->obj",
+          "st_landing:null->obj",
+          "st_hop:[0]->[1]"
+        ]
+      },
+      {
+        "t": 5577,
+        "dt": 277,
+        "phase": "rolling",
+        "anim": false,
+        "landingId": 1,
+        "selActive": true,
+        "selVersion": 1,
+        "changes": [
+          "selActive:false->true",
+          "selVersion:0->1"
+        ]
+      },
+      {
+        "t": 5647,
+        "dt": 70,
+        "phase": "rolling",
+        "anim": false,
+        "landingId": 1,
+        "selActive": true,
+        "selVersion": 1,
+        "changes": [
+          "st_hop:[1]->[0]"
+        ]
+      },
+      {
+        "t": 5723,
+        "dt": 76,
+        "phase": "rolling",
+        "anim": false,
+        "landingId": 1,
+        "selActive": true,
+        "selVersion": 1,
+        "changes": []
+      },
+      {
+        "t": 6126,
+        "dt": 403,
+        "phase": "rolling",
+        "anim": false,
+        "landingId": 1,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "selActive:true->false",
+          "selVersion:1->0"
+        ]
+      },
+      {
+        "t": 6553,
+        "dt": 428,
+        "phase": "rolling",
+        "anim": false,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "landingId:1->null",
+          "st_landing:obj->null"
+        ]
+      },
+      {
+        "t": 7406,
+        "dt": 852,
+        "phase": "rolling",
+        "anim": false,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": []
+      },
+      {
+        "t": 9179,
+        "dt": 1774,
+        "phase": "selecting",
+        "anim": false,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "gamePhase:\"rolling\"->\"selecting\"",
+          "st_game:gameState->gameState",
+          "st_dice:[4]->[4]"
+        ]
+      },
+      {
+        "t": 9731,
+        "dt": 551,
+        "phase": "selecting",
+        "anim": true,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "isAnimating:false->true",
+          "st_anims:obj->obj"
+        ]
+      },
+      {
+        "t": 9737,
+        "dt": 7,
+        "phase": "selecting",
+        "anim": true,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": []
+      },
+      {
+        "t": 10234,
+        "dt": 496,
+        "phase": "rolling",
+        "anim": false,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "gamePhase:\"selecting\"->\"rolling\"",
+          "isAnimating:true->false",
+          "speaking:null->\"primary:2\"",
+          "st_game:gameState->gameState",
+          "st_anims:obj->obj",
+          "st_hop:[0]->[1]"
+        ]
+      },
+      {
+        "t": 10579,
+        "dt": 345,
+        "phase": "rolling",
+        "anim": false,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "st_hop:[1]->[0]"
+        ]
+      },
+      {
+        "t": 11033,
+        "dt": 454,
+        "phase": "rolling",
+        "anim": false,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": []
+      },
+      {
+        "t": 12809,
+        "dt": 1776,
+        "phase": "selecting",
+        "anim": false,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "gamePhase:\"rolling\"->\"selecting\"",
+          "st_game:gameState->gameState"
+        ]
+      },
+      {
+        "t": 12823,
+        "dt": 14,
+        "phase": "selecting",
+        "anim": false,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "speaking:\"primary:2\"->null"
+        ]
+      }
+    ],
+    "selectionWindowCommits": 0,
+    "selectionCausedCommits": 0,
+    "otherCommitsInWindow": 0,
+    "beginAt": 5569,
+    "decided": "2:2/computer",
+    "noTarget": false,
+    "landingChosen": null
+  },
+  "select-one-computer": {
+    "totalBoardCommits": 24,
+    "phaseCounts": {},
+    "commits": [
+      {
+        "t": 4114,
+        "dt": null,
+        "phase": "selecting",
+        "anim": false,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "first"
+        ]
+      },
+      {
+        "t": 4605,
+        "dt": 491,
+        "phase": "selecting",
+        "anim": true,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "isAnimating:false->true",
+          "st_anims:obj->obj"
+        ]
+      },
+      {
+        "t": 4925,
+        "dt": 320,
+        "phase": "rolling",
+        "anim": false,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "gamePhase:\"selecting\"->\"rolling\"",
+          "isAnimating:true->false",
+          "activePlayer:0->2",
+          "st_game:gameState->gameState",
+          "st_anims:obj->obj",
+          "st_hop:[0]->[1]"
+        ]
+      },
+      {
+        "t": 5271,
+        "dt": 345,
+        "phase": "rolling",
+        "anim": false,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "st_hop:[1]->[0]"
+        ]
+      },
+      {
+        "t": 5530,
+        "dt": 259,
+        "phase": "rolling",
+        "anim": false,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": []
+      },
+      {
+        "t": 6712,
+        "dt": 1182,
+        "phase": "rolling",
+        "anim": false,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": []
+      },
+      {
+        "t": 6725,
+        "dt": 13,
+        "phase": "rolling",
+        "anim": true,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "isAnimating:false->true",
+          "st_dice:[4]->[4]",
+          "st_anims:obj->obj"
+        ]
+      },
+      {
+        "t": 7136,
+        "dt": 411,
+        "phase": "rolling",
+        "anim": true,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "st_hop:[0]->[1]"
+        ]
+      },
+      {
+        "t": 7482,
+        "dt": 346,
+        "phase": "rolling",
+        "anim": true,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "st_hop:[1]->[0]"
+        ]
+      },
+      {
+        "t": 7659,
+        "dt": 177,
+        "phase": "rolling",
+        "anim": true,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "st_hop:[0]->[1]"
+        ]
+      },
+      {
+        "t": 8006,
+        "dt": 347,
+        "phase": "rolling",
+        "anim": true,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "st_hop:[1]->[0]"
+        ]
+      },
+      {
+        "t": 8180,
+        "dt": 174,
+        "phase": "rolling",
+        "anim": true,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "st_hop:[0]->[1]"
+        ]
+      },
+      {
+        "t": 8529,
+        "dt": 349,
+        "phase": "rolling",
+        "anim": true,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "st_hop:[1]->[0]"
+        ]
+      },
+      {
+        "t": 8665,
+        "dt": 135,
+        "phase": "rolling",
+        "anim": false,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "isAnimating:true->false",
+          "st_game:gameState->gameState",
+          "st_anims:obj->obj",
+          "st_hop:[0]->[1]",
+          "st_esc:[0]->[1]"
+        ]
+      },
+      {
+        "t": 8786,
+        "dt": 122,
+        "phase": "rolling",
+        "anim": false,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "speaking:null->\"primary:2\""
+        ]
+      },
+      {
+        "t": 9004,
+        "dt": 218,
+        "phase": "rolling",
+        "anim": false,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "st_hop:[1]->[0]"
+        ]
+      },
+      {
+        "t": 9569,
+        "dt": 565,
+        "phase": "rolling",
+        "anim": false,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": []
+      },
+      {
+        "t": 9626,
+        "dt": 57,
+        "phase": "rolling",
+        "anim": false,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "st_esc:[1]->[0]"
+        ]
+      },
+      {
+        "t": 11339,
+        "dt": 1713,
+        "phase": "selecting",
+        "anim": false,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "gamePhase:\"rolling\"->\"selecting\"",
+          "st_game:gameState->gameState",
+          "st_dice:[4]->[4]"
+        ]
+      },
+      {
+        "t": 11828,
+        "dt": 489,
+        "phase": "selecting",
+        "anim": true,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "isAnimating:false->true",
+          "st_anims:obj->obj"
+        ]
+      },
+      {
+        "t": 11856,
+        "dt": 28,
+        "phase": "selecting",
+        "anim": true,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": []
+      },
+      {
+        "t": 12260,
+        "dt": 404,
+        "phase": "selecting",
+        "anim": true,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "st_hop:[0]->[1]"
+        ]
+      },
+      {
+        "t": 12605,
+        "dt": 345,
+        "phase": "selecting",
+        "anim": true,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "st_hop:[1]->[0]"
+        ]
+      },
+      {
+        "t": 12676,
+        "dt": 71,
+        "phase": "selecting",
+        "anim": true,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "speaking:\"primary:2\"->null"
+        ]
+      }
+    ],
+    "selectionWindowCommits": 0,
+    "selectionCausedCommits": 0,
+    "otherCommitsInWindow": 0,
+    "beginAt": null,
+    "decided": null,
+    "noTarget": false,
+    "landingChosen": null
+  },
+  "select-none-computer": {
+    "totalBoardCommits": 17,
+    "phaseCounts": {},
+    "commits": [
+      {
+        "t": 4053,
+        "dt": null,
+        "phase": "selecting",
+        "anim": false,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "first"
+        ]
+      },
+      {
+        "t": 4544,
+        "dt": 491,
+        "phase": "selecting",
+        "anim": true,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "isAnimating:false->true",
+          "st_anims:obj->obj"
+        ]
+      },
+      {
+        "t": 5117,
+        "dt": 573,
+        "phase": "rolling",
+        "anim": false,
+        "landingId": 1,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "gamePhase:\"selecting\"->\"rolling\"",
+          "isAnimating:true->false",
+          "landingId:null->1",
+          "activePlayer:0->2",
+          "st_game:gameState->gameState",
+          "st_anims:obj->obj",
+          "st_landing:null->obj",
+          "st_hop:[0]->[1]"
+        ]
+      },
+      {
+        "t": 5461,
+        "dt": 344,
+        "phase": "rolling",
+        "anim": false,
+        "landingId": 1,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "st_hop:[1]->[0]"
+        ]
+      },
+      {
+        "t": 5469,
+        "dt": 8,
+        "phase": "rolling",
+        "anim": false,
+        "landingId": 1,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": []
+      },
+      {
+        "t": 5780,
+        "dt": 311,
+        "phase": "rolling",
+        "anim": false,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "landingId:1->null",
+          "st_landing:obj->null"
+        ]
+      },
+      {
+        "t": 6612,
+        "dt": 832,
+        "phase": "rolling",
+        "anim": false,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": []
+      },
+      {
+        "t": 8394,
+        "dt": 1783,
+        "phase": "selecting",
+        "anim": false,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "gamePhase:\"rolling\"->\"selecting\"",
+          "st_game:gameState->gameState",
+          "st_dice:[4]->[4]"
+        ]
+      },
+      {
+        "t": 8913,
+        "dt": 519,
+        "phase": "selecting",
+        "anim": true,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "isAnimating:false->true",
+          "st_anims:obj->obj"
+        ]
+      },
+      {
+        "t": 8920,
+        "dt": 7,
+        "phase": "selecting",
+        "anim": true,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": []
+      },
+      {
+        "t": 9322,
+        "dt": 402,
+        "phase": "rolling",
+        "anim": false,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "gamePhase:\"selecting\"->\"rolling\"",
+          "isAnimating:true->false",
+          "st_game:gameState->gameState",
+          "st_anims:obj->obj",
+          "st_hop:[0]->[1]"
+        ]
+      },
+      {
+        "t": 9368,
+        "dt": 47,
+        "phase": "rolling",
+        "anim": false,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "speaking:null->\"primary:2\""
+        ]
+      },
+      {
+        "t": 9670,
+        "dt": 302,
+        "phase": "rolling",
+        "anim": false,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "st_hop:[1]->[0]"
+        ]
+      },
+      {
+        "t": 10213,
+        "dt": 542,
+        "phase": "rolling",
+        "anim": false,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": []
+      },
+      {
+        "t": 12041,
+        "dt": 1829,
+        "phase": "selecting",
+        "anim": false,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "gamePhase:\"rolling\"->\"selecting\"",
+          "st_game:gameState->gameState",
+          "st_dice:[4]->[4]"
+        ]
+      },
+      {
+        "t": 12490,
+        "dt": 449,
+        "phase": "selecting",
+        "anim": false,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": []
+      },
+      {
+        "t": 12533,
+        "dt": 43,
+        "phase": "selecting",
+        "anim": true,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "isAnimating:false->true",
+          "st_anims:obj->obj"
+        ]
+      }
+    ],
+    "selectionWindowCommits": 0,
+    "selectionCausedCommits": 0,
+    "otherCommitsInWindow": 0,
+    "beginAt": null,
+    "decided": null,
+    "noTarget": true,
+    "landingChosen": null
+  },
+  "baseline-ordinary": {
+    "totalBoardCommits": 5,
+    "phaseCounts": {},
+    "commits": [
+      {
+        "t": 4205,
+        "dt": null,
+        "phase": "selecting",
+        "anim": false,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "first"
+        ]
+      },
+      {
+        "t": 4697,
+        "dt": 492,
+        "phase": "selecting",
+        "anim": true,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "isAnimating:false->true",
+          "st_anims:obj->obj"
+        ]
+      },
+      {
+        "t": 5331,
+        "dt": 634,
+        "phase": "rolling",
+        "anim": false,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "gamePhase:\"selecting\"->\"rolling\"",
+          "isAnimating:true->false",
+          "activePlayer:0->2",
+          "st_game:gameState->gameState",
+          "st_anims:obj->obj",
+          "st_hop:[0]->[1]"
+        ]
+      },
+      {
+        "t": 5619,
+        "dt": 288,
+        "phase": "rolling",
+        "anim": false,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": []
+      },
+      {
+        "t": 5686,
+        "dt": 67,
+        "phase": "rolling",
+        "anim": false,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "st_hop:[1]->[0]"
+        ]
+      }
+    ],
+    "selectionWindowCommits": 0,
+    "selectionCausedCommits": 0,
+    "otherCommitsInWindow": 0,
+    "beginAt": null,
+    "decided": null,
+    "noTarget": false,
+    "landingChosen": null
+  },
+  "baseline-landing": {
+    "totalBoardCommits": 1,
+    "phaseCounts": {},
+    "commits": [
+      {
+        "t": 5600,
+        "dt": null,
+        "phase": "rolling",
+        "anim": false,
+        "landingId": null,
+        "selActive": false,
+        "selVersion": 0,
+        "changes": [
+          "first"
+        ]
+      }
+    ],
+    "selectionWindowCommits": 0,
+    "selectionCausedCommits": 0,
+    "otherCommitsInWindow": 0,
+    "beginAt": null,
+    "decided": null,
+    "noTarget": false,
+    "landingChosen": null
+  }
+}
