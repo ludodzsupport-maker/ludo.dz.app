@@ -52,6 +52,12 @@ const CURTAIN_SAFETY_MS = 1400;
 const GameBoardScreen = lazy(() =>
   import('@/components/GameBoardScreen').then((m) => ({ default: m.GameBoardScreen }))
 );
+// This build-time Preview-only switch selects the one-file, in-memory QA fixture.
+// Vite/Rollup removes its dynamic import entirely when the variable is unset.
+const MAGIC_SWITCH_TEST_ENABLED = import.meta.env.VITE_MAGIC_SWITCH_TEST === '1';
+const MagicSwitchTestFixture = MAGIC_SWITCH_TEST_ENABLED
+  ? lazy(() => import('@/components/magic/MagicSwitchTestFixture').then((m) => ({ default: m.MagicSwitchTestFixture })))
+  : null;
 // Fire-and-forget warm-up; identical specifier to the import above, so Vite
 // resolves it to the same chunk. Never awaited, never retried.
 void import('@/components/GameBoardScreen').catch(() => {});
@@ -425,6 +431,14 @@ function AppContent() {
 }
 
 function App() {
+  if (MAGIC_SWITCH_TEST_ENABLED && MagicSwitchTestFixture) {
+    return (
+      <Suspense fallback={null}>
+        <MagicSwitchTestFixture />
+      </Suspense>
+    );
+  }
+
   return (
     <>
       {/*
