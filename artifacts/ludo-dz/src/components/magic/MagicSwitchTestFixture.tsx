@@ -52,7 +52,10 @@ type Scenario =
   | 'tools-switch'
   | 'tools-dice'
   | 'tools-gate'
-  | 'tools-dice-switch';
+  | 'tools-dice-switch'
+  // Spider (tool #4, Step 1): its own subset, and every tool at once.
+  | 'tools-spider'
+  | 'tools-all';
 
 /**
  * The required per-tool subsets. Each scenario plays with ONLY those tools:
@@ -61,10 +64,14 @@ type Scenario =
  * the setup seam and the post-move seams are all exercised together.
  */
 const TOOL_SUBSETS: Partial<Record<Scenario, MagicTools>> = {
-  'tools-switch': { dice: false, gate: false, switch: true },
-  'tools-dice': { dice: true, gate: false, switch: false },
-  'tools-gate': { dice: false, gate: true, switch: false },
-  'tools-dice-switch': { dice: true, gate: false, switch: true },
+  'tools-switch': { dice: false, gate: false, switch: false, spider: false },
+  'tools-dice': { dice: true, gate: false, switch: false, spider: false },
+  'tools-gate': { dice: false, gate: true, switch: false, spider: false },
+  'tools-dice-switch': { dice: true, gate: false, switch: true, spider: false },
+  // Spider only: one picker among the subset seeds for the Switch cell.
+  'tools-spider': { dice: false, gate: false, switch: false, spider: true },
+  // All four: exercises every blocked-cell input at once.
+  'tools-all': { dice: true, gate: true, switch: true, spider: true },
 };
 
 /**
@@ -312,25 +319,51 @@ function makeSubsetSeed(scenario: Scenario, tools: MagicTools): FixtureSeed {
     }
   }
 
-  const startRel = gateRel !== null
-    ? gateRel - 1
-    : dieLandingRel !== null
-      ? dieLandingRel - 1
-      : (switchRel as number) - 1;
-  const startCell = E.getGridPos(0, startRel);
+  // Spider (Step 1): placed on an eligible cell that clears every other
+  // placement and the seeded pawn, exactly like the setup seam's own picker
+  // (but deterministic, so the fixture runs are reproducible).
+  let spiderCell: readonly [number, number] | null = null;
+  if (tools.spider) {
+    const blocked = new Set<string>([
+      ...(switchCell ? [keyOf(switchCell)] : []),
+      ...(gateCell ? [keyOf(gateCell)] : []),
+      ...dieCells.map(keyOf),
+    ]);
+    spiderCell = eligible.find(cell => !blocked.has(keyOf(cell))) ?? null;
+    if (!spiderCell) throw new Error('Magic Switch fixture could not place the spider.');
+  }
+
+  // Spider-only subset: the piece that plays is a PAWN OF ANOTHER COLOUR, so
+  // the human seat (player 0) has no legal move and the fixture starts on an
+  // ordinary turn rather than inside the Switch selection the board would
+  // otherwise open for the seeded landing. It walks onto the spider, which
+  // must do nothing at all. The colour is the first OTHER mounted seat, so the
+  // seed works for every player configuration (2P pass-and-play mounts 0 + 2).
+  const spiderMoveColor = spiderCell !== null
+    ? (TEST_PLAYER_SLOTS.find(player => player !== 0) ?? 0)
+    : 0;
+
+  const startRel = spiderCell !== null
+    ? (magicSwitchRelPosAtCell(spiderMoveColor, spiderCell) as number) - 1
+    : gateRel !== null
+      ? gateRel - 1
+      : dieLandingRel !== null
+        ? dieLandingRel - 1
+        : (switchRel as number) - 1;
+  const startCell = E.getGridPos(spiderMoveColor, startRel);
   if (!startCell) throw new Error('Magic Switch fixture has an invalid pawn start.');
 
   const pieces = baseGame.pieces.map(piece =>
-    piece.player === 0 && piece.index === 0 ? { ...piece, relPos: startRel } : { ...piece });
+    piece.player === spiderMoveColor && piece.index === 0 ? { ...piece, relPos: startRel } : { ...piece });
 
   const game: E.GameState = {
     ...baseGame,
     pieces,
-    activePlayer: 0,
+    activePlayer: spiderMoveColor,
     phase: 'selecting',
     dice: 1,
     diceRolled: true,
-    movable: ['0:0'],
+    movable: [`${spiderMoveColor}:0`],
     consecutiveSixes: 0,
     lastCapture: false,
     message: '',
@@ -342,6 +375,7 @@ function makeSubsetSeed(scenario: Scenario, tools: MagicTools): FixtureSeed {
       ],
     } : {}),
     ...(tools.switch && switchCell ? { magicSwitch: { cell: switchCell } } : {}),
+    ...(tools.spider && spiderCell ? { magicSpider: { cell: spiderCell } } : {}),
   };
 
   const config: GameConfig = { ...TEST_CONFIG, magicTools: tools };
@@ -633,6 +667,16 @@ const SCENARIOS: ReadonlyArray<{ id: Scenario; title: string; hint: string }> = 
     id: 'tools-dice-switch',
     title: 'Tools·D+S',
     hint: 'Dice + Switch (no gate): the seeded landing resolves onto Switch with both dice on the board. The gate must never render or trigger.',
+  },
+  {
+    id: 'tools-spider',
+    title: 'Tools·Spider',
+    hint: 'Spider ONLY (Step 1): the silhouette sits on one eligible cell and nothing else may render. Player 1 walks onto it — landing must do nothing: no capture, no extra turn, no effect.',
+  },
+  {
+    id: 'tools-all',
+    title: 'Tools·All 4',
+    hint: 'All four tools: gate, both dice, Switch and Spider on the board at once. No placement may overlap, and the Spider must sit above the markers but below the pawns.',
   },
 ];
 

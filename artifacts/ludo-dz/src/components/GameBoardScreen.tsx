@@ -48,7 +48,7 @@ import {
 import { didMoveEndOnSwitchCell, relocateMagicSwitch } from '../lib/magic/magic-switch';
 import { MAGIC_GATE_INITIAL_CELL } from '../lib/magic/magic-gate';
 import { applyMagicToolSetup } from '../lib/magic/magic-setup';
-import { NO_MAGIC_TOOLS, resolveMagicTools, type MagicTools } from '../lib/magic/magic-tools';
+import { NO_MAGIC_TOOLS, resolveMagicTools, resolveSavedMagicTools, type MagicTools } from '../lib/magic/magic-tools';
 import { applyMagicGatePostMove, applyMagicPostMove, applyRedBackwardMove, computeRedBackwardTarget, resolveMagicForcedMove } from '../lib/magic/magic-post-move';
 import type { GameConfig } from './GameConfigOverlay';
 import type {
@@ -133,6 +133,9 @@ const magicSwitchSwapFXModule = cachedToolModule(() => import('./magic/MagicSwit
 const MagicSwitchSwapFX = lazy(() => magicSwitchSwapFXModule().then(m => ({ default: m.default })));
 const magicSwitchTargetRingsModule = cachedToolModule(() => import('./magic/MagicSwitchTargetRings'));
 const MagicSwitchTargetRings = lazy(() => magicSwitchTargetRingsModule().then(m => ({ default: m.MagicSwitchTargetRings })));
+// Spider tool (Step 1: static marker only — no effects, no listeners)
+const magicSpiderModule = cachedToolModule(() => import('./magic/MagicSpider'));
+const MagicSpider = lazy(() => magicSpiderModule().then(m => ({ default: m.MagicSpider })));
 // Preload the controller as soon as a Magic Mode match is selected; the one
 // cached promise is also used by React.lazy for each hidden, pre-mounted pawn layer.
 let magicSwitchLandingFXModule: Promise<typeof import('./magic/MagicSwitchLandingFX')> | null = null;
@@ -3429,6 +3432,8 @@ const BoardSVG = memo(function BoardSVG({
   // DZ palette: uses ../lib/board-theme-dz (Phase 1 — base colors only)
   const pieces      = game.pieces;
   const magicGateCell = game.magicGate?.cell;
+  // Spider marker cell (Step 1: static, no state of its own).
+  const magicSpiderCell = game.magicSpider?.cell ?? null;
 
   const piecePositions = useMemo(
     () => pieces.map(p => {
@@ -5368,6 +5373,15 @@ const BoardSVG = memo(function BoardSVG({
         Keep this host immediately BEFORE FlagSplatLayer: FlagSplatLayer counts
         direct SVG siblings from its own node to locate the active pawn.
       */}
+      {/* Spider (tool #4, Step 1): static silhouette above the cells and the
+          other tool markers, below the pawns — and before the switch orbit
+          host so FlagSplatLayer's sibling indexing is untouched. No landing
+          effect, no listeners: landing on it does nothing yet. */}
+      {magicMode && magicTools.spider && magicSpiderCell && (
+        <Suspense fallback={null}>
+          <MagicSpider x={magicSpiderCell[1] + 0.5} y={magicSpiderCell[0] + 0.5} />
+        </Suspense>
+      )}
       {magicMode && magicTools.switch && game.magicSwitch && (
         <g
           ref={switchOrbitBackLayerRef}
@@ -5745,12 +5759,22 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   );
   // ── Magic Mode tool set — derived once per match, identity-stable ──────────
   // BoardSVG receives this object as a prop (its memo must not see a fresh
-  // identity per render) and every magic seam reads the three flags, so it is
+  // identity per render) and every magic seam reads the four flags, so it is
   // memoized on exactly the config fields it derives from. Magic Mode off →
   // the shared all-off constant (zero allocation, every flag false).
+  //
+  // A restored match reads through resolveSavedMagicTools: a saved tool set
+  // written before the Spider existed was played without it, so a missing
+  // Spider key resolves to OFF there. A new match reads through
+  // resolveMagicTools (the stored preference defaults a missing key to ON).
   const magicTools = useMemo<MagicTools>(
-    () => (config.magicMode === true ? resolveMagicTools(config.magicTools) : NO_MAGIC_TOOLS),
-    [config.magicMode, config.magicTools],
+    () => {
+      if (config.magicMode !== true) return NO_MAGIC_TOOLS;
+      return initialSnapshot
+        ? resolveSavedMagicTools(config.magicTools)
+        : resolveMagicTools(config.magicTools);
+    },
+    [config.magicMode, config.magicTools, initialSnapshot],
   );
   // magicMode is the master switch; the per-tool flags are what render
   // conditions, chunk preloads and the post-move seams actually gate on.
@@ -5758,6 +5782,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   const magicDiceOn = magicModeOn && magicTools.dice;
   const magicGateOn = magicModeOn && magicTools.gate;
   const magicSwitchOn = magicModeOn && magicTools.switch;
+  const magicSpiderOn = magicModeOn && magicTools.spider;
   const initialGame = useMemo(() => {
     const normalized = initialSnapshot?.game
       ? E.normalizeGameState(initialSnapshot.game, playerSlots)
@@ -6070,6 +6095,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     const blockedItems: readonly [number, number][] = [
       ...(base.magicGate ? [base.magicGate.cell as [number, number]] : []),
       ...(base.magicDice ?? []).map(d => d.cell as [number, number]),
+      ...(base.magicSpider ? [base.magicSpider.cell as [number, number]] : []),
     ];
     const nextSwitch = relocateMagicSwitch(currentSwitch, base.pieces, blockedItems);
     const oldCell = [currentSwitch.cell[0], currentSwitch.cell[1]] as const;
@@ -6241,6 +6267,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       const blockedItems: readonly [number, number][] = [
         ...(base.magicGate ? [base.magicGate.cell as [number, number]] : []),
         ...(base.magicDice ?? []).map(d => d.cell as [number, number]),
+        ...(base.magicSpider ? [base.magicSpider.cell as [number, number]] : []),
       ];
       const nextSwitch = relocateMagicSwitch(currentSwitch, finalState.pieces, blockedItems);
       const oldCell = [currentSwitch.cell[0], currentSwitch.cell[1]] as const;
@@ -6501,7 +6528,10 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       void magicSwitchSwapFXModule().catch(() => {});
       void magicSwitchTargetRingsModule().catch(() => {});
     }
-  }, [magicDiceOn, magicGateOn, magicSwitchOn]);
+    if (magicSpiderOn) {
+      void magicSpiderModule().catch(() => {});
+    }
+  }, [magicDiceOn, magicGateOn, magicSwitchOn, magicSpiderOn]);
   const magicRevealController = useMagicDieReveal({
     magicMode: magicDiceOn,
     placements: game.magicDice,

@@ -228,9 +228,11 @@ export function applyMagicGatePostMove(
     prevState.magicGate,
     pieces,
     destinationCell,
-    nextState.magicSwitch
-      ? [...(nextState.magicDice ?? []), nextState.magicSwitch]
-      : nextState.magicDice ?? [],
+    [
+      ...(nextState.magicDice ?? []),
+      ...(nextState.magicSwitch ? [nextState.magicSwitch] : []),
+      ...(nextState.magicSpider ? [nextState.magicSpider] : []),
+    ],
   );
 
   // Reapply turn rules for the actual landing cell. The gate itself never

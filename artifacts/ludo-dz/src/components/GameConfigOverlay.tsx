@@ -102,6 +102,7 @@ const T = {
     toolDice:       "Dé magique",
     toolGate:       "Portail",
     toolSwitch:     "Échange",
+    toolSpider:     "Araignée",
     stateOn:        "ON",
     stateOff:       "OFF",
   },
@@ -147,6 +148,7 @@ const T = {
     toolDice:       "النرد السحري",
     toolGate:       "البوابة",
     toolSwitch:     "التبديل",
+    toolSpider:     "العنكبوت",
     stateOn:        "ON",
     stateOff:       "OFF",
   },
@@ -387,10 +389,42 @@ function SwitchToolIcon() {
   );
 }
 
+/**
+ * Spider — a simplified static copy of the marker silhouette: two body ovals
+ * and eight tapered legs (filled shapes, not strokes). The full artwork's leg
+ * bends disappear at 20 px, so this is drawn flat-out for the icon size. The
+ * sheet is dark, so the silhouette is a light neutral rather than black.
+ */
+const SPIDER_ICON_LEGS: readonly string[] = [
+  'M12.1,8.9 L16.4,3.6 L19.6,1.4 L16.0,2.8 L10.7,7.5 Z',
+  'M11.9,10.6 L17.7,8.7 L20.4,7.4 L17.5,7.7 L11.5,8.8 Z',
+  'M11.0,12.0 L16.2,14.4 L18.6,18.0 L17.0,14.0 L12.0,10.4 Z',
+  'M9.7,12.9 L13.5,15.7 L14.6,19.4 L14.5,15.5 L11.1,11.5 Z',
+  'M9.3,7.5 L4.0,3.0 L0.4,1.6 L3.6,3.8 L7.9,8.9 Z',
+  'M8.5,8.8 L2.5,7.9 L-0.4,7.8 L2.3,8.9 L8.1,10.6 Z',
+  'M8.0,10.4 L3.0,14.2 L1.4,18.2 L3.8,14.6 L9.0,12.0 Z',
+  'M8.9,11.5 L5.5,15.7 L5.4,19.6 L6.5,15.9 L10.3,12.9 Z',
+];
+
+function SpiderToolIcon() {
+  return (
+    <svg viewBox="0 0 20 20" width="100%" height="100%" fill="none" aria-hidden="true">
+      <g fill="#E9EEF7">
+        {SPIDER_ICON_LEGS.map((d, index) => (
+          <path key={index} d={d} />
+        ))}
+        <ellipse cx="10" cy="7.8" rx="1.9" ry="2" />
+        <ellipse cx="10" cy="13.1" rx="2.5" ry="3" />
+      </g>
+    </svg>
+  );
+}
+
 const TOOL_NAME_KEY = {
   dice: "toolDice",
   gate: "toolGate",
   switch: "toolSwitch",
+  spider: "toolSpider",
 } as const;
 
 // ─── Config toggle (used inside team options rows) ────────────────────────────
@@ -587,7 +621,7 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
   const [nudgedTool, setNudgedTool] = useState<MagicToolId | null>(null);
   const toggleMagicTool = (id: MagicToolId) => {
     const next: MagicTools = { ...magicTools, [id]: !magicTools[id] };
-    if (!next.dice && !next.gate && !next.switch) {
+    if (!next.dice && !next.gate && !next.switch && !next.spider) {
       playToggleClick(false);
       setNudgedTool(id);
       return;
@@ -1322,12 +1356,13 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
                       (grid-rows 0fr→1fr + opacity/transform — compositor
                       work, no layout thrash, no JS animation loop). Collapsed
                       it is inert and aria-hidden, so nothing inside can be
-                      focused or tapped while hidden. Three buttons in one
-                      row on phone widths; flex-wrap keeps very narrow
-                      screens clean. Each button: the marker's static icon,
-                      the tool's name, and an ON/OFF state carried by check
-                      mark + dimming + aria-pressed (never colour alone),
-                      44 px+ tap target, instant feedback. */}
+                      focused or tapped while hidden. A two-column grid: the
+                      four tools sit in a clean 2×2 on phone widths and the
+                      layout keeps scaling if more tools are added later.
+                      Each button: the marker's static icon, the tool's name,
+                      and an ON/OFF state carried by check mark + dimming +
+                      aria-pressed (never colour alone), 44 px+ tap target,
+                      instant feedback. */}
                   <div
                     style={{
                       display: "grid",
@@ -1343,8 +1378,8 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
                       <div
                         role="group"
                         aria-label={t.magicToolsLabel}
-                        className="flex flex-wrap"
-                        style={{ gap: 8, paddingTop: 12 }}
+                        className="grid"
+                        style={{ gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8, paddingTop: 12 }}
                       >
                         {MAGIC_TOOL_IDS.map((id) => {
                           const on = magicTools[id];
@@ -1357,7 +1392,6 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
                               onClick={() => toggleMagicTool(id)}
                               onAnimationEnd={() => { if (nudge) setNudgedTool(null); }}
                               style={{
-                                flex: "1 1 76px",
                                 minWidth: 0,
                                 minHeight: 44,
                                 display: "flex",
@@ -1376,7 +1410,10 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
                               }}
                             >
                               <span style={{ width: 20, height: 20, display: "block", flexShrink: 0 }}>
-                                {id === "dice" ? <DiceToolIcon /> : id === "gate" ? <GateToolIcon /> : <SwitchToolIcon />}
+                                {id === "dice" ? <DiceToolIcon />
+                                  : id === "gate" ? <GateToolIcon />
+                                  : id === "switch" ? <SwitchToolIcon />
+                                  : <SpiderToolIcon />}
                               </span>
                               <span
                                 className="font-heading font-bold text-white"
