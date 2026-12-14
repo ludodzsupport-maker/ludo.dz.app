@@ -102,6 +102,7 @@ const T = {
     toolDice:       "Dé magique",
     toolGate:       "Portail",
     toolSwitch:     "Échange",
+    toolSpider:     "Araignée",
     stateOn:        "ON",
     stateOff:       "OFF",
   },
@@ -147,6 +148,7 @@ const T = {
     toolDice:       "النرد السحري",
     toolGate:       "البوابة",
     toolSwitch:     "التبديل",
+    toolSpider:     "العنكبوت",
     stateOn:        "ON",
     stateOff:       "OFF",
   },
@@ -387,10 +389,43 @@ function SwitchToolIcon() {
   );
 }
 
+// ─── Spider icon (tool toggle) ───────────────────────────────────────────────
+// A dedicated pictogram for the 20 px tool button, drawn and checked visually at
+// 20, 22 and 24 px. It is unrelated to the board marker: the traced marker is a
+// faithful picture of the real animal, and at 20 px its needle legs and heavy
+// abdomen collapse into something that reads as a falling person.
+//
+// One path, fill only — no strokes, no groups, no transforms — so it is one node
+// on the board's settings sheet and rasterises identically at every DPR. Light
+// neutral, because the sheet behind the button is dark. Supplied verbatim; do
+// not redraw, trace, rotate or simplify it.
+// 686 characters.
+const SPIDER_ICON_D =
+  'M2.8 1.7 7.9 3.1 9.9 7.2 5.7 4.2 1.1 8.0 1.1 8.0 5.7 5.6 9.8 9.1 9.8 9.2 4.5 9.1 1.4 14.8 1.4 14' +
+  '.8 5.1 10.3 10.2 10.9 10.3 10.3 10.5 10.5 10.4 11.1 10.4 11.0 6.0 15.0 4.7 22.3 4.7 22.3 7.0 15.' +
+  '6 8.6 14.4 8.4 15.7 8.4 16.7 8.5 17.7 8.8 18.6 9.3 19.4 9.9 20.0 10.5 20.5 11.3 20.8 11.6 20.9 1' +
+  '2.0 20.9 12.7 20.8 13.5 20.5 14.1 20.0 14.7 19.4 14.9 19.0 15.3 18.1 15.5 17.7 15.6 16.7 15.6 15' +
+  '.6 15.4 14.4 17.0 15.6 19.3 22.3 19.3 22.3 18.0 15.0 13.6 11.0 13.6 11.1 13.5 10.5 13.7 10.3 13.' +
+  '8 10.9 18.9 10.3 22.6 14.8 22.6 14.8 19.5 9.1 14.2 9.2 14.2 9.1 18.3 5.6 22.9 8.0 22.9 8.0 18.3 ' +
+  '4.2 14.1 7.2 16.1 3.1 21.2 1.7 21.2 1.7 15.5 2.1 12.9 6.0 12.6 5.9 12.0 5.8 11.4 5.9 11.1 6.0 8.' +
+  '5 2.1 2.8 1.7Z';
+
+function SpiderToolIcon() {
+  return (
+    // The sheet flips to RTL for Arabic; the drawing's own direction is part of
+    // it, so it is pinned rather than inherited.
+    <svg viewBox="0 0 24 24" width="100%" height="100%"
+      style={{ direction: "ltr" }} aria-hidden="true">
+      <path fill="#E9EEF7" d={SPIDER_ICON_D} />
+    </svg>
+  );
+}
+
 const TOOL_NAME_KEY = {
   dice: "toolDice",
   gate: "toolGate",
   switch: "toolSwitch",
+  spider: "toolSpider",
 } as const;
 
 // ─── Config toggle (used inside team options rows) ────────────────────────────
@@ -587,7 +622,7 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
   const [nudgedTool, setNudgedTool] = useState<MagicToolId | null>(null);
   const toggleMagicTool = (id: MagicToolId) => {
     const next: MagicTools = { ...magicTools, [id]: !magicTools[id] };
-    if (!next.dice && !next.gate && !next.switch) {
+    if (!next.dice && !next.gate && !next.switch && !next.spider) {
       playToggleClick(false);
       setNudgedTool(id);
       return;
@@ -1322,12 +1357,13 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
                       (grid-rows 0fr→1fr + opacity/transform — compositor
                       work, no layout thrash, no JS animation loop). Collapsed
                       it is inert and aria-hidden, so nothing inside can be
-                      focused or tapped while hidden. Three buttons in one
-                      row on phone widths; flex-wrap keeps very narrow
-                      screens clean. Each button: the marker's static icon,
-                      the tool's name, and an ON/OFF state carried by check
-                      mark + dimming + aria-pressed (never colour alone),
-                      44 px+ tap target, instant feedback. */}
+                      focused or tapped while hidden. A two-column grid: the
+                      four tools sit in a clean 2×2 on phone widths and the
+                      layout keeps scaling if more tools are added later.
+                      Each button: the marker's static icon, the tool's name,
+                      and an ON/OFF state carried by check mark + dimming +
+                      aria-pressed (never colour alone), 44 px+ tap target,
+                      instant feedback. */}
                   <div
                     style={{
                       display: "grid",
@@ -1343,8 +1379,8 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
                       <div
                         role="group"
                         aria-label={t.magicToolsLabel}
-                        className="flex flex-wrap"
-                        style={{ gap: 8, paddingTop: 12 }}
+                        className="grid"
+                        style={{ gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8, paddingTop: 12 }}
                       >
                         {MAGIC_TOOL_IDS.map((id) => {
                           const on = magicTools[id];
@@ -1357,7 +1393,6 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
                               onClick={() => toggleMagicTool(id)}
                               onAnimationEnd={() => { if (nudge) setNudgedTool(null); }}
                               style={{
-                                flex: "1 1 76px",
                                 minWidth: 0,
                                 minHeight: 44,
                                 display: "flex",
@@ -1376,7 +1411,10 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
                               }}
                             >
                               <span style={{ width: 20, height: 20, display: "block", flexShrink: 0 }}>
-                                {id === "dice" ? <DiceToolIcon /> : id === "gate" ? <GateToolIcon /> : <SwitchToolIcon />}
+                                {id === "dice" ? <DiceToolIcon />
+                                  : id === "gate" ? <GateToolIcon />
+                                  : id === "switch" ? <SwitchToolIcon />
+                                  : <SpiderToolIcon />}
                               </span>
                               <span
                                 className="font-heading font-bold text-white"

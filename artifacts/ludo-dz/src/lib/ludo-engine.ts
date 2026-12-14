@@ -2,6 +2,7 @@
 // Pure game logic: state, moves, AI. No React/DOM dependencies.
 import type { MagicDiePlacement, MagicForcedMove } from './magic/magic-dice';
 import type { MagicGatePlacement } from './magic/magic-gate';
+import type { MagicSpiderPlacement } from './magic/magic-spider';
 import type { MagicSwitchPlacement } from './magic/magic-switch';
 
 export const MAIN_PATH_SIZE = 52; // physical length of MAIN_PATH (used for abs modulo)
@@ -109,6 +110,13 @@ export interface GameState {
   magicGate?:      MagicGatePlacement;
   /** Visual-only Switch marker, absent in normal games and older saves. */
   magicSwitch?:    MagicSwitchPlacement;
+  /**
+   * Spider marker cell. Absent when the Spider tool is disabled, in normal
+   * games, in older saves — and (in a later step) until its appearance
+   * condition is met. Step 1 places it at game start; landing on it does
+   * nothing yet.
+   */
+  magicSpider?:    MagicSpiderPlacement;
   magicForced?:    MagicForcedMove;
   phase:           'rolling' | 'selecting' | 'done';
   movable:         string[];
