@@ -716,6 +716,11 @@ export function MagicSwitchTestFixture() {
   const [spiderSpan, setSpiderSpan] = useState<number>(
     () => readTestSpanOverride() ?? currentSpiderSpan(),
   );
+  // The value the board reads lives in a module variable and BoardSVG samples it
+  // during render, so it must be written BEFORE the board re-renders. The click
+  // handler writes it synchronously (an effect would run after the remounted
+  // board had already drawn the previous size); the effect only covers the
+  // first mount and cleanup.
   useEffect(() => {
     setTestSpiderSpan(spiderSpan);
     return () => setTestSpiderSpan(null);
@@ -868,7 +873,7 @@ export function MagicSwitchTestFixture() {
                 type="button"
                 aria-pressed={active}
                 data-testid={`spider-span-${span}`}
-                onClick={() => { setSpiderSpan(span); setResetCount((n) => n + 1); }}
+                onClick={() => { setTestSpiderSpan(span); setSpiderSpan(span); setResetCount((n) => n + 1); }}
                 style={{
                   flex: '1 1 0', minHeight: 40, padding: '0 6px',
                   border: `1px solid ${active ? '#65F5EA' : 'rgba(245,255,253,0.26)'}`,
