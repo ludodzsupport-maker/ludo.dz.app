@@ -390,43 +390,24 @@ function SwitchToolIcon() {
 }
 
 // ─── Spider icon (tool toggle) ───────────────────────────────────────────────
-// The same creature as the board marker, drawn for a 20×20 box: legs spread
-// wider and thicker than on the board, with blunt tips, so the silhouette still
-// reads in a 20 px button. Legs in one path, body in a second — same pose and
-// same asymmetry as MagicSpider. The sheet is dark, so the silhouette is a
-// light neutral rather than black.
-const SPIDER_ICON_LEGS =
-  'M8.99 12.42L6.71 12.82L5.09 14.03L4.15 15.92L3.61 17.80L3.21 17.80L3.48 15.92' +
-  'L4.15 13.76L4.15 13.50L5.90 11.88L6.17 11.61L6.44 11.61L8.72 11.08L9.66 10.81' +
-  'L10.07 12.15L8.99 12.42M6.44 10.00L8.72 10.27L10.07 10.81L9.53 12.02L8.59 11.61' +
-  'L6.44 11.08L4.55 11.08L2.81 11.48L2.67 11.08L4.15 10.40L6.30 10.00M12.22 11.21' +
-  'L13.83 12.02L13.97 12.15L14.91 13.23L14.91 13.50L15.18 14.44L14.77 14.57L14.37 13.63' +
-  'L13.29 12.96L11.68 12.42L10.74 12.15L11.01 10.94L12.08 11.21M7.65 9.87L6.97 9.06' +
-  'L7.24 8.79L8.05 9.33L9.26 10.00L10.20 10.67L9.53 11.61L8.72 10.81L7.65 9.87M9.53 12.82' +
-  'L8.18 13.23L7.51 13.90L7.11 13.63L7.51 12.82L7.65 12.55L9.13 11.75L9.66 11.21' +
-  'L10.47 12.29L9.66 12.69M2.81 4.89L2.00 3.28L2.54 3.01L3.61 4.49L5.09 6.24L6.97 8.12' +
-  'L9.66 10.00L10.47 10.40L9.66 11.61L8.86 11.08L6.17 9.06L4.29 7.04L2.81 5.03M16.79 3.68' +
-  'L16.12 5.97L14.91 8.25L14.50 8.66L11.82 10.81L11.14 11.61L10.07 10.54L10.87 9.73' +
-  'L13.70 7.58L15.04 5.56L15.85 3.68L16.25 2.20L16.66 2.20M14.37 10.00L16.25 10.27' +
-  'L18.00 11.08L17.73 11.48L16.12 11.08L14.24 11.21L12.08 11.61L11.14 12.02L10.61 10.81' +
-  'L11.68 10.40L14.10 10.00';
-
-const SPIDER_ICON_BODY =
-  'M10.74 11.75L10.87 11.61L11.01 11.48L11.01 11.34L11.14 11.21L11.14 11.08L11.14 10.94' +
-  'L11.14 10.81L11.14 10.67L11.01 10.54L11.01 10.40L10.87 10.27L10.74 10.13L10.61 10.13' +
-  'L10.47 10.13L10.34 10.13L10.20 10.13L10.07 10.13L9.93 10.27L9.80 10.40L9.66 10.54' +
-  'L9.66 10.67L9.66 10.81L9.53 10.94L9.66 11.08L9.66 11.21L9.66 11.34L9.80 11.48' +
-  'L9.93 11.61L10.07 12.02L9.80 12.02L9.53 12.15L9.39 12.29L9.13 12.42L8.99 12.69' +
-  'L8.86 12.96L8.86 13.23L8.86 13.50L8.86 13.76L8.86 14.03L8.99 14.30L9.13 14.44' +
-  'L9.39 14.71L9.53 14.84L9.80 14.97L10.07 14.97L10.34 14.97L10.61 14.97L10.87 14.84' +
-  'L11.14 14.71L11.28 14.44L11.41 14.30L11.55 14.03L11.68 13.76L11.68 13.50L11.68 13.23' +
-  'L11.55 12.96L11.41 12.69L11.28 12.42L11.14 12.29L10.87 12.15L10.61 12.02L10.74 11.75';
+// The same creature as the board marker, baked from the same union so the two
+// cannot drift apart: one path (legs + body), one colour, the same pose. Redrawn
+// for a 20 px button — thicker legs, a slightly wider fan and a slightly
+// squashed body, because a 0.9 px leg at a 22.7 px cell becomes a dotted line at
+// 20 px. The sheet is dark, so the silhouette is a light neutral, not black.
+const SPIDER_ICON_D =
+  'M7.68 6.48L4.81 4.86L0.72 4.49L0.73 4.33L5.17 4.12L5.48 4.19L10.06 5.89L14.13 4.10L18.67 3.97L18.70 ' +
+  '4.12L14.81 4.78L12.02 6.64L16.54 7.95L19.50 10.27L19.34 10.38L16.11 8.71L12.70 8.23L16.13 11.33L17.9' +
+  '4 15.04L17.73 15.10L15.19 11.84L13.49 10.69L14.50 12.01L16.01 15.98L15.80 16.03L13.47 12.42L12.49 11' +
+  '.50L12.40 11.67L12.24 11.93L12.00 12.19L11.70 12.45L11.32 12.70L10.84 12.96L10.00 13.22L9.15 12.96L8' +
+  '.67 12.70L8.29 12.45L7.99 12.19L7.75 11.93L7.59 11.67L7.46 11.42L7.40 11.23L6.61 12.05L4.74 15.40L4.' +
+  '51 15.36L5.51 11.75L5.56 11.66L6.09 10.86L4.18 12.33L1.57 15.98L1.35 15.93L3.15 11.94L3.23 11.84L7.1' +
+  '7 7.87L3.87 7.98L0.64 9.32L0.50 9.20L3.41 7.26L3.68 7.18Z';
 
 function SpiderToolIcon() {
   return (
     <svg viewBox="0 0 20 20" width="100%" height="100%" fill="none" aria-hidden="true">
-      <path d={SPIDER_ICON_LEGS} fill="#E9EEF7" fillRule="nonzero" />
-      <path d={SPIDER_ICON_BODY} fill="#E9EEF7" fillRule="evenodd" />
+      <path d={SPIDER_ICON_D} fill="#E9EEF7" fillRule="nonzero" />
     </svg>
   );
 }
