@@ -61,3 +61,53 @@ export function setTestSpiderSpan(value: number | null): void {
 export function currentSpiderSpan(): number {
   return testSpanOverride ?? SPIDER_SPAN_CELLS;
 }
+
+// ─── Test-only extra tilt ────────────────────────────────────────────────────
+// The traced pose is asymmetric, so a numeric body-axis measurement and the eye
+// disagree at board size. Rather than keep measuring, this lets the pose be
+// tuned by eye on a real phone: an extra rotation on top of
+// SPIDER_BASE_ROTATION_DEG, around the same waist pivot.
+//
+// Nothing is persisted and nothing is baked in: in production the value is
+// always 0, so the board draws exactly what shipped. The whole block is gated on
+// the same flag as the test fixture, so in a production build the bundler folds
+// every branch to a constant: no variable, no listener set, no export.
+//
+// A hidden write is used instead of React state so that changing it neither
+// re-renders the board screen nor touches the memoised layers — only the
+// measured transform of the spider group changes.
+const SPIDER_TILT_TEST = import.meta.env.VITE_MAGIC_SWITCH_TEST === '1';
+
+let testTiltDeg = 0;
+const testTiltListeners = new Set<() => void>();
+
+/** Test-only: the extra tilt currently applied, in degrees. 0 in production. */
+export function currentSpiderTilt(): number {
+  return SPIDER_TILT_TEST ? testTiltDeg : 0;
+}
+
+/** Test-only: set the extra tilt and notify the one subscriber that reads it. */
+export function setTestSpiderTilt(value: number): void {
+  if (!SPIDER_TILT_TEST) return;
+  const next = Number.isFinite(value) ? value : 0;
+  if (next === testTiltDeg) return;
+  testTiltDeg = next;
+  for (const notify of testTiltListeners) notify();
+}
+
+/** Test-only: subscribe to tilt changes. Returns the unsubscribe function. */
+export function subscribeSpiderTilt(listener: () => void): () => void {
+  if (!SPIDER_TILT_TEST) return () => {};
+  testTiltListeners.add(listener);
+  return () => { testTiltListeners.delete(listener); };
+}
+
+/** Test-only: parse `?spiderTilt=<degrees>`; null when absent, not a number or
+ *  when the test flag is off. */
+export function readTestTiltOverride(): number | null {
+  if (!SPIDER_TILT_TEST || typeof window === 'undefined') return null;
+  const raw = new URLSearchParams(window.location.search).get('spiderTilt');
+  if (raw === null) return null;
+  const value = Number(raw);
+  return Number.isFinite(value) ? value : null;
+}

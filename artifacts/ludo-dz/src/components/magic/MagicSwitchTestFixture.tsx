@@ -19,8 +19,11 @@ import type { MagicSwitchFreezeAngle } from './MagicSwitchLandingFX';
 import {
   SPIDER_SPAN_SCENARIOS,
   currentSpiderSpan,
+  currentSpiderTilt,
   readTestSpanOverride,
+  readTestTiltOverride,
   setTestSpiderSpan,
+  setTestSpiderTilt,
 } from '../../lib/magic/magic-spider-config';
 import type { MagicTools } from '../../lib/magic/magic-tools';
 import {
@@ -716,6 +719,13 @@ export function MagicSwitchTestFixture() {
   const [spiderSpan, setSpiderSpan] = useState<number>(
     () => readTestSpanOverride() ?? currentSpiderSpan(),
   );
+  // Extra tilt, in degrees, on top of the shipped base rotation. Seeded from
+  // ?spiderTilt= and driven by the panel below; nothing is persisted and the
+  // production constant is untouched, so the board always draws the shipped pose
+  // until a number is reported back.
+  const [spiderTilt, setSpiderTilt] = useState<number>(
+    () => readTestTiltOverride() ?? currentSpiderTilt(),
+  );
   // The value the board reads lives in a module variable and BoardSVG samples it
   // during render, so it must be written BEFORE the board re-renders. The click
   // handler writes it synchronously (an effect would run after the remounted
@@ -725,6 +735,10 @@ export function MagicSwitchTestFixture() {
     setTestSpiderSpan(spiderSpan);
     return () => setTestSpiderSpan(null);
   }, [spiderSpan]);
+  useEffect(() => {
+    setTestSpiderTilt(spiderTilt);
+    return () => setTestSpiderTilt(0);
+  }, [spiderTilt]);
   const [freezeAngle, setFreezeAngle] = useState<MagicSwitchFreezeAngle | null>(null);
   const [debugGeometry, setDebugGeometry] = useState(false);
   // The panel must never cover the board while a choice is pending: collapsed
@@ -814,6 +828,70 @@ export function MagicSwitchTestFixture() {
         magicSwitchDebugGeometry={debugGeometry}
         onBack={returnToFixture}
       />
+
+      {/* ── Spider tilt (test only) ─────────────────────────────────────────
+          Fixed to the bottom of the screen, clear of the board: the pose is
+          asymmetric, so the only trustworthy judge is the eye on a real phone.
+          Buttons nudge the extra tilt on top of the shipped base rotation; the
+          readout always shows the total extra tilt, and 0 is exactly what the
+          board draws in production. Nothing is persisted. */}
+      <section
+        aria-label="Spider tilt test control"
+        style={{
+          position: 'fixed',
+          left: 0,
+          right: 0,
+          bottom: 0,
+          zIndex: 10001,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 6,
+          padding: '6px 8px max(env(safe-area-inset-bottom, 0px), 6px)',
+          background: 'rgba(5,16,25,0.97)',
+          borderTop: '1px solid rgba(101,245,234,0.55)',
+          color: '#F5FFFD',
+          fontFamily: 'Rajdhani, Cairo, sans-serif',
+          pointerEvents: 'auto',
+        }}
+      >
+        <span style={{ fontSize: 11, letterSpacing: '0.06em', color: '#65F5EA' }}>TILT</span>
+        {[-5, -1, 1, 5].map((step) => (
+          <button
+            key={step}
+            type="button"
+            data-testid={`spider-tilt-${step > 0 ? 'plus' : 'minus'}${Math.abs(step)}`}
+            onClick={() => setSpiderTilt((v) => Math.round((v + step) * 100) / 100)}
+            style={{
+              minWidth: 46, minHeight: 38, padding: '0 8px',
+              border: '1px solid rgba(101,245,234,0.55)', borderRadius: 8,
+              background: '#12232D', color: '#F5FFFD',
+              font: '700 13px Rajdhani, Cairo, sans-serif', cursor: 'pointer',
+            }}
+          >
+            {step > 0 ? `+${step}` : step}
+          </button>
+        ))}
+        <span
+          data-testid="spider-tilt-readout"
+          style={{ minWidth: 74, textAlign: 'center', fontVariantNumeric: 'tabular-nums' }}
+        >
+          <strong style={{ fontSize: 15 }}>{spiderTilt > 0 ? `+${spiderTilt}` : spiderTilt}</strong>
+          <span style={{ fontSize: 10, opacity: 0.7 }}>°</span>
+        </span>
+        <button
+          type="button"
+          onClick={() => setSpiderTilt(0)}
+          style={{
+            minWidth: 46, minHeight: 38, padding: '0 8px',
+            border: '1px solid rgba(245,255,253,0.26)', borderRadius: 8,
+            background: '#12232D', color: '#F5FFFD',
+            font: '700 12px Rajdhani, Cairo, sans-serif', cursor: 'pointer',
+          }}
+        >
+          RESET
+        </button>
+      </section>
 
       <section
         aria-label="Magic Switch phone test controls"

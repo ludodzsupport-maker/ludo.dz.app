@@ -1,6 +1,11 @@
-import { memo, useId } from 'react';
+import { memo, useEffect, useId, useRef } from 'react';
 
-import { SPIDER_BASE_ROTATION_DEG, SPIDER_SPAN_CELLS } from '../../lib/magic/magic-spider-config';
+import {
+  SPIDER_BASE_ROTATION_DEG,
+  SPIDER_SPAN_CELLS,
+  currentSpiderTilt,
+  subscribeSpiderTilt,
+} from '../../lib/magic/magic-spider-config';
 
 export interface MagicSpiderProps {
   /** Board-space centre of the spider's cell (cell column + 0.5). */
@@ -57,9 +62,6 @@ export interface MagicSpiderProps {
 // above the cells and tool markers, below the pawns.
 
 /** The traced outline, normalised so the whole animal spans 1 art unit. */
-// 88 vertices, 960 characters, one subpath, drawn with implicit lineto.
-// 88 vertices, 960 characters, one subpath, drawn with implicit lineto.
-// 88 vertices, 966 characters, one subpath, drawn with implicit lineto.
 // 88 vertices, 949 characters, one subpath, drawn with implicit lineto.
 const SPIDER_D =
   'M.396 .292 .353 .256 .22 .171 .08 .053 .212 .054 .22 .047 .103 .029 .059 .027 .039 .016 .043 .00' +
@@ -81,8 +83,30 @@ export const MagicSpider = memo(function MagicSpider({
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const shadeId = `spider-shade-${uid}`;
   const shadowId = `spider-shadow-${uid}`;
+  // Test-only fine tuning of the tilt: the store is always 0 in production, so
+  // this subscribes to nothing and rewrites nothing — the transform below is the
+  // shipped one. In a test build, a change writes the group's transform directly
+  // instead of setting state, so no React render, no new node and no re-layout
+  // of the board happens; the same pivot, the same centre, one attribute.
+  const groupRef = useRef<SVGGElement | null>(null);
+  const rotationRef = useRef(rotation);
+  rotationRef.current = rotation;
+  useEffect(() => {
+    const apply = () => {
+      const node = groupRef.current;
+      if (!node) return;
+      const tilt = currentSpiderTilt();
+      node.setAttribute(
+        'transform',
+        `translate(${x} ${y}) rotate(${rotationRef.current + SPIDER_BASE_ROTATION_DEG + tilt}) scale(${spanCells})`,
+      );
+    };
+    apply();
+    return subscribeSpiderTilt(apply);
+  }, [x, y, spanCells]);
   return (
     <g
+      ref={groupRef}
       transform={`translate(${x} ${y}) rotate(${rotation + SPIDER_BASE_ROTATION_DEG}) scale(${spanCells})`}
       pointerEvents="none"
       aria-hidden="true"

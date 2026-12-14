@@ -390,44 +390,33 @@ function SwitchToolIcon() {
 }
 
 // ─── Spider icon (tool toggle) ───────────────────────────────────────────────
-// A dedicated pictogram, hand-built for a 20 px button. It has nothing to do with
-// the board marker: the traced silhouette is a faithful photograph of the real
-// animal, and at 20 px its needle legs and heavy abdomen collapse into a shape
-// that reads as a falling person. This is drawn as a symbol instead — symmetric
-// top view, oval abdomen, round head, four bent legs per side with round-capped
-// ends — so it stays legible from 20 to 24 px at DPR 1, 2 and 3.
+// A dedicated pictogram for the 20 px tool button, drawn and checked visually at
+// 20, 22 and 24 px. It is unrelated to the board marker: the traced marker is a
+// faithful picture of the real animal, and at 20 px its needle legs and heavy
+// abdomen collapse into something that reads as a falling person.
 //
-// Two nodes: one <g> for the body (abdomen + head) and one <g> for the legs. The
-// legs are stroked rather than outlined: eight strokes at 1.7 units cost ~430
-// bytes of path data and keep the round caps the design calls for, where the
-// equivalent fill outline would be roughly three times the size for the same
-// look at this scale. The legs start slightly inside the body so no seam shows.
-// Light neutral (not black) because the sheet behind the button is dark.
-const SPIDER_ICON_LEGS = [
-  'M14.5 8.0L18.2 3.6L22.6 5.0',
-  'M14.8 10.2L19.8 7.9L23.2 11.2',
-  'M15.0 12.8L20.2 13.0L22.8 17.4',
-  'M14.6 15.4L18.6 19.0L20.4 22.6',
-  'M9.5 8.0L5.8 3.6L1.4 5.0',
-  'M9.2 10.2L4.2 7.9L0.8 11.2',
-  'M9.0 12.8L3.8 13.0L1.2 17.4',
-  'M9.4 15.4L5.4 19.0L3.6 22.6',
-] as const;
+// One path, fill only — no strokes, no groups, no transforms — so it is one node
+// on the board's settings sheet and rasterises identically at every DPR. Light
+// neutral, because the sheet behind the button is dark. Supplied verbatim; do
+// not redraw, trace, rotate or simplify it.
+// 686 characters.
+const SPIDER_ICON_D =
+  'M2.8 1.7 7.9 3.1 9.9 7.2 5.7 4.2 1.1 8.0 1.1 8.0 5.7 5.6 9.8 9.1 9.8 9.2 4.5 9.1 1.4 14.8 1.4 14' +
+  '.8 5.1 10.3 10.2 10.9 10.3 10.3 10.5 10.5 10.4 11.1 10.4 11.0 6.0 15.0 4.7 22.3 4.7 22.3 7.0 15.' +
+  '6 8.6 14.4 8.4 15.7 8.4 16.7 8.5 17.7 8.8 18.6 9.3 19.4 9.9 20.0 10.5 20.5 11.3 20.8 11.6 20.9 1' +
+  '2.0 20.9 12.7 20.8 13.5 20.5 14.1 20.0 14.7 19.4 14.9 19.0 15.3 18.1 15.5 17.7 15.6 16.7 15.6 15' +
+  '.6 15.4 14.4 17.0 15.6 19.3 22.3 19.3 22.3 18.0 15.0 13.6 11.0 13.6 11.1 13.5 10.5 13.7 10.3 13.' +
+  '8 10.9 18.9 10.3 22.6 14.8 22.6 14.8 19.5 9.1 14.2 9.2 14.2 9.1 18.3 5.6 22.9 8.0 22.9 8.0 18.3 ' +
+  '4.2 14.1 7.2 16.1 3.1 21.2 1.7 21.2 1.7 15.5 2.1 12.9 6.0 12.6 5.9 12.0 5.8 11.4 5.9 11.1 6.0 8.' +
+  '5 2.1 2.8 1.7Z';
 
 function SpiderToolIcon() {
   return (
-    // The sheet flips to RTL for Arabic. The pictogram is mirror-symmetric in
-    // layout but not pixel-for-pixel (the front legs are shorter), so its
-    // direction is pinned rather than inherited.
-    <svg viewBox="0 0 24 24" width="100%" height="100%" fill="none"
+    // The sheet flips to RTL for Arabic; the drawing's own direction is part of
+    // it, so it is pinned rather than inherited.
+    <svg viewBox="0 0 24 24" width="100%" height="100%"
       style={{ direction: "ltr" }} aria-hidden="true">
-      <g fill="#E9EEF7">
-        <ellipse cx="12" cy="15.5" rx="3.5" ry="4.5" />
-        <circle cx="12" cy="8.6" r="2.2" />
-      </g>
-      <g stroke="#E9EEF7" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-        {SPIDER_ICON_LEGS.map((d) => <path key={d} d={d} />)}
-      </g>
+      <path fill="#E9EEF7" d={SPIDER_ICON_D} />
     </svg>
   );
 }
