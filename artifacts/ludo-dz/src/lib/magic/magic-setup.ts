@@ -1,6 +1,7 @@
 import { FINISHED_POS, getGridPos, type GameState } from '../ludo-engine';
 import { createMagicDicePlacements, type MagicDiePlacement } from './magic-dice';
 import { createMagicGatePlacementSafe, type MagicGatePlacement } from './magic-gate';
+import { pickMagicSpiderPlacement, type MagicSpiderPlacement } from './magic-spider';
 import { pickMagicSwitchPlacement, type MagicSwitchPlacement } from './magic-switch';
 import type { MagicTools } from './magic-tools';
 
@@ -21,15 +22,17 @@ import type { MagicTools } from './magic-tools';
  *     legitimately stand on a saved Switch — Step 1 has no landing effect — so
  *     a saved Switch is only moved when it overlaps another ITEM).
  *
- * With all three tools ON the output is byte-for-byte what the previous
- * inline implementation produced (same order: gate → dice → switch, same
- * blocked-cell inputs, same Math.random call sequence).
+ * Order is gate → dice → switch → spider, so with the Spider OFF the output
+ * is byte-for-byte what the previous implementation produced (same blocked-
+ * cell inputs, same Math.random call sequence). The Spider is placed last
+ * and its saved cell is fed into the earlier tools' blocked inputs, so no
+ * tool ever lands on it and it never lands on them.
  */
 export function applyMagicToolSetup(state: GameState, tools: MagicTools): GameState {
   // 1) Strip disabled tools first, so nothing below (or anywhere else) can
   //    read them. Keys are genuinely deleted, not set to undefined.
   let base = state;
-  if (!tools.gate || !tools.dice || !tools.switch) {
+  if (!tools.gate || !tools.dice || !tools.switch || !tools.spider) {
     const stripped: Record<string, unknown> = { ...state };
     if (!tools.gate) delete stripped.magicGate;
     if (!tools.dice) {
@@ -37,9 +40,10 @@ export function applyMagicToolSetup(state: GameState, tools: MagicTools): GameSt
       delete stripped.magicForced;
     }
     if (!tools.switch) delete stripped.magicSwitch;
+    if (!tools.spider) delete stripped.magicSpider;
     base = stripped as unknown as GameState;
   }
-  if (!tools.gate && !tools.dice && !tools.switch) return base;
+  if (!tools.gate && !tools.dice && !tools.switch && !tools.spider) return base;
 
   const cellKey = (c: readonly [number, number]) => `${c[0]},${c[1]}`;
 
@@ -52,21 +56,33 @@ export function applyMagicToolSetup(state: GameState, tools: MagicTools): GameSt
   }
   const pawnKeys = new Set(occupiedPawnCells.map(cellKey));
 
+  // The saved Spider cell (if any) is a blocked input for every earlier tool,
+  // exactly like the other items: a repaired gate/dice/switch must never
+  // move onto it. Undefined on a fresh game, so nothing changes there.
+  const savedSpiderCell = tools.spider && base.magicSpider ? base.magicSpider.cell : undefined;
+  const spiderKey = savedSpiderCell ? cellKey(savedSpiderCell) : null;
+
   // 2) The gate. Older Magic Mode saves may lack it (or carry a legacy
   //    overlap); repair it to a safe, free cell.
   let magicGate: MagicGatePlacement | undefined;
   if (tools.gate) {
-    magicGate = base.magicGate ?? createMagicGatePlacementSafe(base.pieces, base.magicDice ?? []);
+    const gateBlockedItems = [
+      ...(base.magicDice ?? []),
+      ...(savedSpiderCell ? [{ cell: savedSpiderCell }] : []),
+    ];
+    magicGate = base.magicGate ?? createMagicGatePlacementSafe(base.pieces, gateBlockedItems);
     const gateKey = cellKey(magicGate.cell);
     const onPawn = pawnKeys.has(gateKey);
     const onDie = (base.magicDice ?? []).some(d => cellKey(d.cell) === gateKey);
-    if (onPawn || onDie) {
-      magicGate = createMagicGatePlacementSafe(base.pieces, base.magicDice ?? []);
+    const onSpider = spiderKey !== null && gateKey === spiderKey;
+    if (onPawn || onDie || onSpider) {
+      magicGate = createMagicGatePlacementSafe(base.pieces, gateBlockedItems);
     }
   }
 
   // 3) Magic dice: keep saved valid dice when they don't overlap pawns / gate
-  //    / each other; otherwise (missing or overlapping) recreate them safely.
+  //    / spider / each other; otherwise (missing or overlapping) recreate
+  //    them safely.
   let magicDice: readonly MagicDiePlacement[] | undefined;
   if (tools.dice) {
     magicDice = base.magicDice;
@@ -76,7 +92,7 @@ export function applyMagicToolSetup(state: GameState, tools: MagicTools): GameSt
       let bad = false;
       for (const d of magicDice) {
         const k = cellKey(d.cell);
-        if (seen.has(k) || (gateKey !== null && k === gateKey) || pawnKeys.has(k)) { bad = true; break; }
+        if (seen.has(k) || (gateKey !== null && k === gateKey) || (spiderKey !== null && k === spiderKey) || pawnKeys.has(k)) { bad = true; break; }
         seen.add(k);
       }
       if (bad) magicDice = undefined;
@@ -84,6 +100,7 @@ export function applyMagicToolSetup(state: GameState, tools: MagicTools): GameSt
     if (!magicDice) {
       magicDice = createMagicDicePlacements([
         ...(magicGate ? [magicGate.cell] : []),
+        ...(savedSpiderCell ? [savedSpiderCell] : []),
         ...occupiedPawnCells,
       ]);
     }
@@ -97,6 +114,7 @@ export function applyMagicToolSetup(state: GameState, tools: MagicTools): GameSt
     const blockedItems: (readonly [number, number])[] = [
       ...(magicGate ? [magicGate.cell] : []),
       ...(magicDice ?? []).map(d => d.cell),
+      ...(savedSpiderCell ? [savedSpiderCell] : []),
     ];
     const switchOverlapsItem = base.magicSwitch && blockedItems.some(
       cell => cellKey(cell) === cellKey(base.magicSwitch!.cell),
@@ -106,10 +124,31 @@ export function applyMagicToolSetup(state: GameState, tools: MagicTools): GameSt
       : pickMagicSwitchPlacement(Math.random, [...blockedItems, ...occupiedPawnCells]);
   }
 
+  // 5) The Spider, last. Same restore rule as the Switch: a pawn may stand
+  //    on a saved Spider (landing does nothing in Step 1), so only an
+  //    overlap with another ITEM forces a re-pick; a missing Spider is
+  //    placed now (Step 1: at game start; a later step gates this on the
+  //    every-colour-out condition, which the absent field already models).
+  let magicSpider: MagicSpiderPlacement | null | undefined;
+  if (tools.spider) {
+    const blockedItems: (readonly [number, number])[] = [
+      ...(magicGate ? [magicGate.cell] : []),
+      ...(magicDice ?? []).map(d => d.cell),
+      ...(magicSwitch ? [magicSwitch.cell] : []),
+    ];
+    const spiderOverlapsItem = base.magicSpider && blockedItems.some(
+      cell => cellKey(cell) === cellKey(base.magicSpider!.cell),
+    );
+    magicSpider = !spiderOverlapsItem && base.magicSpider
+      ? base.magicSpider
+      : pickMagicSpiderPlacement(Math.random, [...blockedItems, ...occupiedPawnCells]);
+  }
+
   return {
     ...base,
     ...(magicGate ? { magicGate } : {}),
     ...(magicDice ? { magicDice } : {}),
     ...(magicSwitch ? { magicSwitch } : {}),
+    ...(magicSpider ? { magicSpider } : {}),
   };
 }

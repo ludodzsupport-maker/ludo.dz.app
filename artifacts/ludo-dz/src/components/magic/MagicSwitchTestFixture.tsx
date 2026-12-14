@@ -16,6 +16,15 @@ import {
   magicSwitchRelPosAtCell,
 } from '../../lib/magic/magic-switch';
 import type { MagicSwitchFreezeAngle } from './MagicSwitchLandingFX';
+import {
+  SPIDER_SPAN_SCENARIOS,
+  currentSpiderSpan,
+  currentSpiderTilt,
+  readTestSpanOverride,
+  readTestTiltOverride,
+  setTestSpiderSpan,
+  setTestSpiderTilt,
+} from '../../lib/magic/magic-spider-config';
 import type { MagicTools } from '../../lib/magic/magic-tools';
 import {
   auditSwitchSelectionParity,
@@ -52,7 +61,10 @@ type Scenario =
   | 'tools-switch'
   | 'tools-dice'
   | 'tools-gate'
-  | 'tools-dice-switch';
+  | 'tools-dice-switch'
+  // Spider (tool #4, Step 1): its own subset, and every tool at once.
+  | 'tools-spider'
+  | 'tools-all';
 
 /**
  * The required per-tool subsets. Each scenario plays with ONLY those tools:
@@ -61,10 +73,14 @@ type Scenario =
  * the setup seam and the post-move seams are all exercised together.
  */
 const TOOL_SUBSETS: Partial<Record<Scenario, MagicTools>> = {
-  'tools-switch': { dice: false, gate: false, switch: true },
-  'tools-dice': { dice: true, gate: false, switch: false },
-  'tools-gate': { dice: false, gate: true, switch: false },
-  'tools-dice-switch': { dice: true, gate: false, switch: true },
+  'tools-switch': { dice: false, gate: false, switch: false, spider: false },
+  'tools-dice': { dice: true, gate: false, switch: false, spider: false },
+  'tools-gate': { dice: false, gate: true, switch: false, spider: false },
+  'tools-dice-switch': { dice: true, gate: false, switch: true, spider: false },
+  // Spider only: one picker among the subset seeds for the Switch cell.
+  'tools-spider': { dice: false, gate: false, switch: false, spider: true },
+  // All four: exercises every blocked-cell input at once.
+  'tools-all': { dice: true, gate: true, switch: true, spider: true },
 };
 
 /**
@@ -312,25 +328,51 @@ function makeSubsetSeed(scenario: Scenario, tools: MagicTools): FixtureSeed {
     }
   }
 
-  const startRel = gateRel !== null
-    ? gateRel - 1
-    : dieLandingRel !== null
-      ? dieLandingRel - 1
-      : (switchRel as number) - 1;
-  const startCell = E.getGridPos(0, startRel);
+  // Spider (Step 1): placed on an eligible cell that clears every other
+  // placement and the seeded pawn, exactly like the setup seam's own picker
+  // (but deterministic, so the fixture runs are reproducible).
+  let spiderCell: readonly [number, number] | null = null;
+  if (tools.spider) {
+    const blocked = new Set<string>([
+      ...(switchCell ? [keyOf(switchCell)] : []),
+      ...(gateCell ? [keyOf(gateCell)] : []),
+      ...dieCells.map(keyOf),
+    ]);
+    spiderCell = eligible.find(cell => !blocked.has(keyOf(cell))) ?? null;
+    if (!spiderCell) throw new Error('Magic Switch fixture could not place the spider.');
+  }
+
+  // Spider-only subset: the piece that plays is a PAWN OF ANOTHER COLOUR, so
+  // the human seat (player 0) has no legal move and the fixture starts on an
+  // ordinary turn rather than inside the Switch selection the board would
+  // otherwise open for the seeded landing. It walks onto the spider, which
+  // must do nothing at all. The colour is the first OTHER mounted seat, so the
+  // seed works for every player configuration (2P pass-and-play mounts 0 + 2).
+  const spiderMoveColor = spiderCell !== null
+    ? (TEST_PLAYER_SLOTS.find(player => player !== 0) ?? 0)
+    : 0;
+
+  const startRel = spiderCell !== null
+    ? (magicSwitchRelPosAtCell(spiderMoveColor, spiderCell) as number) - 1
+    : gateRel !== null
+      ? gateRel - 1
+      : dieLandingRel !== null
+        ? dieLandingRel - 1
+        : (switchRel as number) - 1;
+  const startCell = E.getGridPos(spiderMoveColor, startRel);
   if (!startCell) throw new Error('Magic Switch fixture has an invalid pawn start.');
 
   const pieces = baseGame.pieces.map(piece =>
-    piece.player === 0 && piece.index === 0 ? { ...piece, relPos: startRel } : { ...piece });
+    piece.player === spiderMoveColor && piece.index === 0 ? { ...piece, relPos: startRel } : { ...piece });
 
   const game: E.GameState = {
     ...baseGame,
     pieces,
-    activePlayer: 0,
+    activePlayer: spiderMoveColor,
     phase: 'selecting',
     dice: 1,
     diceRolled: true,
-    movable: ['0:0'],
+    movable: [`${spiderMoveColor}:0`],
     consecutiveSixes: 0,
     lastCapture: false,
     message: '',
@@ -342,6 +384,7 @@ function makeSubsetSeed(scenario: Scenario, tools: MagicTools): FixtureSeed {
       ],
     } : {}),
     ...(tools.switch && switchCell ? { magicSwitch: { cell: switchCell } } : {}),
+    ...(tools.spider && spiderCell ? { magicSpider: { cell: spiderCell } } : {}),
   };
 
   const config: GameConfig = { ...TEST_CONFIG, magicTools: tools };
@@ -634,6 +677,16 @@ const SCENARIOS: ReadonlyArray<{ id: Scenario; title: string; hint: string }> = 
     title: 'Tools·D+S',
     hint: 'Dice + Switch (no gate): the seeded landing resolves onto Switch with both dice on the board. The gate must never render or trigger.',
   },
+  {
+    id: 'tools-spider',
+    title: 'Tools·Spider',
+    hint: 'Spider ONLY (Step 1): the silhouette sits on one eligible cell and nothing else may render. Player 1 walks onto it — landing must do nothing: no capture, no extra turn, no effect.',
+  },
+  {
+    id: 'tools-all',
+    title: 'Tools·All 4',
+    hint: 'All four tools: gate, both dice, Switch and Spider on the board at once. No placement may overlap, and the Spider must sit above the markers but below the pawns.',
+  },
 ];
 
 export function MagicSwitchTestFixture() {
@@ -658,6 +711,34 @@ export function MagicSwitchTestFixture() {
     else w.__magicTurnDice = pinned;
     return () => { delete w.__magicTurnDice; };
   }, [scenario, resetCount]);
+  // ── Spider size scenarios (fixture only) ──────────────────────────────────
+  // The Spider is a static silhouette, so the only thing worth comparing on a
+  // real phone is how big it reads. `?spiderSpan=1|1.25|1.5|2` picks a size;
+  // the button row below switches it live, and every change remounts the board
+  // (resetCount) so the memoized silhouette is measured from scratch.
+  const [spiderSpan, setSpiderSpan] = useState<number>(
+    () => readTestSpanOverride() ?? currentSpiderSpan(),
+  );
+  // Extra tilt, in degrees, on top of the shipped base rotation. Seeded from
+  // ?spiderTilt= and driven by the panel below; nothing is persisted and the
+  // production constant is untouched, so the board always draws the shipped pose
+  // until a number is reported back.
+  const [spiderTilt, setSpiderTilt] = useState<number>(
+    () => readTestTiltOverride() ?? currentSpiderTilt(),
+  );
+  // The value the board reads lives in a module variable and BoardSVG samples it
+  // during render, so it must be written BEFORE the board re-renders. The click
+  // handler writes it synchronously (an effect would run after the remounted
+  // board had already drawn the previous size); the effect only covers the
+  // first mount and cleanup.
+  useEffect(() => {
+    setTestSpiderSpan(spiderSpan);
+    return () => setTestSpiderSpan(null);
+  }, [spiderSpan]);
+  useEffect(() => {
+    setTestSpiderTilt(spiderTilt);
+    return () => setTestSpiderTilt(0);
+  }, [spiderTilt]);
   const [freezeAngle, setFreezeAngle] = useState<MagicSwitchFreezeAngle | null>(null);
   const [debugGeometry, setDebugGeometry] = useState(false);
   // The panel must never cover the board while a choice is pending: collapsed
@@ -748,6 +829,78 @@ export function MagicSwitchTestFixture() {
         onBack={returnToFixture}
       />
 
+      {/* ── Spider tilt (test only) ─────────────────────────────────────────
+          Fixed to the bottom of the screen, clear of the board: the pose is
+          asymmetric, so the only trustworthy judge is the eye on a real phone.
+          Buttons nudge the extra tilt on top of the shipped base rotation; the
+          readout always shows the total extra tilt, and 0 is exactly what the
+          board draws in production. Nothing is persisted. */}
+      <section
+        aria-label="Spider tilt test control"
+        style={{
+          position: 'fixed',
+          left: 0,
+          right: 0,
+          bottom: 0,
+          zIndex: 10001,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 6,
+          padding: '6px 8px max(env(safe-area-inset-bottom, 0px), 6px)',
+          background: 'rgba(5,16,25,0.97)',
+          borderTop: '1px solid rgba(101,245,234,0.55)',
+          color: '#F5FFFD',
+          fontFamily: 'Rajdhani, Cairo, sans-serif',
+          pointerEvents: 'auto',
+        }}
+      >
+        <span style={{ fontSize: 11, letterSpacing: '0.06em', color: '#65F5EA' }}>TILT</span>
+        {[-5, -1, 1, 5].map((step) => (
+          <button
+            key={step}
+            type="button"
+            data-testid={`spider-tilt-${step > 0 ? 'plus' : 'minus'}${Math.abs(step)}`}
+            onClick={() => {
+              // Write the module store synchronously, then remount the board —
+              // the spider subscribes to nothing, so the next render is what
+              // picks the value up (same pattern as the span row below).
+              const next = Math.round((spiderTilt + step) * 100) / 100;
+              setTestSpiderTilt(next);
+              setSpiderTilt(next);
+              setResetCount((n) => n + 1);
+            }}
+            style={{
+              minWidth: 46, minHeight: 38, padding: '0 8px',
+              border: '1px solid rgba(101,245,234,0.55)', borderRadius: 8,
+              background: '#12232D', color: '#F5FFFD',
+              font: '700 13px Rajdhani, Cairo, sans-serif', cursor: 'pointer',
+            }}
+          >
+            {step > 0 ? `+${step}` : step}
+          </button>
+        ))}
+        <span
+          data-testid="spider-tilt-readout"
+          style={{ minWidth: 74, textAlign: 'center', fontVariantNumeric: 'tabular-nums' }}
+        >
+          <strong style={{ fontSize: 15 }}>{spiderTilt > 0 ? `+${spiderTilt}` : spiderTilt}</strong>
+          <span style={{ fontSize: 10, opacity: 0.7 }}>°</span>
+        </span>
+        <button
+          type="button"
+          onClick={() => { setTestSpiderTilt(0); setSpiderTilt(0); setResetCount((n) => n + 1); }}
+          style={{
+            minWidth: 46, minHeight: 38, padding: '0 8px',
+            border: '1px solid rgba(245,255,253,0.26)', borderRadius: 8,
+            background: '#12232D', color: '#F5FFFD',
+            font: '700 12px Rajdhani, Cairo, sans-serif', cursor: 'pointer',
+          }}
+        >
+          RESET
+        </button>
+      </section>
+
       <section
         aria-label="Magic Switch phone test controls"
         style={{
@@ -793,6 +946,35 @@ export function MagicSwitchTestFixture() {
           </button>
         </div>
         {panelOpen && (<>
+        <div
+          role="group"
+          aria-label="Choose the Spider size"
+          style={{ display: 'flex', gap: 5, marginBottom: 6 }}
+        >
+          {SPIDER_SPAN_SCENARIOS.map((span) => {
+            const active = span === spiderSpan;
+            return (
+              <button
+                key={span}
+                type="button"
+                aria-pressed={active}
+                data-testid={`spider-span-${span}`}
+                onClick={() => { setTestSpiderSpan(span); setSpiderSpan(span); setResetCount((n) => n + 1); }}
+                style={{
+                  flex: '1 1 0', minHeight: 40, padding: '0 6px',
+                  border: `1px solid ${active ? '#65F5EA' : 'rgba(245,255,253,0.26)'}`,
+                  borderRadius: 8,
+                  background: active ? '#65F5EA' : '#12232D',
+                  color: active ? '#05131C' : '#F5FFFD',
+                  font: '700 12px Rajdhani, Cairo, sans-serif',
+                  cursor: 'pointer', pointerEvents: 'auto',
+                }}
+              >
+                {span}×
+              </button>
+            );
+          })}
+        </div>
         <div
           role="group"
           aria-label="Choose a test case"
