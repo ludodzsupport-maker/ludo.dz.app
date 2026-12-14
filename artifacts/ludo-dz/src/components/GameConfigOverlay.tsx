@@ -14,7 +14,6 @@ import {
 import { MAGIC_SWITCH_ARROW_BOTTOM, MAGIC_SWITCH_ARROW_TOP } from "./magic/magic-switch-geometry";
 import { PIP_COORDINATES } from "../lib/magic/magic-die-faces";
 import { BOARD_STYLES } from "../lib/board-style-pref";
-import { SPIDER_BASE_ROTATION_DEG } from "../lib/magic/magic-spider-config";
 import type { BoardStyle } from "../App";
 import * as DZ from "../lib/board-theme-dz";
 import * as NM from "../lib/board-theme-normal";
@@ -391,34 +390,43 @@ function SwitchToolIcon() {
 }
 
 // ─── Spider icon (tool toggle) ───────────────────────────────────────────────
-// The same creature as the board marker: the identical traced silhouette, not a
-// redrawing, so the two cannot drift apart. Redrawn for a 20 px button by
-// offsetting the traced outline 1.6 px (in icon units) and simplifying a little
-// harder, which merges the needle tips into solid legs that survive a 20 px
-// raster; the pose, the fan and the body mass are the reference's own. The
-// sheet is dark, so the silhouette is a light neutral, not black.
+// A dedicated pictogram, hand-built for a 20 px button. It has nothing to do with
+// the board marker: the traced silhouette is a faithful photograph of the real
+// animal, and at 20 px its needle legs and heavy abdomen collapse into a shape
+// that reads as a falling person. This is drawn as a symbol instead — symmetric
+// top view, oval abdomen, round head, four bent legs per side with round-capped
+// ends — so it stays legible from 20 to 24 px at DPR 1, 2 and 3.
 //
-// Drawn in the marker's art units (whole animal spans 1, pivot at the origin),
-// hence the matching viewBox below.
-// 52 vertices (the marker trace, offset further and simplified harder).
-// 52 vertices (the marker trace, offset further and simplified harder).
-// 52 vertices (the marker trace, offset further and simplified harder).
-// 52 vertices (the marker trace, offset further and simplified harder).
-const SPIDER_ICON_D =
-  'M-.041 .238 0 .255 .05 .252 .091 .226 .119 .17 .336 .307 .381 .309 .406 .276 .391 .238 .186 .09 ' +
-  '.237 .069 .244 .049 .228 .011 .081 -.014 .089 -.126 .135 -.238 .134 -.278 .119 -.293 .079 -.296 ' +
-  '0 -.182 -.032 -.355 -.019 -.519 -.049 -.545 -.069 -.545 -.087 -.535 -.106 -.498 -.124 -.335 -.10' +
-  '4 -.173 -.077 -.086 -.149 -.133 -.188 -.252 -.158 -.395 -.179 -.435 -.224 -.433 -.239 -.415 -.28' +
-  '6 -.238 -.242 -.082 -.263 -.031 -.255 .001 -.19 .074 -.151 .089 -.165 .158 -.143 .196 -.142 .269' +
-  ' -.12 .362 -.08 .405 .028 .455 .067 .45 .08 .435 .081 .396 .065 .373 -.023 .319Z';
+// Two nodes: one <g> for the body (abdomen + head) and one <g> for the legs. The
+// legs are stroked rather than outlined: eight strokes at 1.7 units cost ~430
+// bytes of path data and keep the round caps the design calls for, where the
+// equivalent fill outline would be roughly three times the size for the same
+// look at this scale. The legs start slightly inside the body so no seam shows.
+// Light neutral (not black) because the sheet behind the button is dark.
+const SPIDER_ICON_LEGS = [
+  'M14.5 8.0L18.2 3.6L22.6 5.0',
+  'M14.8 10.2L19.8 7.9L23.2 11.2',
+  'M15.0 12.8L20.2 13.0L22.8 17.4',
+  'M14.6 15.4L18.6 19.0L20.4 22.6',
+  'M9.5 8.0L5.8 3.6L1.4 5.0',
+  'M9.2 10.2L4.2 7.9L0.8 11.2',
+  'M9.0 12.8L3.8 13.0L1.2 17.4',
+  'M9.4 15.4L5.4 19.0L3.6 22.6',
+] as const;
 
 function SpiderToolIcon() {
   return (
-    <svg viewBox="-0.56 -0.56 1.12 1.12" width="100%" height="100%" fill="none" aria-hidden="true">
-      {/* Same pose as the board marker: the icon is squared up by the same
-          base rotation, applied here so the two cannot drift apart. */}
-      <g transform={`rotate(${SPIDER_BASE_ROTATION_DEG})`}>
-        <path d={SPIDER_ICON_D} fill="#E9EEF7" fillRule="nonzero" shapeRendering="geometricPrecision" />
+    // The sheet flips to RTL for Arabic. The pictogram is mirror-symmetric in
+    // layout but not pixel-for-pixel (the front legs are shorter), so its
+    // direction is pinned rather than inherited.
+    <svg viewBox="0 0 24 24" width="100%" height="100%" fill="none"
+      style={{ direction: "ltr" }} aria-hidden="true">
+      <g fill="#E9EEF7">
+        <ellipse cx="12" cy="15.5" rx="3.5" ry="4.5" />
+        <circle cx="12" cy="8.6" r="2.2" />
+      </g>
+      <g stroke="#E9EEF7" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+        {SPIDER_ICON_LEGS.map((d) => <path key={d} d={d} />)}
       </g>
     </svg>
   );
