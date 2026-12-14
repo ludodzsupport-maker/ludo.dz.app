@@ -26,7 +26,7 @@ export interface MagicSpiderProps {
 // Source: the reference image supplied for this step (black spider on a light
 // grey field, 593x517 px). Thresholded at luminance 110 and reduced to its
 // largest blob, which drops two stray specks; the outline is a sub-pixel
-// marching-squares contour simplified with Douglas-Peucker (1.8 px), so the
+// marching-squares contour simplified with Douglas-Peucker (2.0 px), so the
 // needle tips and the angular knees survive while the vertex count stays low.
 //
 // - The reference's body axis points right; the shape is rotated -90 deg so the
@@ -50,8 +50,7 @@ export interface MagicSpiderProps {
 // above the cells and tool markers, below the pawns.
 
 /** The traced outline, normalised so the whole animal spans 1 art unit. */
-// 88 vertices, 862 characters, one subpath. Implicit lineto keeps it compact.
-// 88 vertices, 949 characters, one subpath.
+// 88 vertices, 949 characters, one subpath, drawn with implicit lineto.
 const SPIDER_D =
   'M.396 .292 .353 .256 .22 .171 .08 .053 .212 .054 .22 .047 .103 .029 .059 .027 .039 .016 .043 .00' +
   '2 .045 -.097 .054 -.148 .064 -.176 .063 -.192 .107 -.279 .075 -.243 .04 -.179 .014 -.048 -.029 -' +
