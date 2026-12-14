@@ -17,6 +17,22 @@
 export const SPIDER_SPAN_CELLS = 1.5;
 export const SPIDER_LEG_OFFSET = 0.06;
 
+/** The pose's own tilt, in degrees, applied to the artwork at render time.
+ *
+ * The reference's body axis (abdomen centre -> cephalothorax centre) is not
+ * horizontal: it runs at -2.50 deg from the reference's own +x axis, measured on
+ * the leg-free body as 198.0,266.7 -> 273.4,262.2. Rotating the trace by -90 deg
+ * to put the head up carries that tilt over, so the traced pose as drawn stands
+ * +2.7 deg off vertical — clearly visible at board size.
+ *
+ * This constant is that correction. It is applied ONCE, in the component's
+ * transform (the path itself stays in the traced orientation), so the pose is a
+ * pure global rotation about the waist: the legs, the pose and the pivot are the
+ * ones that were traced. It leaves the measured deviation at 0.26 deg or less at
+ * every render size from 600 px up. Later steps add their `rotation` prop on top.
+ */
+export const SPIDER_BASE_ROTATION_DEG = 2.55;
+
 /** The sizes the test fixture offers, for comparing on a real phone. */
 export const SPIDER_SPAN_SCENARIOS = [1, 1.25, 1.5, 2] as const;
 

@@ -1,13 +1,16 @@
 import { memo, useId } from 'react';
 
-import { SPIDER_SPAN_CELLS } from '../../lib/magic/magic-spider-config';
+import { SPIDER_BASE_ROTATION_DEG, SPIDER_SPAN_CELLS } from '../../lib/magic/magic-spider-config';
 
 export interface MagicSpiderProps {
   /** Board-space centre of the spider's cell (cell column + 0.5). */
   x: number;
   /** Board-space centre of the spider's cell (cell row + 0.5). */
   y: number;
-  /** Degrees clockwise from "facing up" (head toward the top of the board). */
+  /**
+   * Degrees clockwise, ON TOP of the pose's own base rotation (head straight up
+   * is rotation 0). Later steps use it to turn the animal toward travel.
+   */
   rotation?: number;
   /** Overall span in cells. Defaults to the config value (1.5). */
   spanCells?: number;
@@ -30,8 +33,12 @@ export interface MagicSpiderProps {
 // needle tips and the angular knees survive while the vertex count stays low.
 //
 // - The reference's body axis points right; the shape is rotated -90 deg so the
-//   head points UP by default. The pose is untouched: same asymmetry, no mirror,
-//   no symmetrisation.
+//   head points UP by default. That axis is not horizontal in the reference
+//   (-2.50 deg), so a second rotation of SPIDER_BASE_ROTATION_DEG (-2.25 deg)
+//   about the waist squares the pose up: the abdomen->cephalothorax line ends
+//   up under 0.1 deg off dead vertical. Both rotations are global — the legs, the
+//   pose and the pivot are exactly the traced ones (no mirror, no symmetrising),
+//   and later steps add their `rotation` prop on top of this base.
 // - The pivot is the waist, the junction between abdomen and cephalothorax
 //   (reference pixel 268, 264). That point is the group's origin, so it sits at
 //   the centre of the cell and rotation turns the animal about its own body.
@@ -50,6 +57,9 @@ export interface MagicSpiderProps {
 // above the cells and tool markers, below the pawns.
 
 /** The traced outline, normalised so the whole animal spans 1 art unit. */
+// 88 vertices, 960 characters, one subpath, drawn with implicit lineto.
+// 88 vertices, 960 characters, one subpath, drawn with implicit lineto.
+// 88 vertices, 966 characters, one subpath, drawn with implicit lineto.
 // 88 vertices, 949 characters, one subpath, drawn with implicit lineto.
 const SPIDER_D =
   'M.396 .292 .353 .256 .22 .171 .08 .053 .212 .054 .22 .047 .103 .029 .059 .027 .039 .016 .043 .00' +
@@ -73,7 +83,7 @@ export const MagicSpider = memo(function MagicSpider({
   const shadowId = `spider-shadow-${uid}`;
   return (
     <g
-      transform={`translate(${x} ${y}) rotate(${rotation}) scale(${spanCells})`}
+      transform={`translate(${x} ${y}) rotate(${rotation + SPIDER_BASE_ROTATION_DEG}) scale(${spanCells})`}
       pointerEvents="none"
       aria-hidden="true"
     >

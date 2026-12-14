@@ -14,6 +14,7 @@ import {
 import { MAGIC_SWITCH_ARROW_BOTTOM, MAGIC_SWITCH_ARROW_TOP } from "./magic/magic-switch-geometry";
 import { PIP_COORDINATES } from "../lib/magic/magic-die-faces";
 import { BOARD_STYLES } from "../lib/board-style-pref";
+import { SPIDER_BASE_ROTATION_DEG } from "../lib/magic/magic-spider-config";
 import type { BoardStyle } from "../App";
 import * as DZ from "../lib/board-theme-dz";
 import * as NM from "../lib/board-theme-normal";
@@ -400,6 +401,9 @@ function SwitchToolIcon() {
 // Drawn in the marker's art units (whole animal spans 1, pivot at the origin),
 // hence the matching viewBox below.
 // 52 vertices (the marker trace, offset further and simplified harder).
+// 52 vertices (the marker trace, offset further and simplified harder).
+// 52 vertices (the marker trace, offset further and simplified harder).
+// 52 vertices (the marker trace, offset further and simplified harder).
 const SPIDER_ICON_D =
   'M-.041 .238 0 .255 .05 .252 .091 .226 .119 .17 .336 .307 .381 .309 .406 .276 .391 .238 .186 .09 ' +
   '.237 .069 .244 .049 .228 .011 .081 -.014 .089 -.126 .135 -.238 .134 -.278 .119 -.293 .079 -.296 ' +
@@ -411,7 +415,11 @@ const SPIDER_ICON_D =
 function SpiderToolIcon() {
   return (
     <svg viewBox="-0.56 -0.56 1.12 1.12" width="100%" height="100%" fill="none" aria-hidden="true">
-      <path d={SPIDER_ICON_D} fill="#E9EEF7" fillRule="nonzero" shapeRendering="geometricPrecision" />
+      {/* Same pose as the board marker: the icon is squared up by the same
+          base rotation, applied here so the two cannot drift apart. */}
+      <g transform={`rotate(${SPIDER_BASE_ROTATION_DEG})`}>
+        <path d={SPIDER_ICON_D} fill="#E9EEF7" fillRule="nonzero" shapeRendering="geometricPrecision" />
+      </g>
     </svg>
   );
 }
