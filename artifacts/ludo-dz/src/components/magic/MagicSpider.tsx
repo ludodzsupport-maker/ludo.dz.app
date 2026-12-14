@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, useId } from 'react';
 
 export interface MagicSpiderProps {
   /** Board-space centre of the spider's cell (cell column + 0.5). */
@@ -38,8 +38,27 @@ export interface MagicSpiderProps {
 //   thickest leg 0.055 cell = 1.21 / 1.33 / 1.44 px, tapering to a needle
 //   the middle legs are a matched pair: same length, same knee, mirrored
 //
-// No halo, no filter, no animation, no listeners, no extra DOM: two <path>
-// elements plus one flat shadow ellipse. The group is never clipped, never
+// Depth pass (Step 1b, artwork only)
+// - The figure is drawn in the same 0..1 art box and the WHOLE group is then
+//   scaled by SPIDER_FIT (0.96) about the cell centre. That 4% is what buys the
+//   room for the shadows: the silhouette still fills 96% of the cell and every
+//   shadow — feet included — stays inside the one-cell footprint.
+// - Eight contact spots, one under each foot tip, so the legs visibly MEET the
+//   ground instead of stopping in mid-air. The two front legs get a slightly
+//   larger, stronger spot (they carry the weight), and their tips were re-baked
+//   with a steeper final segment so they bend down into the contact.
+// - One softer, lighter ellipse under the abdomen, offset down-screen: the body
+//   is raised on its legs, and light comes from above. Colour, opacity and
+//   falloff follow the pawns' own ground shadow (warm near-black, ~0.36), which
+//   also keeps the figure readable on every board theme — the pawns cast black
+//   shadows on the dark cells too.
+// - A faint ellipse on the upper abdomen reads as a glossy dome, and it is the
+//   only cue that survives on a dark cell, where black-on-black shadows vanish.
+// - Softness comes from two radial gradients, each declared once in the group's
+//   own <defs> and shared by every node that needs it. NO filters, no blur, no
+//   animation, no images: 8 + 1 + 1 ellipses and 2 gradient definitions.
+//
+// No halo, no animation, no listeners. The group is never clipped, never
 // captures the pointer, and paints above the board cells and the other tool
 // markers but below the pawns (see GameBoardScreen).
 //
@@ -57,6 +76,46 @@ export const SPIDER_BODY_SCALE = 1;
 export const SPIDER_BODY_LEN = 0.612;
 /** Thickness of the thickest leg, in cells (≈1.2–1.4 CSS px on a phone). */
 export const SPIDER_LEG_W = 0.055;
+/** Uniform fit applied to the whole group so the shadows stay inside the cell. */
+export const SPIDER_FIT = 0.96;
+
+// Two gradients, declared once per drawing. SPIDER_SHADE is the warm near-black
+// the pawns' contacts use, ramped to zero; SPIDER_GLOSS is the same ramp in
+// white for the abdomen highlight. Every shadow node references one of these
+// two — no node ever carries a gradient of its own. Ids come from useId so two
+// spiders on one board cannot resolve each other's fills.
+const spiderDefs = (shadeId: string, glossId: string) => (
+  <defs>
+    <radialGradient id={shadeId}>
+      <stop offset="0" stopColor="#12100c" stopOpacity="1" />
+      <stop offset="0.55" stopColor="#12100c" stopOpacity="0.55" />
+      <stop offset="1" stopColor="#12100c" stopOpacity="0" />
+    </radialGradient>
+    <radialGradient id={glossId}>
+      <stop offset="0" stopColor="#ffffff" stopOpacity="1" />
+      <stop offset="1" stopColor="#ffffff" stopOpacity="0" />
+    </radialGradient>
+  </defs>
+);
+
+// Contact spots, one per foot tip, in the art box (before the SPIDER_FIT
+// scale): cx, cy, rx, ry, opacity. Each centre is the foot's DRAWN tip — the
+// bake truncates the fine needle, so the modelled tip sits a couple of
+// thousandths beyond the ink — pushed a hair down-screen, which is the side a
+// light from above throws the shadow on. The three tips that sit on the cell
+// edge (front-left, rear-left, mid-right) are pulled just inside so their soft
+// falloff never reaches the neighbouring cell. The front pair carries the
+// weight, so it is both larger and stronger.
+const contacts: readonly (readonly [number, number, number, number, number])[] = [
+  [0.085, 0.992, 0.036, 0.019, 0.34], // rear, long — left, low
+  [0.044, 0.573, 0.036, 0.019, 0.34], // rear, mid — left, level
+  [0.826, 0.785, 0.036, 0.019, 0.34], // rear, curved — right, low
+  [0.321, 0.435, 0.036, 0.019, 0.34], // shoulder curl — left of the waist
+  [0.331, 0.735, 0.036, 0.019, 0.34], // short rear stub — under the body
+  [0.015, 0.052, 0.036, 0.019, 0.46], // FRONT left — planted, stronger
+  [0.912, 0.015, 0.036, 0.019, 0.46], // FRONT right — planted, stronger
+  [0.985, 0.573, 0.036, 0.019, 0.34], // mid, long — right, level
+];
 
 // All eight legs as one path, in the 0..1 art box. Subpath order is hind →
 // front so the front legs paint over the hind ones where they cross.
@@ -89,14 +148,26 @@ const SPIDER_BODY_D =
     'L0.593 0.687L0.586 0.671L0.576 0.657L0.563 0.645L0.549 0.635L0.533 0.629L0.541 0.611';
 
 export const MagicSpider = memo(function MagicSpider({ x, y, rotation = 0 }: MagicSpiderProps) {
+  // useId can return characters that are not safe inside url(#…) (React 19
+  // emits «R1»), so the suffix is stripped to letters and digits.
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const shadeId = `spider-shade-${uid}`;
+  const glossId = `spider-gloss-${uid}`;
   return (
     <g
-      transform={`translate(${x} ${y}) rotate(${rotation}) scale(${SPIDER_SPAN}) translate(-0.5 -0.5)`}
+      transform={`translate(${x} ${y}) rotate(${rotation}) scale(${SPIDER_SPAN * SPIDER_FIT}) translate(-0.5 -0.5)`}
       pointerEvents="none"
       aria-hidden="true"
     >
-      {/* Soft ground shadow under the abdomen: one flat ellipse, no filter. */}
-      <ellipse cx="0.508" cy="0.80" rx="0.11" ry="0.028" fill="#000000" opacity="0.16" />
+      {spiderDefs(shadeId, glossId)}
+      {/* Ground contact: one spot per foot, then the body's own softer shadow,
+          offset down-screen. All of it shares the one SPIDER_SHADE ramp. */}
+      {contacts.map(([cx, cy, rx, ry, opacity], i) => (
+        <ellipse key={i} rx={rx} ry={ry} cx={cx} cy={cy} opacity={opacity}
+          fill={`url(#${shadeId})`} />
+      ))}
+      <ellipse cx="0.5175" cy="0.8313" rx="0.112" ry="0.046" opacity="0.4"
+        fill={`url(#${shadeId})`} />
       <path d={SPIDER_LEGS_D} fill="#000000" fillRule="nonzero" shapeRendering="geometricPrecision" />
       <path
         d={SPIDER_BODY_D}
@@ -105,6 +176,10 @@ export const MagicSpider = memo(function MagicSpider({ x, y, rotation = 0 }: Mag
         shapeRendering="geometricPrecision"
         transform={`translate(0.5 0.5) scale(${SPIDER_BODY_SCALE}) translate(-0.5 -0.5)`}
       />
+      {/* Gloss on the upper abdomen, inside the silhouette: the one depth cue
+          that still reads where black shadows cannot. */}
+      <ellipse cx="0.4845" cy="0.6912" rx="0.056" ry="0.023" opacity="0.15"
+        fill={`url(#${glossId})`} transform="rotate(-18 0.4845 0.6912)" />
     </g>
   );
 });
