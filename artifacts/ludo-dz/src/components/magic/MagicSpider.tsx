@@ -1,5 +1,7 @@
 import { memo, useId } from 'react';
 
+import { SPIDER_SPAN_CELLS } from '../../lib/magic/magic-spider-config';
+
 export interface MagicSpiderProps {
   /** Board-space centre of the spider's cell (cell column + 0.5). */
   x: number;
@@ -7,78 +9,92 @@ export interface MagicSpiderProps {
   y: number;
   /** Degrees clockwise from "facing up" (head toward the top of the board). */
   rotation?: number;
+  /** Overall span in cells. Defaults to the config value (1.5). */
+  spanCells?: number;
+  /**
+   * True on the four light board skins (Classic, DZ, Normal, Flag). The body is
+   * charcoal-to-black there and silver on the Neon board, which is the same
+   * palette split the Switch arrows already use — a black spider would vanish
+   * into the Neon path cells.
+   */
+  lightBoard?: boolean;
 }
 
 // ─── The Spider (Magic Mode tool #4, Step 1: look only) ───────────────────────
-// One creature, built as ONE solid mass.
+// An exact trace of the approved reference silhouette — not a redrawing.
 //
-// Earlier versions were a body path plus a legs path whose eight legs radiated
-// from a single point buried under the body, so at phone size they read as lines
-// stuck on top of an unrelated ball. This version is a single union:
+// Source: the reference image supplied for this step (black spider on a light
+// grey field, 593x517 px). Thresholded at luminance 110 and reduced to its
+// largest blob, which drops two stray specks; the outline is a sub-pixel
+// marching-squares contour simplified with Douglas-Peucker (1.8 px), so the
+// needle tips and the angular knees survive while the vertex count stays low.
 //
-// - Body: a small round cephalothorax, a short NARROW waist, and a teardrop
-//   abdomen. 0.53 cell long, about 45-48% of the silhouette, so the creature has
-//   mass instead of reading as a pin with a bead on it.
-// - Legs: eight, rooted INSIDE the sides of the cephalothorax, four per side
-//   (front pair up and out, then level, then down, then the short rear pair).
-//   Every root sits a quarter of the way inside the rim, so body and leg overlap
-//   by far more than the 0.5 px the design asks for, and the join has no seam.
-// - Taper: 0.074 cell at the root (1.7 px at a 22.7 px cell), 0.040 at the knee
-//   (0.9 px), then a needle. Each leg is five corners — two at the root, two at
-//   the knee, one at the tip — so the knee is a genuine angular bend and the
-//   outer edge stays continuous through it.
-// - Legs and body are unioned into ONE polygon and shipped as ONE path, so
-//   fill-rule nonzero also fills the sliver the geometry leaves between a leg
-//   and the waist. That is what removes the last hairline seam.
+// - The reference's body axis points right; the shape is rotated -90 deg so the
+//   head points UP by default. The pose is untouched: same asymmetry, no mirror,
+//   no symmetrisation.
+// - The pivot is the waist, the junction between abdomen and cephalothorax
+//   (reference pixel 268, 264). That point is the group's origin, so it sits at
+//   the centre of the cell and rotation turns the animal about its own body.
+// - The path is normalised to a span of 1 art unit; the group scales it by
+//   `spanCells` so the whole animal is 1.5 cells across by default.
+// - Optical thickening: the reference's leg tips are far below one CSS pixel at
+//   board size, so the outline was offset outward by SPIDER_LEG_OFFSET (0.06 CSS
+//   px) before simplification. That keeps the traced shape and keeps the legs
+//   from breaking up into dots on a phone. The offset is baked into the path:
+//   applying it at runtime would need either a stroke (a halo, which is out) or
+//   a second path (over the two-node budget), so the config constant records the
+//   value and the trace re-runs if it ever changes.
 //
-// Depth, limited to what is visible at 68 physical px per cell (22.7 CSS px at
-// DPR 3): a charcoal-to-black radial fill on the body so the abdomen reads as a
-// dome rather than a flat sticker, and ONE soft shadow ellipse under the body,
-// offset slightly down. The per-foot contact dots, the leg-shadow copy and the
-// knee highlights of the previous pass were invisible at this size and are gone.
-//
-// Two nodes per spider: one <path> and one <ellipse>, both static, plus one
-// gradient. No filter, no blur, no animation, no image, no listener. The group
-// never captures the pointer and paints below the pawns, above the cells.
+// Two nodes: the silhouette and one soft static ground shadow ellipse. No halo,
+// no filter, no animation, no image, no listener. pointer-events none; paints
+// above the cells and tool markers, below the pawns.
 
-/** Bounding-box width of the silhouette, in board cells (0.97 of the cell). */
-export const SPIDER_SPAN = 0.97;
-/** Body length, cephalothorax front to abdomen rear, in board cells. */
-export const SPIDER_BODY_LEN = 0.53;
-/** Thickness of a leg at its root, in cells (about 1.7 CSS px on a phone). */
-export const SPIDER_LEG_W = 0.074;
-
-// Eight legs + body, unioned into one outline: 67 vertices, one subpath, 0.7 kB.
+/** The traced outline, normalised so the whole animal spans 1 art unit. */
+// 88 vertices, 862 characters, one subpath. Implicit lineto keeps it compact.
+// 88 vertices, 949 characters, one subpath.
 const SPIDER_D =
-  'M0.26 0.06L0.50 0.19L0.49 0.20L0.50 0.20L0.51 0.20L0.50 0.20L0.72 0.05L0.95 0.03L0.95 0.03L0.75 0.09' +
-  'L0.57 0.23L0.58 0.24L0.59 0.24L0.83 0.35L0.99 0.51L0.99 0.51L0.82 0.38L0.59 0.32L0.80 0.60L0.91 0.87' +
-  'L0.90 0.88L0.77 0.62L0.62 0.46L0.72 0.65L0.81 0.95L0.80 0.95L0.68 0.67L0.63 0.59L0.63 0.60L0.62 0.62' +
-  'L0.62 0.64L0.60 0.66L0.59 0.67L0.57 0.69L0.54 0.71L0.50 0.73L0.46 0.71L0.43 0.69L0.41 0.67L0.40 0.66' +
-  'L0.38 0.64L0.38 0.62L0.37 0.60L0.36 0.58L0.36 0.57L0.32 0.64L0.22 0.90L0.22 0.90L0.28 0.62L0.28 0.62' +
-  'L0.36 0.46L0.20 0.66L0.06 0.95L0.06 0.94L0.16 0.64L0.17 0.64L0.39 0.31L0.19 0.33L0.01 0.43L0.01 0.43' +
-  'L0.17 0.29L0.18 0.29L0.42 0.23L0.24 0.09L0.02 0.06L0.02 0.06L0.25 0.06Z'
+  'M.396 .292 .353 .256 .22 .171 .08 .053 .212 .054 .22 .047 .103 .029 .059 .027 .039 .016 .043 .00' +
+  '2 .045 -.097 .054 -.148 .064 -.176 .063 -.192 .107 -.279 .075 -.243 .04 -.179 .014 -.048 -.029 -' +
+  '.144 -.054 -.22 -.079 -.384 -.065 -.548 -.082 -.474 -.091 -.36 -.061 -.159 -.034 -.088 -.007 -.0' +
+  '35 -.036 -.036 -.05 -.019 -.199 -.116 -.25 -.272 -.218 -.399 -.217 -.434 -.232 -.402 -.266 -.278' +
+  ' -.259 -.229 -.227 -.143 -.229 -.12 -.222 -.107 -.178 -.07 -.052 .003 -.055 .015 -.169 .027 -.22' +
+  '2 -.03 -.201 -.075 -.21 -.084 -.241 -.034 -.241 -.024 -.229 -.006 -.174 .05 -.157 .054 -.062 .03' +
+  '5 -.052 .037 -.05 .05 -.12 .106 -.135 .159 -.135 .172 -.129 .179 -.105 .186 -.112 .161 -.104 .12' +
+  '3 -.075 .102 -.079 .134 -.073 .155 -.1 .192 -.114 .225 -.11 .29 -.087 .382 -.022 .427 .048 .452 ' +
+  '.033 .431 -.063 .375 -.086 .291 -.091 .241 -.075 .199 -.062 .182 -.034 .215 .003 .232 .045 .231 ' +
+  '.073 .21 .086 .181 .087 .15 .077 .111 .05 .076 .054 .072 .222 .2 .353 .278 .385 .294Z';
 
-export const MagicSpider = memo(function MagicSpider({ x, y, rotation = 0 }: MagicSpiderProps) {
+export const MagicSpider = memo(function MagicSpider({
+  x, y, rotation = 0, spanCells = SPIDER_SPAN_CELLS, lightBoard = true,
+}: MagicSpiderProps) {
   // useId can return characters that are unsafe inside url(#…) — React 19 emits
   // «R1» — so the suffix is reduced to letters and digits.
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const shadeId = `spider-shade-${uid}`;
+  const shadowId = `spider-shadow-${uid}`;
   return (
     <g
-      transform={`translate(${x} ${y}) rotate(${rotation}) scale(${SPIDER_SPAN}) translate(-0.5 -0.5)`}
+      transform={`translate(${x} ${y}) rotate(${rotation}) scale(${spanCells})`}
       pointerEvents="none"
       aria-hidden="true"
     >
       <defs>
-        {/* Charcoal to black across the body: a dome, not a flat sticker. */}
+        {/* One ramp across the body: a dome, not a flat sticker. Ink follows
+            the board skin so the animal never disappears into the cells. */}
         <radialGradient id={shadeId} cx="40%" cy="24%" r="82%">
-          <stop offset="0" stopColor="#4a4a54" />
-          <stop offset="0.55" stopColor="#16161b" />
-          <stop offset="1" stopColor="#050507" />
+          <stop offset="0" stopColor={lightBoard ? '#4a4a54' : '#cfd8e8'} />
+          <stop offset="0.55" stopColor={lightBoard ? '#16161b' : '#7d8ba3'} />
+          <stop offset="1" stopColor={lightBoard ? '#050507' : '#38445a'} />
+        </radialGradient>
+        {/* Ground shadow ramp: soft rim, no hard edge, no filter. */}
+        <radialGradient id={shadowId}>
+          <stop offset="0" stopColor="#12100c" stopOpacity={lightBoard ? 0.34 : 0.5} />
+          <stop offset="1" stopColor="#12100c" stopOpacity="0" />
         </radialGradient>
       </defs>
-      {/* The one depth cue that reads at this size: the body's own shadow. */}
-      <ellipse cx="0.5" cy="0.989" rx="0.14" ry="0.036" fill="#12100c" opacity="0.17" />
+      {/* ONE ground shadow, under the abdomen (the body's widest mass, just
+          behind the waist), static, no filter. Nothing else is added. */}
+      <ellipse cx="0.003" cy="0.203" rx="0.078" ry="0.022" fill={`url(#${shadowId})`} />
       <path d={SPIDER_D} fill={`url(#${shadeId})`} fillRule="nonzero"
         shapeRendering="geometricPrecision" />
     </g>

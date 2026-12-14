@@ -390,24 +390,28 @@ function SwitchToolIcon() {
 }
 
 // ─── Spider icon (tool toggle) ───────────────────────────────────────────────
-// The same creature as the board marker, baked from the same union so the two
-// cannot drift apart: one path (legs + body), one colour, the same pose. Redrawn
-// for a 20 px button — thicker legs, a slightly wider fan and a slightly
-// squashed body, because a 0.9 px leg at a 22.7 px cell becomes a dotted line at
-// 20 px. The sheet is dark, so the silhouette is a light neutral, not black.
+// The same creature as the board marker: the identical traced silhouette, not a
+// redrawing, so the two cannot drift apart. Redrawn for a 20 px button by
+// offsetting the traced outline 1.6 px (in icon units) and simplifying a little
+// harder, which merges the needle tips into solid legs that survive a 20 px
+// raster; the pose, the fan and the body mass are the reference's own. The
+// sheet is dark, so the silhouette is a light neutral, not black.
+//
+// Drawn in the marker's art units (whole animal spans 1, pivot at the origin),
+// hence the matching viewBox below.
+// 52 vertices (the marker trace, offset further and simplified harder).
 const SPIDER_ICON_D =
-  'M7.68 6.48L4.81 4.86L0.72 4.49L0.73 4.33L5.17 4.12L5.48 4.19L10.06 5.89L14.13 4.10L18.67 3.97L18.70 ' +
-  '4.12L14.81 4.78L12.02 6.64L16.54 7.95L19.50 10.27L19.34 10.38L16.11 8.71L12.70 8.23L16.13 11.33L17.9' +
-  '4 15.04L17.73 15.10L15.19 11.84L13.49 10.69L14.50 12.01L16.01 15.98L15.80 16.03L13.47 12.42L12.49 11' +
-  '.50L12.40 11.67L12.24 11.93L12.00 12.19L11.70 12.45L11.32 12.70L10.84 12.96L10.00 13.22L9.15 12.96L8' +
-  '.67 12.70L8.29 12.45L7.99 12.19L7.75 11.93L7.59 11.67L7.46 11.42L7.40 11.23L6.61 12.05L4.74 15.40L4.' +
-  '51 15.36L5.51 11.75L5.56 11.66L6.09 10.86L4.18 12.33L1.57 15.98L1.35 15.93L3.15 11.94L3.23 11.84L7.1' +
-  '7 7.87L3.87 7.98L0.64 9.32L0.50 9.20L3.41 7.26L3.68 7.18Z';
+  'M-.041 .238 0 .255 .05 .252 .091 .226 .119 .17 .336 .307 .381 .309 .406 .276 .391 .238 .186 .09 ' +
+  '.237 .069 .244 .049 .228 .011 .081 -.014 .089 -.126 .135 -.238 .134 -.278 .119 -.293 .079 -.296 ' +
+  '0 -.182 -.032 -.355 -.019 -.519 -.049 -.545 -.069 -.545 -.087 -.535 -.106 -.498 -.124 -.335 -.10' +
+  '4 -.173 -.077 -.086 -.149 -.133 -.188 -.252 -.158 -.395 -.179 -.435 -.224 -.433 -.239 -.415 -.28' +
+  '6 -.238 -.242 -.082 -.263 -.031 -.255 .001 -.19 .074 -.151 .089 -.165 .158 -.143 .196 -.142 .269' +
+  ' -.12 .362 -.08 .405 .028 .455 .067 .45 .08 .435 .081 .396 .065 .373 -.023 .319Z';
 
 function SpiderToolIcon() {
   return (
-    <svg viewBox="0 0 20 20" width="100%" height="100%" fill="none" aria-hidden="true">
-      <path d={SPIDER_ICON_D} fill="#E9EEF7" fillRule="nonzero" />
+    <svg viewBox="-0.56 -0.56 1.12 1.12" width="100%" height="100%" fill="none" aria-hidden="true">
+      <path d={SPIDER_ICON_D} fill="#E9EEF7" fillRule="nonzero" shapeRendering="geometricPrecision" />
     </svg>
   );
 }

@@ -49,6 +49,7 @@ import { didMoveEndOnSwitchCell, relocateMagicSwitch } from '../lib/magic/magic-
 import { MAGIC_GATE_INITIAL_CELL } from '../lib/magic/magic-gate';
 import { applyMagicToolSetup } from '../lib/magic/magic-setup';
 import { NO_MAGIC_TOOLS, resolveMagicTools, resolveSavedMagicTools, type MagicTools } from '../lib/magic/magic-tools';
+import { currentSpiderSpan } from '../lib/magic/magic-spider-config';
 import { applyMagicGatePostMove, applyMagicPostMove, applyRedBackwardMove, computeRedBackwardTarget, resolveMagicForcedMove } from '../lib/magic/magic-post-move';
 import type { GameConfig } from './GameConfigOverlay';
 import type {
@@ -5379,7 +5380,12 @@ const BoardSVG = memo(function BoardSVG({
           effect, no listeners: landing on it does nothing yet. */}
       {magicMode && magicTools.spider && magicSpiderCell && (
         <Suspense fallback={null}>
-          <MagicSpider x={magicSpiderCell[1] + 0.5} y={magicSpiderCell[0] + 0.5} />
+          <MagicSpider
+            x={magicSpiderCell[1] + 0.5}
+            y={magicSpiderCell[0] + 0.5}
+            spanCells={currentSpiderSpan()}
+            lightBoard={!!(isClassic || isDz || isNormal || isFlag)}
+          />
         </Suspense>
       )}
       {magicMode && magicTools.switch && game.magicSwitch && (

@@ -16,6 +16,12 @@ import {
   magicSwitchRelPosAtCell,
 } from '../../lib/magic/magic-switch';
 import type { MagicSwitchFreezeAngle } from './MagicSwitchLandingFX';
+import {
+  SPIDER_SPAN_SCENARIOS,
+  currentSpiderSpan,
+  readTestSpanOverride,
+  setTestSpiderSpan,
+} from '../../lib/magic/magic-spider-config';
 import type { MagicTools } from '../../lib/magic/magic-tools';
 import {
   auditSwitchSelectionParity,
@@ -702,6 +708,18 @@ export function MagicSwitchTestFixture() {
     else w.__magicTurnDice = pinned;
     return () => { delete w.__magicTurnDice; };
   }, [scenario, resetCount]);
+  // ── Spider size scenarios (fixture only) ──────────────────────────────────
+  // The Spider is a static silhouette, so the only thing worth comparing on a
+  // real phone is how big it reads. `?spiderSpan=1|1.25|1.5|2` picks a size;
+  // the button row below switches it live, and every change remounts the board
+  // (resetCount) so the memoized silhouette is measured from scratch.
+  const [spiderSpan, setSpiderSpan] = useState<number>(
+    () => readTestSpanOverride() ?? currentSpiderSpan(),
+  );
+  useEffect(() => {
+    setTestSpiderSpan(spiderSpan);
+    return () => setTestSpiderSpan(null);
+  }, [spiderSpan]);
   const [freezeAngle, setFreezeAngle] = useState<MagicSwitchFreezeAngle | null>(null);
   const [debugGeometry, setDebugGeometry] = useState(false);
   // The panel must never cover the board while a choice is pending: collapsed
@@ -837,6 +855,35 @@ export function MagicSwitchTestFixture() {
           </button>
         </div>
         {panelOpen && (<>
+        <div
+          role="group"
+          aria-label="Choose the Spider size"
+          style={{ display: 'flex', gap: 5, marginBottom: 6 }}
+        >
+          {SPIDER_SPAN_SCENARIOS.map((span) => {
+            const active = span === spiderSpan;
+            return (
+              <button
+                key={span}
+                type="button"
+                aria-pressed={active}
+                data-testid={`spider-span-${span}`}
+                onClick={() => { setSpiderSpan(span); setResetCount((n) => n + 1); }}
+                style={{
+                  flex: '1 1 0', minHeight: 40, padding: '0 6px',
+                  border: `1px solid ${active ? '#65F5EA' : 'rgba(245,255,253,0.26)'}`,
+                  borderRadius: 8,
+                  background: active ? '#65F5EA' : '#12232D',
+                  color: active ? '#05131C' : '#F5FFFD',
+                  font: '700 12px Rajdhani, Cairo, sans-serif',
+                  cursor: 'pointer', pointerEvents: 'auto',
+                }}
+              >
+                {span}×
+              </button>
+            );
+          })}
+        </div>
         <div
           role="group"
           aria-label="Choose a test case"
