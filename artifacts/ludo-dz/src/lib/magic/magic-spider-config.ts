@@ -80,6 +80,93 @@ export const SPIDER_LEG_OFFSET = 3;
 /** Head straight up is 0; the trace needs no corrective rotation. */
 export const SPIDER_BASE_ROTATION_DEG = 0;
 
+/**
+ * The single source of truth for the idle look-around loop. The board keeps
+ * the shipped span, placement and outer travel rotation exactly as before;
+ * this config only describes the new inner, rigid-spider motion. Keeping the
+ * percentages, angles and easing together prevents the CSS and the fixture
+ * controls from drifting apart.
+ */
+export const SPIDER_IDLE_MOTION = {
+  name: 'magic-spider-idle',
+  durationMs: 12_000,
+  easing: 'cubic-bezier(.45,.05,.55,.95)',
+  defaultSpeed: 1,
+  defaultAmplitude: 1,
+  keyframes: [
+    { at: 0, angleDeg: 0 },
+    { at: 22, angleDeg: 16 },
+    { at: 32, angleDeg: 16 },
+    { at: 58, angleDeg: -12 },
+    { at: 70, angleDeg: -12 },
+    { at: 88, angleDeg: 5 },
+    { at: 100, angleDeg: 0 },
+  ],
+} as const;
+
+/**
+ * Build the keyframes from SPIDER_IDLE_MOTION rather than repeating the
+ * angles, percentages or easing in a second source. This is inserted once as
+ * a document stylesheet when the enabled spider first mounts, before paint.
+ */
+export const SPIDER_IDLE_MOTION_CSS = [
+  `@keyframes ${SPIDER_IDLE_MOTION.name}{`,
+  ...SPIDER_IDLE_MOTION.keyframes.map(({ at }) => (
+    `${at}%{transform:rotate(var(--spider-motion-angle-${at}));}`
+  )),
+  '}',
+  `.magic-spider-idle-motion{` +
+    `animation-name:var(--spider-motion-animation,${SPIDER_IDLE_MOTION.name});` +
+    `animation-duration:calc(var(--spider-motion-duration,${SPIDER_IDLE_MOTION.durationMs}ms)/var(--spider-motion-speed,${SPIDER_IDLE_MOTION.defaultSpeed}));` +
+    `animation-timing-function:var(--spider-motion-easing,${SPIDER_IDLE_MOTION.easing});` +
+    'animation-iteration-count:infinite;' +
+    'animation-fill-mode:both;' +
+    'transform:rotate(0deg);' +
+    'transform-box:fill-box;' +
+    'transform-origin:0 0;' +
+    'will-change:var(--spider-motion-will-change,transform);' +
+  '}',
+  '@media (prefers-reduced-motion:reduce){' +
+    `.magic-spider-idle-motion{animation-name:none!important;transform:rotate(0deg);will-change:auto!important;}` +
+  '}',
+].join('');
+
+// Test-only motion controls. They are module values, not React state: the
+// panel writes the wrapper's CSS variables directly, and a later fixture
+// remount simply reads the last selected values. Production always resolves
+// to the shipped defaults and the setters are no-ops.
+const SPIDER_TEST = import.meta.env.VITE_MAGIC_SWITCH_TEST === '1';
+let testSpiderMotionSpeed: number = SPIDER_IDLE_MOTION.defaultSpeed;
+let testSpiderMotionAmplitude: number = SPIDER_IDLE_MOTION.defaultAmplitude;
+let testSpiderMotionEnabled = true;
+
+export function currentSpiderMotionSpeed(): number {
+  return SPIDER_TEST ? testSpiderMotionSpeed : SPIDER_IDLE_MOTION.defaultSpeed;
+}
+
+export function currentSpiderMotionAmplitude(): number {
+  return SPIDER_TEST ? testSpiderMotionAmplitude : SPIDER_IDLE_MOTION.defaultAmplitude;
+}
+
+export function currentSpiderMotionEnabled(): boolean {
+  return SPIDER_TEST ? testSpiderMotionEnabled : true;
+}
+
+export function setTestSpiderMotionSpeed(value: number): void {
+  if (!SPIDER_TEST || !Number.isFinite(value) || value <= 0) return;
+  testSpiderMotionSpeed = value;
+}
+
+export function setTestSpiderMotionAmplitude(value: number): void {
+  if (!SPIDER_TEST || !Number.isFinite(value) || value <= 0) return;
+  testSpiderMotionAmplitude = value;
+}
+
+export function setTestSpiderMotionEnabled(value: boolean): void {
+  if (!SPIDER_TEST) return;
+  testSpiderMotionEnabled = value;
+}
+
 /** The sizes the test fixture offers, for comparing on a real phone. */
 export const SPIDER_SPAN_SCENARIOS = [1, 1.25, 1.5, 2] as const;
 
@@ -89,8 +176,6 @@ export const SPIDER_SPAN_SCENARIOS = [1, 1.25, 1.5, 2] as const;
 // subscription, no listener and no effect anywhere on this path. In a
 // production build the flag folds to false and every setter is a no-op: the
 // board always draws SPIDER_SPAN_CELLS with zero extra rotation.
-
-const SPIDER_TEST = import.meta.env.VITE_MAGIC_SWITCH_TEST === '1';
 
 let testSpanOverride: number | null = null;
 let testTiltDeg = 0;
