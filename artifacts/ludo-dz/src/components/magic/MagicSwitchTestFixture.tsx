@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { GameBoardScreen } from '../GameBoardScreen';
 import type { GameConfig } from '../GameConfigOverlay';
 import {
@@ -155,6 +155,18 @@ const TEST_PLAYER_SLOTS = E.resolvePlayerSlots(
 );
 const keyOf = (cell: readonly [number, number]) => `${cell[0]},${cell[1]}`;
 const MAGIC_SWITCH_TIMING_ENABLED = import.meta.env.VITE_MAGIC_SWITCH_TEST === '1';
+const SPIDER_AUTOPLAY_TEST_ENABLED = import.meta.env.VITE_MAGIC_SWITCH_TEST === '1';
+const SPIDER_MOTION_STARTED = 'magic-spider-motion-start';
+const SPIDER_MOTION_ENDED = 'magic-spider-motion-end';
+const SPIDER_MOTION_CANCELLED = 'magic-spider-motion-cancel';
+const SPIDER_PAUSE_EVENT = 'magic-spider-pause';
+
+function shouldStartSpiderDemo(): boolean {
+  if (!SPIDER_AUTOPLAY_TEST_ENABLED) return false;
+  if (typeof window === 'undefined') return true;
+  const query = new URLSearchParams(window.location.search).get('spiderDemo');
+  return query !== '0';
+}
 
 /*
  * Test-only removal list before launch: App.tsx's VITE_MAGIC_SWITCH_TEST
@@ -248,6 +260,16 @@ function markSpiderMeasureRequest(): void {
 function triggerSpiderTurn(degrees: number): void {
   if (!MAGIC_SWITCH_TIMING_ENABLED || typeof window === 'undefined') return;
   window.dispatchEvent(new CustomEvent('magic-spider-turn', { detail: { degrees } }));
+}
+
+function pickRandomSpiderTurn(): number {
+  const roll = Math.random();
+  const magnitude = roll < 0.4
+    ? 35 + Math.random() * 55
+    : roll < 0.78
+      ? 90 + Math.random() * 90
+      : 180 + Math.random() * 180;
+  return Math.round(magnitude) * (Math.random() < 0.5 ? -1 : 1);
 }
 
 interface FixtureSeed {
@@ -796,9 +818,97 @@ const SCENARIOS: ReadonlyArray<{ id: Scenario; title: string; hint: string }> = 
 
 export function MagicSwitchTestFixture() {
   useForcedDiceBridge();
-  const [scenario, setScenario] = useState<Scenario>('landing');
+  const [scenario, setScenario] = useState<Scenario>(() => shouldStartSpiderDemo() ? 'tools-spider' : 'landing');
+  const [demoPaused, setDemoPaused] = useState(false);
+  const [demoAction, setDemoAction] = useState('Starting spider demo…');
+  const [reducedMotionOn, setReducedMotionOn] = useState(false);
+  const demoRef = useRef({ timer: null as number | null, running: false, paused: false, hidden: false, schedule: null as (() => void) | null });
   const [resetCount, setResetCount] = useState(0);
   const [timeScale, setTimeScale] = useState(1);
+
+  useEffect(() => {
+    if (!SPIDER_AUTOPLAY_TEST_ENABLED || scenario !== 'tools-spider') return;
+    const run = demoRef.current;
+    const media = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let mounted = true;
+    const clearTimer = () => {
+      if (run.timer !== null) window.clearTimeout(run.timer);
+      run.timer = null;
+    };
+    const schedule = () => {
+      if (!mounted || run.timer !== null || run.running || run.paused || run.hidden || media.matches) return;
+      const waitMs = 2000 + Math.random() * 3000;
+      setDemoAction(`Idle ${(waitMs / 1000).toFixed(1)}s`);
+      run.timer = window.setTimeout(() => {
+        run.timer = null;
+        if (!mounted || run.paused || run.hidden || media.matches) return;
+        triggerSpiderTurn(pickRandomSpiderTurn());
+      }, waitMs);
+    };
+    run.schedule = schedule;
+    run.hidden = document.hidden;
+    setReducedMotionOn(media.matches);
+    const onStart = (event: Event) => {
+      const detail = (event as CustomEvent<{ degrees?: number; animationCount?: number }>).detail;
+      clearTimer();
+      run.running = true;
+      const degrees = Number(detail?.degrees ?? 0);
+      const direction = degrees < 0 ? 'CCW' : 'CW';
+      setDemoAction(`Turn ${Math.round(Math.abs(degrees))}° ${direction} · ${detail?.animationCount ?? 0} WAAPI`);
+      console.info('[Spider demo] WAAPI animation count:', detail?.animationCount ?? 0);
+    };
+    const onEnd = (event: Event) => {
+      run.running = false;
+      const detail = (event as CustomEvent<{ animationCount?: number }>).detail;
+      const root = document.querySelector<SVGGElement>('.magic-spider-rig');
+      const leftovers = root
+        ? [...root.querySelectorAll<SVGElement>('*')].filter((element) => element.style.transform || element.style.willChange || element.dataset.spiderAnimated).length
+        : 0;
+      console.assert(detail?.animationCount === 10, '[Spider demo] Expected 10 simultaneous WAAPI animations.', detail?.animationCount);
+      console.assert(leftovers === 0, '[Spider demo] Temporary transform/will-change state remains after completion.', leftovers);
+      console.info('[Spider demo] finished; temporary inline animation state:', leftovers);
+      if (!run.paused && !run.hidden && !media.matches) schedule();
+    };
+    const onCancel = (event: Event) => {
+      const reason = (event as CustomEvent<{ reason?: string }>).detail?.reason;
+      run.running = false;
+      if (reason !== 'replaced' && reason !== 'hidden' && reason !== 'reduced-motion' && !run.paused && !run.hidden && !media.matches) schedule();
+    };
+    const onVisibility = () => {
+      run.hidden = document.hidden;
+      if (run.hidden) {
+        clearTimer();
+        setDemoAction('Paused while document is hidden');
+      } else if (!media.matches && !run.paused) schedule();
+    };
+    const onMotionPreference = () => {
+      setReducedMotionOn(media.matches);
+      if (media.matches) {
+        clearTimer();
+        setDemoAction('Reduced motion is ON – motion disabled');
+      } else if (!run.hidden && !run.paused) schedule();
+    };
+    window.addEventListener(SPIDER_MOTION_STARTED, onStart);
+    window.addEventListener(SPIDER_MOTION_ENDED, onEnd);
+    window.addEventListener(SPIDER_MOTION_CANCELLED, onCancel);
+    document.addEventListener('visibilitychange', onVisibility);
+    media.addEventListener('change', onMotionPreference);
+    if (media.matches) setDemoAction('Reduced motion is ON – motion disabled');
+    else if (run.hidden) setDemoAction('Paused while document is hidden');
+    else schedule();
+    return () => {
+      mounted = false;
+      clearTimer();
+      run.schedule = null;
+      run.running = false;
+      window.removeEventListener(SPIDER_MOTION_STARTED, onStart);
+      window.removeEventListener(SPIDER_MOTION_ENDED, onEnd);
+      window.removeEventListener(SPIDER_MOTION_CANCELLED, onCancel);
+      document.removeEventListener('visibilitychange', onVisibility);
+      media.removeEventListener('change', onMotionPreference);
+    };
+  }, [scenario]);
+
   // swap-extra-turn: pin the landing roll to a 6 so the extra-turn path is
   // deterministic instead of waiting for luck. Every other scenario clears the
   // pin, so no other flow is affected. Test build only (see setForcedDiceFace).
@@ -909,6 +1019,27 @@ export function MagicSwitchTestFixture() {
     [seed],
   );
 
+  const toggleSpiderDemoPause = () => {
+    const run = demoRef.current;
+    const paused = !run.paused;
+    run.paused = paused;
+    setDemoPaused(paused);
+    window.dispatchEvent(new CustomEvent(SPIDER_PAUSE_EVENT, { detail: { paused } }));
+    if (paused) {
+      if (run.timer !== null) window.clearTimeout(run.timer);
+      run.timer = null;
+      setDemoAction('Paused');
+    } else if (!run.running && !run.hidden && !reducedMotionOn) {
+      run.schedule?.();
+    }
+  };
+  const spiderDemoTurnNow = () => {
+    const run = demoRef.current;
+    if (run.hidden || reducedMotionOn) return;
+    if (run.timer !== null) window.clearTimeout(run.timer);
+    run.timer = null;
+    triggerSpiderTurn(pickRandomSpiderTurn());
+  };
   const restart = () => setResetCount((count) => count + 1);
   const returnToFixture = () => {
     setScenario('landing');
@@ -933,6 +1064,32 @@ export function MagicSwitchTestFixture() {
         magicSwitchDebugGeometry={debugGeometry}
         onBack={returnToFixture}
       />
+
+      {scenario === 'tools-spider' && (
+        <section
+          aria-label="Spider autoplay demo"
+          data-testid="spider-autoplay-demo"
+          style={{
+            position: 'fixed', top: 'max(env(safe-area-inset-top, 0px), 58px)', left: '50%',
+            transform: 'translateX(-50%)', zIndex: 10003, width: 'min(94vw, 390px)',
+            display: 'flex', flexDirection: 'column', gap: 8, padding: 10, boxSizing: 'border-box',
+            border: '1px solid rgba(101,245,234,0.55)', borderRadius: 12,
+            background: 'rgba(5,16,25,0.94)', color: '#F5FFFD', fontFamily: 'Rajdhani, Cairo, sans-serif',
+          }}
+        >
+          <div aria-live="polite" data-testid="spider-demo-action" style={{ minHeight: 22, textAlign: 'center', fontSize: 15, fontWeight: 700, color: reducedMotionOn ? '#FFD166' : '#65F5EA' }}>
+            {reducedMotionOn ? 'Reduced motion is ON – motion disabled' : demoAction}
+          </div>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button type="button" data-testid="spider-demo-pause" onClick={toggleSpiderDemoPause} style={{ flex: 1, minHeight: 48, border: '1px solid #65F5EA', borderRadius: 9, background: '#65F5EA', color: '#05131C', font: '700 15px Rajdhani, Cairo, sans-serif', cursor: 'pointer' }}>
+              {demoPaused ? 'Resume' : 'Pause'}
+            </button>
+            <button type="button" data-testid="spider-demo-turn-now" onClick={spiderDemoTurnNow} disabled={reducedMotionOn || demoPaused} style={{ flex: 1, minHeight: 48, border: '1px solid rgba(245,255,253,0.35)', borderRadius: 9, background: '#12232D', color: '#F5FFFD', opacity: reducedMotionOn || demoPaused ? 0.55 : 1, font: '700 15px Rajdhani, Cairo, sans-serif', cursor: 'pointer' }}>
+              Turn now
+            </button>
+          </div>
+        </section>
+      )}
 
       {/* ── Spider tilt (test only) ─────────────────────────────────────────
           Fixed to the bottom of the screen, clear of the board: the pose is
