@@ -50,10 +50,10 @@ import { MAGIC_GATE_INITIAL_CELL } from '../lib/magic/magic-gate';
 import { applyMagicToolSetup } from '../lib/magic/magic-setup';
 import { NO_MAGIC_TOOLS, resolveMagicTools, resolveSavedMagicTools, type MagicTools } from '../lib/magic/magic-tools';
 import { currentSpiderSpan } from '../lib/magic/magic-spider-config';
-// Static import on purpose: the spider is a two-node static marker, so its
-// code ships inside this already-loaded chunk. No lazy(), no <Suspense>, no
-// post-mount preload — nothing can pop in after the board first paints.
-import { MagicSpider } from './magic/MagicSpider';
+// Static import on purpose: the spider stays idle with zero timers/animations,
+// so its code ships inside this already-loaded chunk. No lazy(), no <Suspense>,
+// no post-mount preload — nothing can pop in after the board first paints.
+import { cancelMagicSpider, MagicSpider } from './magic/MagicSpider';
 import { applyMagicGatePostMove, applyMagicPostMove, applyRedBackwardMove, computeRedBackwardTarget, resolveMagicForcedMove } from '../lib/magic/magic-post-move';
 import type { GameConfig } from './GameConfigOverlay';
 import type {
@@ -6828,6 +6828,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   }, [diceSpeed, pawnSpeed, boardStyle, captureCounts, config, lastDice, moveCount, disableSavedGamePersistence]);
 
   const handleSaveAndExit = useCallback(() => {
+    cancelMagicSpider();
     if (!disableSavedGamePersistence) {
       console.info('[saved-game] save-and-exit selected');
       saveGameState();
@@ -6836,6 +6837,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   }, [disableSavedGamePersistence, onBack, saveGameState]);
 
   const handleDiscardAndExit = useCallback(() => {
+    cancelMagicSpider();
     if (!disableSavedGamePersistence) clearSavedGame();
     onBack();
   }, [disableSavedGamePersistence, onBack]);
@@ -8025,6 +8027,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     abortMagicSwitchSelection();
     selectionChosenRef.current = null;
     switchEffectControllerRef.current?.cancel();
+    cancelMagicSpider();
     activeSwitchLandingRef.current = null;
     setMagicSwitchLanding(null);
     setPieceAnims({});
@@ -8459,7 +8462,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
             game={game} lang={lang} boardStyle={boardStyle} isComputer={isComputer}
             moveCount={moveCount} captureCounts={captureCounts} matchDurationMs={matchDurationMs}
             onPlayAgain={() => { isNeon ? playNeonClick() : isClassic ? playClassicClick() : isDz ? playDzClick() : playPrimaryAction(); handleRestart(); }}
-            onMenu={() => { isNeon ? playNeonClick() : isClassic ? playClassicClick() : isDz ? playDzClick() : playNavBack(); onBack(); }}
+            onMenu={() => { cancelMagicSpider(); isNeon ? playNeonClick() : isClassic ? playClassicClick() : isDz ? playDzClick() : playNavBack(); onBack(); }}
             // Placement play: only while a contest remains — with one colour
             // left there is no next place to play for (it is last by
             // elimination), so the screen is final and no continue is offered.
