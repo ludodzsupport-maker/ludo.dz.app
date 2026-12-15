@@ -245,6 +245,11 @@ function markSpiderMeasureRequest(): void {
   window.dispatchEvent(new CustomEvent('magic-spider-measure-10s'));
 }
 
+function triggerSpiderTurn(degrees: number): void {
+  if (!MAGIC_SWITCH_TIMING_ENABLED || typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent('magic-spider-turn', { detail: { degrees } }));
+}
+
 interface FixtureSeed {
   snapshot: SavedGameSnapshot;
   forcedRandom?: number;
@@ -1074,6 +1079,24 @@ export function MagicSwitchTestFixture() {
               </button>
             );
           })}
+        </div>
+        <div role="group" aria-label="Trigger Spider turn" style={{ display: 'flex', alignItems: 'center', gap: 4, marginBottom: 6 }}>
+          <span style={{ flex: '0 0 auto', width: 52, fontSize: 10, fontWeight: 700, color: '#65F5EA' }}>TURN</span>
+          {([90, 180, 360, 'random'] as const).map((turn) => (
+            <span key={turn} style={{ display: 'flex', flex: '1 1 0', gap: 2 }}>
+              {([-1, 1] as const).map((direction) => (
+                <button
+                  key={direction}
+                  type="button"
+                  data-testid={`spider-turn-${turn}-${direction < 0 ? 'ccw' : 'cw'}`}
+                  onClick={() => triggerSpiderTurn((turn === 'random' ? 35 + Math.random() * 325 : turn) * direction)}
+                  style={{ flex: '1 1 0', minHeight: 32, padding: '0 3px', border: '1px solid rgba(245,255,253,0.26)', borderRadius: 6, background: '#12232D', color: '#F5FFFD', font: '700 9px Rajdhani, Cairo, sans-serif', cursor: 'pointer', pointerEvents: 'auto' }}
+                >
+                  {turn === 'random' ? 'Rnd' : `${turn}°`}{direction < 0 ? '↶' : '↷'}
+                </button>
+              ))}
+            </span>
+          ))}
         </div>
         <div
           role="group"
