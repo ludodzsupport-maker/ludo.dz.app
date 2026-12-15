@@ -102,14 +102,14 @@ function spiderTurnFrames(totalDegrees: number, steps: number, legName?: SpiderL
     if (legName && index > 0 && index < steps) {
       const supportA = index % 2 === 1;
       const support = SPIDER_LEG_GROUP_A.has(legName) === supportA;
-      // Support legs counter-yaw during the transfer; all legs return to
-      // identity for the final heading commit.
-      const endRecovery = Math.max(0, (progress - 0.78) / 0.22);
-      legAngle = support ? -yaw * (1 - endRecovery) : 0;
+      // Counter-yaw and translate the support rigid body to hold its hip point
+      // in board space. The final turn interval releases into the clean rest
+      // pose; every keyframe itself ends with identity transforms.
+      legAngle = support ? -yaw : 0;
       if (support && hip) {
         const anchored = rotatePoint(hip[0], hip[1], -yaw);
-        slideX = (anchored[0] - hip[0]) * (1 - endRecovery);
-        slideY = (anchored[1] - hip[1]) * (1 - endRecovery);
+        slideX = anchored[0] - hip[0];
+        slideY = anchored[1] - hip[1];
       }
       if (!support) {
         legAngle += Math.sign(totalDegrees) * 5;
