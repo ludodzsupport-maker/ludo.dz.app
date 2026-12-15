@@ -76,6 +76,14 @@ const SPIDER_PAUSE_EVENT = 'magic-spider-pause';
 const SPIDER_STARTED_EVENT = 'magic-spider-motion-start';
 const SPIDER_ENDED_EVENT = 'magic-spider-motion-end';
 const SPIDER_CANCELLED_EVENT = 'magic-spider-motion-cancel';
+const AUTO_SPIDER_INSPECTIONS = import.meta.env.VITE_MAGIC_SWITCH_TEST !== '1';
+const spiderCancellationCallbacks = new Set<() => void>();
+
+/** Stop all mounted Spider inspection timers and active motion immediately. */
+export function cancelMagicSpider(): void {
+  spiderCancellationCallbacks.forEach((cancel) => cancel());
+}
+
 const SPIDER_LEG_GROUP_A = new Set<SpiderLegName>(['L1', 'R2', 'L3', 'R4']);
 
 function legHipInRig(name: SpiderLegName): readonly [number, number] {
@@ -182,10 +190,25 @@ export const MagicSpider = memo(function MagicSpider({
 
   useEffect(() => {
     const root = rootRef.current;
-    if (!root || !SPIDER_MOTION_TEST || !currentSpiderMotionEnabled()) return;
+    if (!root) return;
     let active: Animation[] = [];
+    let timer: number | null = null;
+    let autoStopped = false;
     let disposed = false;
     const baseTransform = () => `translate(${x} ${y})${angle + headingRef.current !== 0 ? ` rotate(${angle + headingRef.current})` : ''} scale(${scale})`;
+    const clearTimer = () => {
+      if (timer !== null) window.clearTimeout(timer);
+      timer = null;
+    };
+    const scheduleInspection = (minMs: number, maxMs: number) => {
+      if (!AUTO_SPIDER_INSPECTIONS || autoStopped || disposed || timer !== null || active.length || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches || !currentSpiderMotionEnabled()) return;
+      timer = window.setTimeout(() => {
+        timer = null;
+        if (autoStopped || disposed || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches || !currentSpiderMotionEnabled()) return;
+        const degrees = Math.round(45 + Math.random() * 315) * (Math.random() < 0.5 ? -1 : 1);
+        window.dispatchEvent(new CustomEvent(SPIDER_TURN_EVENT, { detail: { degrees } }));
+      }, minMs + Math.random() * (maxMs - minMs));
+    };
     const cancel = (reason: string) => {
       const cancelledCount = active.length;
       for (const animation of active) animation.cancel();
@@ -202,7 +225,8 @@ export const MagicSpider = memo(function MagicSpider({
       for (const animation of active) paused ? animation.pause() : animation.play();
     };
     const onTurn = (event: Event) => {
-      if (!currentSpiderMotionEnabled() || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      if (autoStopped || !currentSpiderMotionEnabled() || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      clearTimer();
       const detail = (event as CustomEvent<{ degrees?: number }>).detail;
       const requested = Number(detail?.degrees);
       if (!Number.isFinite(requested) || requested === 0) return;
@@ -245,17 +269,42 @@ export const MagicSpider = memo(function MagicSpider({
           element.removeAttribute('data-spider-animated');
         });
         window.dispatchEvent(new CustomEvent(SPIDER_ENDED_EVENT, { detail: { degrees, animationCount: completed.length } }));
+        scheduleInspection(3000, 6000);
       });
     };
-    const onVisibility = () => { if (document.hidden) cancel('hidden'); };
+    const onVisibility = () => {
+      if (document.hidden) {
+        clearTimer();
+        cancel('hidden');
+      } else {
+        scheduleInspection(3000, 6000);
+      }
+    };
     const media = matchMedia('(prefers-reduced-motion: reduce)');
-    const onMotionPreference = () => { if (media.matches) cancel('reduced-motion'); };
+    const onMotionPreference = () => {
+      if (media.matches) {
+        clearTimer();
+        cancel('reduced-motion');
+      } else {
+        scheduleInspection(1500, 2500);
+      }
+    };
+    const stopAuto = () => {
+      autoStopped = true;
+      clearTimer();
+      cancel('api');
+    };
     window.addEventListener(SPIDER_TURN_EVENT, onTurn);
     window.addEventListener(SPIDER_PAUSE_EVENT, onPause);
     document.addEventListener('visibilitychange', onVisibility);
     media.addEventListener('change', onMotionPreference);
+    spiderCancellationCallbacks.add(stopAuto);
+    if (AUTO_SPIDER_INSPECTIONS) scheduleInspection(1500, 2500);
     return () => {
       disposed = true;
+      autoStopped = true;
+      clearTimer();
+      spiderCancellationCallbacks.delete(stopAuto);
       window.removeEventListener(SPIDER_TURN_EVENT, onTurn);
       window.removeEventListener(SPIDER_PAUSE_EVENT, onPause);
       document.removeEventListener('visibilitychange', onVisibility);
