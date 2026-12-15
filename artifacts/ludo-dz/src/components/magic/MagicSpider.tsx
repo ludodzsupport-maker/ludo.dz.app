@@ -127,16 +127,30 @@ function spiderTurnFrames(totalDegrees: number, steps: number, legName?: SpiderL
         : `rotate(${yaw}deg)`,
     });
   }
-  if (legName && frames.length) {
-    frames[frames.length - 1] = { offset: 1, transform: 'translate(0px 0px) rotate(0deg)' };
-    return [frames[0], ...frames.slice(1, -1).map((frame) => ({ ...frame, offset: 0.035 + Number(frame.offset) * 0.91 })), frames[frames.length - 1]];
+  if (legName && hip && frames.length) {
+    const legFrames: Keyframe[] = [frames[0], ...frames.slice(1, -1).map((frame) => ({ ...frame, offset: 0.05 + Number(frame.offset) * 0.62 }))];
+    const terminalIndex = Math.max(1, steps - 1);
+    const terminalIsSupport = SPIDER_LEG_GROUP_A.has(legName) === (terminalIndex % 2 === 1);
+    const terminalAngle = terminalIsSupport ? -totalDegrees : Math.sign(totalDegrees) * 5;
+    const terminalSlide = terminalIsSupport ? rotatePoint(hip[0], hip[1], -totalDegrees) : hip;
+    const terminalX = terminalIsSupport ? terminalSlide[0] - hip[0] : 0;
+    const terminalY = terminalIsSupport ? terminalSlide[1] - hip[1] : -1.5;
+    const terminalTransform = `translate(${terminalX}px ${terminalY}px) rotate(${terminalAngle}deg)`;
+    const rest = 'translate(0px 0px) rotate(0deg)';
+    legFrames.push({ offset: 0.68, transform: terminalTransform });
+    if (terminalIsSupport) legFrames.push({ offset: 0.8, transform: terminalTransform });
+    else legFrames.push({ offset: 0.8, transform: rest });
+    legFrames.push({ offset: 0.92, transform: rest }, { offset: 1, transform: rest });
+    return legFrames;
   }
   if (!legName) {
     const anticipated: Keyframe[] = [{ offset: 0, transform: 'rotate(0deg)' }, { offset: 0.035, transform: `rotate(${-Math.sign(totalDegrees) * 2}deg)` }];
     for (const frame of frames.slice(1, -1)) {
-      anticipated.push({ ...frame, offset: 0.035 + Number(frame.offset) * 0.91 });
+      anticipated.push({ ...frame, offset: 0.05 + Number(frame.offset) * 0.62 });
     }
     anticipated.push(
+      { offset: 0.68, transform: `rotate(${totalDegrees}deg)` },
+      { offset: 0.8, transform: `rotate(${totalDegrees}deg)` },
       { offset: 0.97, transform: `rotate(${totalDegrees + Math.sign(totalDegrees) * 1.2}deg)` },
       { offset: 1, transform: `rotate(${totalDegrees}deg)` },
     );
