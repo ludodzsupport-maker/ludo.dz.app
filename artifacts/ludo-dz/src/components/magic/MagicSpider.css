@@ -1,3 +1,33 @@
+.magic-spider-body-yaw {
+  transform-box: fill-box;
+  transform-origin: 50% 48.913%;
+}
+
+.magic-spider-leg {
+  transform-box: fill-box;
+  transform-origin: var(--spider-leg-origin);
+}
+
+.magic-spider-body {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+}
+
+.magic-spider-motion-off *,
+.magic-spider-rigid-legs .magic-spider-leg {
+  animation: none !important;
+  transform: none !important;
+  will-change: auto !important;
+}
+
 .magic-spider-suppressed {
   display: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .magic-spider-rig * {
+    animation: none !important;
+    transform: none !important;
+    will-change: auto !important;
+  }
 }
