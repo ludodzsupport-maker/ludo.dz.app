@@ -1,0 +1,73 @@
+@keyframes magic-spider-idle {
+  0% { transform: rotate(var(--spider-motion-angle-0)); }
+  22% { transform: rotate(var(--spider-motion-angle-22)); }
+  32% { transform: rotate(var(--spider-motion-angle-32)); }
+  58% { transform: rotate(var(--spider-motion-angle-58)); }
+  70% { transform: rotate(var(--spider-motion-angle-70)); }
+  88% { transform: rotate(var(--spider-motion-angle-88)); }
+  100% { transform: rotate(var(--spider-motion-angle-100)); }
+}
+
+@keyframes magic-spider-leg-counter {
+  0% { transform: rotate(calc(var(--spider-motion-angle-0) * var(--spider-counter-ratio))); }
+  22% { transform: rotate(calc(var(--spider-motion-angle-22) * var(--spider-counter-ratio))); }
+  32% { transform: rotate(calc(var(--spider-motion-angle-32) * var(--spider-counter-ratio))); }
+  58% { transform: rotate(calc(var(--spider-motion-angle-58) * var(--spider-counter-ratio))); }
+  70% { transform: rotate(calc(var(--spider-motion-angle-70) * var(--spider-counter-ratio))); }
+  88% { transform: rotate(calc(var(--spider-motion-angle-88) * var(--spider-counter-ratio))); }
+  100% { transform: rotate(calc(var(--spider-motion-angle-100) * var(--spider-counter-ratio))); }
+}
+
+@keyframes magic-spider-leg-wobble {
+  0%, 100% { transform: rotate(0); }
+  25% { transform: rotate(calc(var(--spider-wobble-deg) * .8 * var(--spider-motion-amplitude))); }
+  50% { transform: rotate(calc(var(--spider-wobble-deg) * -.6 * var(--spider-motion-amplitude))); }
+  75% { transform: rotate(calc(var(--spider-wobble-deg) * .4 * var(--spider-motion-amplitude))); }
+}
+
+@keyframes magic-spider-body-breathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(var(--spider-breath-scale)); }
+}
+
+.magic-spider-body-yaw {
+  animation: var(--spider-motion-animation) calc(var(--spider-motion-duration) / var(--spider-motion-speed)) var(--spider-motion-easing) 0s infinite both;
+  transform-box: fill-box;
+  transform-origin: 50% 48.913%;
+  will-change: transform;
+}
+
+.magic-spider-body {
+  animation: magic-spider-body-breathe calc(4s / var(--spider-motion-speed)) var(--spider-motion-easing) 0s infinite both;
+  transform-box: fill-box;
+  transform-origin: 50% 38.889%;
+  will-change: transform;
+}
+
+.magic-spider-leg {
+  animation: magic-spider-leg-counter calc(var(--spider-motion-duration) / var(--spider-motion-speed)) var(--spider-motion-easing) 0s infinite both,
+    magic-spider-leg-wobble calc(var(--spider-wobble-period) / var(--spider-motion-speed)) var(--spider-motion-easing) calc(var(--spider-wobble-phase) * -1) infinite both;
+  animation-composition: add, add;
+  transform-box: fill-box;
+  transform-origin: var(--spider-leg-origin);
+  will-change: transform;
+}
+
+.magic-spider-motion-off *,
+.magic-spider-rigid-legs .magic-spider-leg {
+  animation: none !important;
+  transform: none !important;
+  will-change: auto !important;
+}
+
+.magic-spider-suppressed {
+  display: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .magic-spider-rig * {
+    animation: none !important;
+    transform: none !important;
+    will-change: auto !important;
+  }
+}

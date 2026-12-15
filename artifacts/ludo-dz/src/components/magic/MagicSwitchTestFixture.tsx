@@ -19,6 +19,8 @@ import type { MagicSwitchFreezeAngle } from './MagicSwitchLandingFX';
 import {
   SPIDER_IDLE_MOTION,
   SPIDER_SPAN_SCENARIOS,
+  currentSpiderHidden,
+  currentSpiderLegsEnabled,
   currentSpiderMotionAmplitude,
   currentSpiderMotionEnabled,
   currentSpiderMotionSpeed,
@@ -26,6 +28,8 @@ import {
   currentSpiderTilt,
   readTestSpanOverride,
   readTestTiltOverride,
+  setTestSpiderHidden,
+  setTestSpiderLegsEnabled,
   setTestSpiderMotionAmplitude,
   setTestSpiderMotionEnabled,
   setTestSpiderMotionSpeed,
@@ -156,12 +160,12 @@ const MAGIC_SWITCH_TIMING_ENABLED = import.meta.env.VITE_MAGIC_SWITCH_TEST === '
  * Test-only removal list before launch: App.tsx's VITE_MAGIC_SWITCH_TEST
  * fixture branch and glob, this entire fixture file, the test setters and
  * direct CSS-variable controls in magic-spider-config.ts, plus the
- * data-spider-idle-motion hook used only by this fixture. Production motion
- * defaults and the board's existing Magic Mode gates remain.
+ * motion-rig class used only by this fixture's live controls. Production
+ * motion defaults and the board's existing Magic Mode gates remain.
  */
-const SPIDER_MOTION_WRAPPER_SELECTOR = '[data-spider-idle-motion="true"]';
+const SPIDER_MOTION_WRAPPER_SELECTOR = '.magic-spider-rig';
 
-type SpiderMotionControlGroup = 'speed' | 'amplitude' | 'enabled';
+type SpiderMotionControlGroup = 'speed' | 'amplitude' | 'enabled' | 'legs' | 'hidden';
 
 function eachSpiderMotionWrapper(callback: (wrapper: SVGElement) => void): void {
   if (typeof document === 'undefined') return;
@@ -182,6 +186,7 @@ function markSpiderMotionControl(group: SpiderMotionControlGroup, value: string)
 function applySpiderMotionSpeed(speed: number): void {
   setTestSpiderMotionSpeed(speed);
   eachSpiderMotionWrapper((wrapper) => {
+    wrapper.classList.remove('magic-spider-motion-off');
     wrapper.style.setProperty('--spider-motion-speed', String(speed));
     wrapper.style.setProperty('--spider-motion-animation', SPIDER_IDLE_MOTION.name);
     wrapper.style.setProperty('--spider-motion-will-change', 'transform');
@@ -194,8 +199,9 @@ function applySpiderMotionSpeed(speed: number): void {
 function applySpiderMotionAmplitude(amplitude: number): void {
   setTestSpiderMotionAmplitude(amplitude);
   eachSpiderMotionWrapper((wrapper) => {
+    wrapper.classList.remove('magic-spider-motion-off');
     wrapper.style.setProperty('--spider-motion-amplitude', String(amplitude));
-    for (const { at, angleDeg } of SPIDER_IDLE_MOTION.keyframes) {
+    for (const { at, angleDeg } of SPIDER_IDLE_MOTION.bodyYaw) {
       wrapper.style.setProperty(`--spider-motion-angle-${at}`, `${angleDeg * amplitude}deg`);
     }
     wrapper.style.setProperty('--spider-motion-animation', SPIDER_IDLE_MOTION.name);
@@ -209,10 +215,34 @@ function applySpiderMotionAmplitude(amplitude: number): void {
 function turnSpiderMotionOff(): void {
   setTestSpiderMotionEnabled(false);
   eachSpiderMotionWrapper((wrapper) => {
+    wrapper.classList.add('magic-spider-motion-off');
     wrapper.style.setProperty('--spider-motion-animation', 'none');
     wrapper.style.setProperty('--spider-motion-will-change', 'auto');
   });
   markSpiderMotionControl('enabled', 'off');
+}
+
+function toggleSpiderLegs(): void {
+  const enabled = !currentSpiderLegsEnabled();
+  setTestSpiderLegsEnabled(enabled);
+  eachSpiderMotionWrapper((wrapper) => {
+    wrapper.classList.toggle('magic-spider-rigid-legs', !enabled);
+  });
+  markSpiderMotionControl('legs', enabled ? 'on' : 'off');
+}
+
+function toggleSpiderHidden(): void {
+  const hidden = !currentSpiderHidden();
+  setTestSpiderHidden(hidden);
+  eachSpiderMotionWrapper((wrapper) => {
+    wrapper.classList.toggle('magic-spider-suppressed', hidden);
+  });
+  markSpiderMotionControl('hidden', hidden ? 'off' : 'on');
+}
+
+function markSpiderMeasureRequest(): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent('magic-spider-measure-10s'));
 }
 
 interface FixtureSeed {
@@ -1127,6 +1157,65 @@ export function MagicSwitchTestFixture() {
             }}
           >
             Motion off
+          </button>
+        </div>
+        <div
+          role="group"
+          aria-label="Spider motion test switches"
+          style={{ display: 'flex', gap: 5, marginBottom: 6 }}
+        >
+          <button
+            type="button"
+            data-testid="spider-legs-off"
+            data-spider-motion-group="legs"
+            data-value="off"
+            aria-pressed={!currentSpiderLegsEnabled()}
+            onClick={toggleSpiderLegs}
+            style={{
+              flex: '1 1 0', minHeight: 34, padding: '0 7px',
+              border: `1px solid ${currentSpiderLegsEnabled() ? 'rgba(245,255,253,0.26)' : '#FFD166'}`,
+              borderRadius: 7,
+              background: currentSpiderLegsEnabled() ? '#12232D' : '#46351A',
+              color: currentSpiderLegsEnabled() ? '#F5FFFD' : '#FFD166',
+              font: '700 11px Rajdhani, Cairo, sans-serif', cursor: 'pointer',
+              pointerEvents: 'auto',
+            }}
+          >
+            Legs off
+          </button>
+          <button
+            type="button"
+            data-testid="spider-hide"
+            data-spider-motion-group="hidden"
+            data-value="off"
+            aria-pressed={currentSpiderHidden()}
+            onClick={toggleSpiderHidden}
+            style={{
+              flex: '1 1 0', minHeight: 34, padding: '0 7px',
+              border: `1px solid ${currentSpiderHidden() ? '#F08A8A' : 'rgba(245,255,253,0.26)'}`,
+              borderRadius: 7,
+              background: currentSpiderHidden() ? '#4A2028' : '#12232D',
+              color: currentSpiderHidden() ? '#FFD9D9' : '#F5FFFD',
+              font: '700 11px Rajdhani, Cairo, sans-serif', cursor: 'pointer',
+              pointerEvents: 'auto',
+            }}
+          >
+            Hide spider
+          </button>
+          <button
+            type="button"
+            data-testid="spider-measure-10s"
+            data-spider-measure="10s"
+            onClick={markSpiderMeasureRequest}
+            style={{
+              flex: '1 1 0', minHeight: 34, padding: '0 7px',
+              border: '1px solid rgba(101,245,234,0.55)', borderRadius: 7,
+              background: '#12232D', color: '#65F5EA',
+              font: '700 11px Rajdhani, Cairo, sans-serif', cursor: 'pointer',
+              pointerEvents: 'auto',
+            }}
+          >
+            Measure 10s
           </button>
         </div>
         <div
