@@ -65,15 +65,10 @@ function getSpiderLegStyle(name: SpiderLegName): CSSProperties {
 }
 
 /**
- * Magic Mode spider. The outer group remains the existing placement and
- * travel-direction rotation. Its child is a separate articulated rig:
- * eight traced leg paths first, then the body path on top. Root stubs overlap
- * the body and pivot at the body centre, so the small CSS rotations cannot
- * open a seam.
- *
- * The yaw, counter-yaw, breathing scale, and leg wobble are CSS keyframes.
- * Counter-yaw and wobble use additive composition on the eight leg paths,
- * keeping the animated-element budget to ten and leaving React idle.
+ * Magic Mode spider. The resting SVG subtree preserves the original path
+ * geometry and placement. In the flagged test build only, a manual event
+ * starts one finite WAAPI turn: body yaw, eight hip-pivoted rigid legs, and a
+ * small body translation. It does no React updates or frame-by-frame JS.
  */
 const SPIDER_MOTION_TEST = import.meta.env.VITE_MAGIC_SWITCH_TEST === '1';
 const SPIDER_TURN_EVENT = 'magic-spider-turn';
@@ -116,7 +111,10 @@ function spiderTurnFrames(totalDegrees: number, steps: number, legName?: SpiderL
         slideX = (anchored[0] - hip[0]) * (1 - endRecovery);
         slideY = (anchored[1] - hip[1]) * (1 - endRecovery);
       }
-      if (!support && index % 2 === 1) legAngle += Math.sign(totalDegrees) * 5;
+      if (!support) {
+        legAngle += Math.sign(totalDegrees) * 5;
+        slideY = -1.5;
+      }
     }
     frames.push({
       offset: progress,
@@ -125,7 +123,10 @@ function spiderTurnFrames(totalDegrees: number, steps: number, legName?: SpiderL
         : `rotate(${yaw}deg)`,
     });
   }
-  if (legName && frames.length) frames[frames.length - 1] = { offset: 1, transform: 'rotate(0deg)' };
+  if (legName && frames.length) {
+    frames[frames.length - 1] = { offset: 1, transform: 'translate(0px 0px) rotate(0deg)' };
+    return [frames[0], ...frames.slice(1, -1).map((frame) => ({ ...frame, offset: 0.035 + Number(frame.offset) * 0.91 })), frames[frames.length - 1]];
+  }
   if (!legName) {
     const anticipated: Keyframe[] = [{ offset: 0, transform: 'rotate(0deg)' }, { offset: 0.035, transform: `rotate(${-Math.sign(totalDegrees) * 2}deg)` }];
     for (const frame of frames.slice(1, -1)) {
@@ -185,7 +186,7 @@ export const MagicSpider = memo(function MagicSpider({
       const degrees = Math.max(-360, Math.min(360, requested));
       const steps = Math.max(1, Math.ceil(Math.abs(degrees) / 30));
       const duration = steps * 320;
-      const timing: KeyframeAnimationOptions = { duration, easing: 'cubic-bezier(.2,.72,.24,1)', fill: 'forwards' };
+      const timing: KeyframeAnimationOptions = { duration, easing: 'linear', fill: 'forwards' };
       const targets: Array<{ element: SVGElement; frames: Keyframe[] }> = [];
       const bodyYaw = root.querySelector<SVGGElement>('.magic-spider-body-yaw');
       if (bodyYaw) targets.push({ element: bodyYaw, frames: spiderTurnFrames(degrees, steps) });
