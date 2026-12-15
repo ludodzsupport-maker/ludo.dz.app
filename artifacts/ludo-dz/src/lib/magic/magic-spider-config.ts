@@ -64,6 +64,26 @@ export const SPIDER_ART_D =
   ' -25 10 -21 9 -19 9 -15 8 -14 8 -16 8 -20 7 -21 5 -20 5 -15 3 -17 0 -16 -2 -17 -4 -15 -5 -20 -7 -21 -8 -20 -7 -16 -8 -13 -9' +
   ' -15 -9 -19 -9 -20 -10 -25 -10 -30 -11 -39 -10 -44Z';
 
+/**
+ * Rest-pose rig extracted from SPIDER_ART_D. The eight contour intervals are
+ * closed on their original root chords, then a tiny center-bound stub is added
+ * under the body. The body is painted after all legs, so those overlaps never
+ * show as seams. The nine visible paths total 195 vertices.
+ */
+export const SPIDER_BODY_D =
+  'M-11 16 -10 24 -7 30 -2 33 2 33 8 30 11 24 11 16 9 5 9 0 9 -6 8 -14 8 -16 8 -20 7 -21 5 -20 5 -15 3 -17 0 -16 -2 -17 -4 -15 -5 -20 -7 -21 -8 -20 -7 -16 -8 -13 -8 -6 -8 -1 -8 4Z';
+
+export const SPIDER_LEG_RIG = {
+  L1: { pivot: [-4, -8] as const, origin: '100% 94.872%', d: 'M-4 -5 -5 -7 -5 -11 -5 -12 -6 -17 -6 -22 -7 -31 -6 -36 -7 -37 -8 -36 -9 -28 -9 -24 -10 -22 -9 -16 -9 -11 -9 -10 -8 -7 -8 -3 -4 2Z M-4 -5 -4 2 0 0Z' },
+  L2: { pivot: [-4, -2] as const, origin: '100% 95.652%', d: 'M-4 -4 -6 -4 -14 -7 -16 -10 -18 -10 -23 -15 -25 -15 -33 -22 -35 -22 -36 -21 -28 -14 -26 -12 -21 -9 -19 -6 -16 -5 -15 -3 -10 -1 -4 1Z M-4 -4 -4 1 0 0Z' },
+  L3: { pivot: [-5, 4] as const, origin: '100% 23.810%', d: 'M-3 -5 -8 -1 -12 3 -15 5 -17 6 -21 8 -23 10 -32 15 -31 16 -28 14 -27 14 -21 12 -20 12 -14 8 -12 8 -3 0Z M-3 -5 -3 0 0 0Z' },
+  L4: { pivot: [-5, 11] as const, origin: '100% 16.279%', d: 'M-3 -7 -3 -6 -5 -3 -8 0 -12 10 -12 13 -14 19 -14 20 -16 29 -16 36 -15 36 -14 31 -11 21 -10 20 -10 17 -9 12 -7 11 -7 7 -6 5Z M-3 -7 -6 5 0 0Z' },
+  R1: { pivot: [4, -8] as const, origin: '0% 94.872%', d: 'M5 2 8 -3 8 -7 10 -10 9 -16 10 -22 10 -24 9 -31 8 -36 8 -37 7 -36 7 -22 6 -22 6 -17 6 -13 5 -11 5 -7 4 -6Z M5 2 4 -6 0 0Z' },
+  R2: { pivot: [4, -2] as const, origin: '0% 91.667%', d: 'M5 2 4 1 7 -1 10 -1 19 -6 20 -8 26 -12 27 -14 31 -17 36 -21 36 -22 34 -22 25 -15 24 -15 19 -11 16 -10 14 -7 5 -4Z M5 2 5 -4 0 0Z' },
+  R3: { pivot: [5, 4] as const, origin: '0% 20%', d: 'M4 1 13 8 17 9 20 12 22 12 31 16 32 16 33 15 28 12 23 9 22 8 18 7 15 4 13 3 8 -1 4 -4Z M4 1 4 -4 0 0Z' },
+  R4: { pivot: [5, 11] as const, origin: '0% 14.286%', d: 'M6 5 7 7 8 11 9 13 11 20 12 21 14 30 14 31 15 36 16 36 16 28 15 20 15 18 13 13 12 10 8 0 6 -3 4 -6Z M6 5 4 -6 0 0Z' },
+} as const;
+
 /** Ink for the four light board skins (Classic, DZ, Normal, Flag). */
 export const SPIDER_INK = '#000000';
 /** Light fill for the Neon board, where black would vanish into the path. */
@@ -80,6 +100,100 @@ export const SPIDER_LEG_OFFSET = 3;
 /** Head straight up is 0; the trace needs no corrective rotation. */
 export const SPIDER_BASE_ROTATION_DEG = 0;
 
+/**
+ * One source of truth for every idle-rig constant. The body yaw is shared by
+ * the body and legs; each leg then adds a 65% counter-yaw plus its own slow,
+ * antiphased wobble. The 4 s breathing cycle is body-only.
+ */
+export const SPIDER_IDLE_MOTION = {
+  name: 'magic-spider-idle',
+  durationMs: 12_000,
+  easing: 'cubic-bezier(.45,.05,.55,.95)',
+  defaultSpeed: 1,
+  defaultAmplitude: 1,
+  counterRotation: 0.65,
+  bodyYaw: [
+    { at: 0, angleDeg: 0 },
+    { at: 22, angleDeg: 14 },
+    { at: 32, angleDeg: 14 },
+    { at: 58, angleDeg: -10 },
+    { at: 70, angleDeg: -10 },
+    { at: 88, angleDeg: 4 },
+    { at: 100, angleDeg: 0 },
+  ],
+  bodyScale: [
+    { at: 0, scale: 1 },
+    { at: 50, scale: 1.012 },
+    { at: 100, scale: 1 },
+  ],
+  legs: {
+    L1: { wobbleDeg: 7, periodMs: 3400, phaseMs: 0, group: 'A' },
+    R1: { wobbleDeg: 7, periodMs: 3600, phaseMs: 1800, group: 'B' },
+    L2: { wobbleDeg: 4, periodMs: 4100, phaseMs: 2050, group: 'B' },
+    R2: { wobbleDeg: 4, periodMs: 4300, phaseMs: 700, group: 'A' },
+    L3: { wobbleDeg: 4, periodMs: 3700, phaseMs: 300, group: 'A' },
+    R3: { wobbleDeg: 4, periodMs: 3300, phaseMs: 1650, group: 'B' },
+    L4: { wobbleDeg: 3, periodMs: 4500, phaseMs: 2250, group: 'B' },
+    R4: { wobbleDeg: 3, periodMs: 4700, phaseMs: 900, group: 'A' },
+  },
+} as const;
+
+// Test-only motion controls. They are module values, not React state: the
+// panel writes the wrapper's CSS variables directly, and a later fixture
+// remount simply reads the last selected values. Production always resolves
+// to the shipped defaults and the setters are no-ops.
+const SPIDER_TEST = import.meta.env.VITE_MAGIC_SWITCH_TEST === '1';
+let testSpiderMotionSpeed: number = SPIDER_IDLE_MOTION.defaultSpeed;
+let testSpiderMotionAmplitude: number = SPIDER_IDLE_MOTION.defaultAmplitude;
+let testSpiderMotionEnabled = true;
+let testSpiderLegsEnabled = true;
+let testSpiderHidden = false;
+
+export function currentSpiderMotionSpeed(): number {
+  return SPIDER_TEST ? testSpiderMotionSpeed : SPIDER_IDLE_MOTION.defaultSpeed;
+}
+
+export function currentSpiderMotionAmplitude(): number {
+  return SPIDER_TEST ? testSpiderMotionAmplitude : SPIDER_IDLE_MOTION.defaultAmplitude;
+}
+
+export function currentSpiderMotionEnabled(): boolean {
+  return SPIDER_TEST ? testSpiderMotionEnabled : true;
+}
+
+export function currentSpiderLegsEnabled(): boolean {
+  return SPIDER_TEST ? testSpiderLegsEnabled : true;
+}
+
+export function currentSpiderHidden(): boolean {
+  return SPIDER_TEST ? testSpiderHidden : false;
+}
+
+export function setTestSpiderLegsEnabled(value: boolean): void {
+  if (!SPIDER_TEST) return;
+  testSpiderLegsEnabled = value;
+}
+
+export function setTestSpiderHidden(value: boolean): void {
+  if (!SPIDER_TEST) return;
+  testSpiderHidden = value;
+}
+
+export function setTestSpiderMotionSpeed(value: number): void {
+  if (!SPIDER_TEST || !Number.isFinite(value) || value <= 0) return;
+  testSpiderMotionSpeed = value;
+}
+
+export function setTestSpiderMotionAmplitude(value: number): void {
+  if (!SPIDER_TEST || !Number.isFinite(value) || value <= 0) return;
+  testSpiderMotionAmplitude = value;
+}
+
+export function setTestSpiderMotionEnabled(value: boolean): void {
+  if (!SPIDER_TEST) return;
+  testSpiderMotionEnabled = value;
+}
+
 /** The sizes the test fixture offers, for comparing on a real phone. */
 export const SPIDER_SPAN_SCENARIOS = [1, 1.25, 1.5, 2] as const;
 
@@ -89,8 +203,6 @@ export const SPIDER_SPAN_SCENARIOS = [1, 1.25, 1.5, 2] as const;
 // subscription, no listener and no effect anywhere on this path. In a
 // production build the flag folds to false and every setter is a no-op: the
 // board always draws SPIDER_SPAN_CELLS with zero extra rotation.
-
-const SPIDER_TEST = import.meta.env.VITE_MAGIC_SWITCH_TEST === '1';
 
 let testSpanOverride: number | null = null;
 let testTiltDeg = 0;

@@ -17,11 +17,22 @@ import {
 } from '../../lib/magic/magic-switch';
 import type { MagicSwitchFreezeAngle } from './MagicSwitchLandingFX';
 import {
+  SPIDER_IDLE_MOTION,
   SPIDER_SPAN_SCENARIOS,
+  currentSpiderHidden,
+  currentSpiderLegsEnabled,
+  currentSpiderMotionAmplitude,
+  currentSpiderMotionEnabled,
+  currentSpiderMotionSpeed,
   currentSpiderSpan,
   currentSpiderTilt,
   readTestSpanOverride,
   readTestTiltOverride,
+  setTestSpiderHidden,
+  setTestSpiderLegsEnabled,
+  setTestSpiderMotionAmplitude,
+  setTestSpiderMotionEnabled,
+  setTestSpiderMotionSpeed,
   setTestSpiderSpan,
   setTestSpiderTilt,
 } from '../../lib/magic/magic-spider-config';
@@ -144,6 +155,95 @@ const TEST_PLAYER_SLOTS = E.resolvePlayerSlots(
 );
 const keyOf = (cell: readonly [number, number]) => `${cell[0]},${cell[1]}`;
 const MAGIC_SWITCH_TIMING_ENABLED = import.meta.env.VITE_MAGIC_SWITCH_TEST === '1';
+
+/*
+ * Test-only removal list before launch: App.tsx's VITE_MAGIC_SWITCH_TEST
+ * fixture branch and glob, this entire fixture file, the test setters and
+ * direct CSS-variable controls in magic-spider-config.ts, plus the
+ * motion-rig class used only by this fixture's live controls. Production
+ * motion defaults and the board's existing Magic Mode gates remain.
+ */
+const SPIDER_MOTION_WRAPPER_SELECTOR = '.magic-spider-rig';
+
+type SpiderMotionControlGroup = 'speed' | 'amplitude' | 'enabled' | 'legs' | 'hidden';
+
+function eachSpiderMotionWrapper(callback: (wrapper: SVGElement) => void): void {
+  if (typeof document === 'undefined') return;
+  document.querySelectorAll<SVGElement>(SPIDER_MOTION_WRAPPER_SELECTOR).forEach(callback);
+}
+
+function markSpiderMotionControl(group: SpiderMotionControlGroup, value: string): void {
+  if (typeof document === 'undefined') return;
+  document.querySelectorAll<HTMLButtonElement>(`[data-spider-motion-group="${group}"]`).forEach((button) => {
+    const active = button.dataset.value === value;
+    button.setAttribute('aria-pressed', String(active));
+    button.style.background = active ? '#65F5EA' : '#12232D';
+    button.style.color = active ? '#05131C' : '#F5FFFD';
+    button.style.borderColor = active ? '#65F5EA' : 'rgba(245,255,253,0.26)';
+  });
+}
+
+function applySpiderMotionSpeed(speed: number): void {
+  setTestSpiderMotionSpeed(speed);
+  eachSpiderMotionWrapper((wrapper) => {
+    wrapper.classList.remove('magic-spider-motion-off');
+    wrapper.style.setProperty('--spider-motion-speed', String(speed));
+    wrapper.style.setProperty('--spider-motion-animation', SPIDER_IDLE_MOTION.name);
+    wrapper.style.setProperty('--spider-motion-will-change', 'transform');
+  });
+  setTestSpiderMotionEnabled(true);
+  markSpiderMotionControl('speed', String(speed));
+  markSpiderMotionControl('enabled', 'on');
+}
+
+function applySpiderMotionAmplitude(amplitude: number): void {
+  setTestSpiderMotionAmplitude(amplitude);
+  eachSpiderMotionWrapper((wrapper) => {
+    wrapper.classList.remove('magic-spider-motion-off');
+    wrapper.style.setProperty('--spider-motion-amplitude', String(amplitude));
+    for (const { at, angleDeg } of SPIDER_IDLE_MOTION.bodyYaw) {
+      wrapper.style.setProperty(`--spider-motion-angle-${at}`, `${angleDeg * amplitude}deg`);
+    }
+    wrapper.style.setProperty('--spider-motion-animation', SPIDER_IDLE_MOTION.name);
+    wrapper.style.setProperty('--spider-motion-will-change', 'transform');
+  });
+  setTestSpiderMotionEnabled(true);
+  markSpiderMotionControl('amplitude', String(amplitude));
+  markSpiderMotionControl('enabled', 'on');
+}
+
+function turnSpiderMotionOff(): void {
+  setTestSpiderMotionEnabled(false);
+  eachSpiderMotionWrapper((wrapper) => {
+    wrapper.classList.add('magic-spider-motion-off');
+    wrapper.style.setProperty('--spider-motion-animation', 'none');
+    wrapper.style.setProperty('--spider-motion-will-change', 'auto');
+  });
+  markSpiderMotionControl('enabled', 'off');
+}
+
+function toggleSpiderLegs(): void {
+  const enabled = !currentSpiderLegsEnabled();
+  setTestSpiderLegsEnabled(enabled);
+  eachSpiderMotionWrapper((wrapper) => {
+    wrapper.classList.toggle('magic-spider-rigid-legs', !enabled);
+  });
+  markSpiderMotionControl('legs', enabled ? 'on' : 'off');
+}
+
+function toggleSpiderHidden(): void {
+  const hidden = !currentSpiderHidden();
+  setTestSpiderHidden(hidden);
+  eachSpiderMotionWrapper((wrapper) => {
+    wrapper.classList.toggle('magic-spider-suppressed', hidden);
+  });
+  markSpiderMotionControl('hidden', hidden ? 'off' : 'on');
+}
+
+function markSpiderMeasureRequest(): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent('magic-spider-measure-10s'));
+}
 
 interface FixtureSeed {
   snapshot: SavedGameSnapshot;
@@ -974,6 +1074,149 @@ export function MagicSwitchTestFixture() {
               </button>
             );
           })}
+        </div>
+        <div
+          role="group"
+          aria-label="Choose Spider motion speed"
+          style={{ display: 'flex', alignItems: 'center', gap: 5, marginBottom: 6 }}
+        >
+          <span style={{ flex: '0 0 auto', width: 52, fontSize: 10, fontWeight: 700, letterSpacing: '0.06em', color: '#65F5EA' }}>
+            SPEED
+          </span>
+          {[0.5, 1, 1.5, 2].map((speed) => {
+            const active = currentSpiderMotionSpeed() === speed;
+            return (
+              <button
+                key={speed}
+                type="button"
+                data-spider-motion-group="speed"
+                data-value={speed}
+                aria-pressed={active}
+                onClick={() => applySpiderMotionSpeed(speed)}
+                style={{
+                  flex: '1 1 0', minHeight: 34, padding: '0 5px',
+                  border: `1px solid ${active ? '#65F5EA' : 'rgba(245,255,253,0.26)'}`,
+                  borderRadius: 7,
+                  background: active ? '#65F5EA' : '#12232D',
+                  color: active ? '#05131C' : '#F5FFFD',
+                  font: '700 11px Rajdhani, Cairo, sans-serif', cursor: 'pointer',
+                  pointerEvents: 'auto',
+                }}
+              >
+                ×{speed}
+              </button>
+            );
+          })}
+        </div>
+        <div
+          role="group"
+          aria-label="Choose Spider motion amplitude"
+          style={{ display: 'flex', alignItems: 'center', gap: 5, marginBottom: 6 }}
+        >
+          <span style={{ flex: '0 0 auto', width: 52, fontSize: 10, fontWeight: 700, letterSpacing: '0.06em', color: '#65F5EA' }}>
+            AMPLITUDE
+          </span>
+          {[0.6, 1, 1.5].map((amplitude) => {
+            const active = currentSpiderMotionAmplitude() === amplitude;
+            return (
+              <button
+                key={amplitude}
+                type="button"
+                data-spider-motion-group="amplitude"
+                data-value={amplitude}
+                aria-pressed={active}
+                onClick={() => applySpiderMotionAmplitude(amplitude)}
+                style={{
+                  flex: '1 1 0', minHeight: 34, padding: '0 5px',
+                  border: `1px solid ${active ? '#65F5EA' : 'rgba(245,255,253,0.26)'}`,
+                  borderRadius: 7,
+                  background: active ? '#65F5EA' : '#12232D',
+                  color: active ? '#05131C' : '#F5FFFD',
+                  font: '700 11px Rajdhani, Cairo, sans-serif', cursor: 'pointer',
+                  pointerEvents: 'auto',
+                }}
+              >
+                ×{amplitude}
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            data-spider-motion-group="enabled"
+            data-value="off"
+            aria-pressed={!currentSpiderMotionEnabled()}
+            onClick={turnSpiderMotionOff}
+            style={{
+              flex: '0 0 auto', minHeight: 34, padding: '0 8px',
+              border: `1px solid ${currentSpiderMotionEnabled() ? 'rgba(245,255,253,0.26)' : '#F08A8A'}`,
+              borderRadius: 7,
+              background: currentSpiderMotionEnabled() ? '#12232D' : '#4A2028',
+              color: currentSpiderMotionEnabled() ? '#F5FFFD' : '#FFD9D9',
+              font: '700 11px Rajdhani, Cairo, sans-serif', cursor: 'pointer',
+              pointerEvents: 'auto',
+            }}
+          >
+            Motion off
+          </button>
+        </div>
+        <div
+          role="group"
+          aria-label="Spider motion test switches"
+          style={{ display: 'flex', gap: 5, marginBottom: 6 }}
+        >
+          <button
+            type="button"
+            data-testid="spider-legs-off"
+            data-spider-motion-group="legs"
+            data-value="off"
+            aria-pressed={!currentSpiderLegsEnabled()}
+            onClick={toggleSpiderLegs}
+            style={{
+              flex: '1 1 0', minHeight: 34, padding: '0 7px',
+              border: `1px solid ${currentSpiderLegsEnabled() ? 'rgba(245,255,253,0.26)' : '#FFD166'}`,
+              borderRadius: 7,
+              background: currentSpiderLegsEnabled() ? '#12232D' : '#46351A',
+              color: currentSpiderLegsEnabled() ? '#F5FFFD' : '#FFD166',
+              font: '700 11px Rajdhani, Cairo, sans-serif', cursor: 'pointer',
+              pointerEvents: 'auto',
+            }}
+          >
+            Legs off
+          </button>
+          <button
+            type="button"
+            data-testid="spider-hide"
+            data-spider-motion-group="hidden"
+            data-value="off"
+            aria-pressed={currentSpiderHidden()}
+            onClick={toggleSpiderHidden}
+            style={{
+              flex: '1 1 0', minHeight: 34, padding: '0 7px',
+              border: `1px solid ${currentSpiderHidden() ? '#F08A8A' : 'rgba(245,255,253,0.26)'}`,
+              borderRadius: 7,
+              background: currentSpiderHidden() ? '#4A2028' : '#12232D',
+              color: currentSpiderHidden() ? '#FFD9D9' : '#F5FFFD',
+              font: '700 11px Rajdhani, Cairo, sans-serif', cursor: 'pointer',
+              pointerEvents: 'auto',
+            }}
+          >
+            Hide spider
+          </button>
+          <button
+            type="button"
+            data-testid="spider-measure-10s"
+            data-spider-measure="10s"
+            onClick={markSpiderMeasureRequest}
+            style={{
+              flex: '1 1 0', minHeight: 34, padding: '0 7px',
+              border: '1px solid rgba(101,245,234,0.55)', borderRadius: 7,
+              background: '#12232D', color: '#65F5EA',
+              font: '700 11px Rajdhani, Cairo, sans-serif', cursor: 'pointer',
+              pointerEvents: 'auto',
+            }}
+          >
+            Measure 10s
+          </button>
         </div>
         <div
           role="group"
