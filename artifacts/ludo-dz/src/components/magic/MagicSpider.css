@@ -16,8 +16,6 @@
 .magic-spider-motion-off *,
 .magic-spider-rigid-legs .magic-spider-leg {
   animation: none !important;
-  transform: none !important;
-  will-change: auto !important;
 }
 
 .magic-spider-suppressed {
@@ -27,7 +25,5 @@
 @media (prefers-reduced-motion: reduce) {
   .magic-spider-rig * {
     animation: none !important;
-    transform: none !important;
-    will-change: auto !important;
   }
 }

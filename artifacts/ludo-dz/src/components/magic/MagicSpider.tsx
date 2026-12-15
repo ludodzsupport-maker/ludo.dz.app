@@ -72,6 +72,10 @@ function getSpiderLegStyle(name: SpiderLegName): CSSProperties {
  */
 const SPIDER_MOTION_TEST = import.meta.env.VITE_MAGIC_SWITCH_TEST === '1';
 const SPIDER_TURN_EVENT = 'magic-spider-turn';
+const SPIDER_PAUSE_EVENT = 'magic-spider-pause';
+const SPIDER_STARTED_EVENT = 'magic-spider-motion-start';
+const SPIDER_ENDED_EVENT = 'magic-spider-motion-end';
+const SPIDER_CANCELLED_EVENT = 'magic-spider-motion-cancel';
 const SPIDER_LEG_GROUP_A = new Set<SpiderLegName>(['L1', 'R2', 'L3', 'R4']);
 
 function legHipInRig(name: SpiderLegName): readonly [number, number] {
@@ -168,7 +172,8 @@ export const MagicSpider = memo(function MagicSpider({
     let active: Animation[] = [];
     let disposed = false;
     const baseTransform = () => `translate(${x} ${y})${angle + headingRef.current !== 0 ? ` rotate(${angle + headingRef.current})` : ''} scale(${scale})`;
-    const cancel = () => {
+    const cancel = (reason: string) => {
+      const cancelledCount = active.length;
       for (const animation of active) animation.cancel();
       active = [];
       root.querySelectorAll<SVGElement>('[data-spider-animated="true"]').forEach((element) => {
@@ -176,13 +181,18 @@ export const MagicSpider = memo(function MagicSpider({
         element.removeAttribute('data-spider-animated');
       });
       if (!disposed) root.setAttribute('transform', baseTransform());
+      if (cancelledCount) window.dispatchEvent(new CustomEvent(SPIDER_CANCELLED_EVENT, { detail: { reason, animationCount: cancelledCount } }));
+    };
+    const onPause = (event: Event) => {
+      const paused = Boolean((event as CustomEvent<{ paused?: boolean }>).detail?.paused);
+      for (const animation of active) paused ? animation.pause() : animation.play();
     };
     const onTurn = (event: Event) => {
       if (!currentSpiderMotionEnabled() || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
       const detail = (event as CustomEvent<{ degrees?: number }>).detail;
       const requested = Number(detail?.degrees);
       if (!Number.isFinite(requested) || requested === 0) return;
-      cancel();
+      cancel('replaced');
       const degrees = Math.max(-360, Math.min(360, requested));
       const steps = Math.max(1, Math.ceil(Math.abs(degrees) / 30));
       const duration = steps * 320;
@@ -209,6 +219,7 @@ export const MagicSpider = memo(function MagicSpider({
         return element.animate(frames, timing);
       });
       const completed = active.slice();
+      window.dispatchEvent(new CustomEvent(SPIDER_STARTED_EVENT, { detail: { degrees, animationCount: active.length } }));
       Promise.all(completed.map((animation) => animation.finished.catch(() => undefined))).then(() => {
         if (disposed || completed.some((animation) => animation.playState === 'idle')) return;
         headingRef.current = ((headingRef.current + degrees + 180) % 360 + 360) % 360 - 180;
@@ -219,20 +230,23 @@ export const MagicSpider = memo(function MagicSpider({
           element.style.willChange = '';
           element.removeAttribute('data-spider-animated');
         });
+        window.dispatchEvent(new CustomEvent(SPIDER_ENDED_EVENT, { detail: { degrees, animationCount: completed.length } }));
       });
     };
-    const onVisibility = () => { if (document.hidden) cancel(); };
+    const onVisibility = () => { if (document.hidden) cancel('hidden'); };
     const media = matchMedia('(prefers-reduced-motion: reduce)');
-    const onMotionPreference = () => { if (media.matches) cancel(); };
+    const onMotionPreference = () => { if (media.matches) cancel('reduced-motion'); };
     window.addEventListener(SPIDER_TURN_EVENT, onTurn);
+    window.addEventListener(SPIDER_PAUSE_EVENT, onPause);
     document.addEventListener('visibilitychange', onVisibility);
     media.addEventListener('change', onMotionPreference);
     return () => {
       disposed = true;
       window.removeEventListener(SPIDER_TURN_EVENT, onTurn);
+      window.removeEventListener(SPIDER_PAUSE_EVENT, onPause);
       document.removeEventListener('visibilitychange', onVisibility);
       media.removeEventListener('change', onMotionPreference);
-      cancel();
+      cancel('unmount');
     };
   }, [x, y, rotation, spanCells, lightBoard, scale]);
 
