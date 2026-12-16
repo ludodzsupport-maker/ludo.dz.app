@@ -53,6 +53,8 @@ export interface SpiderEatResult {
 export interface SpiderEatHandle {
   finished: Promise<SpiderEatResult>;
   cancel(): void;
+  /** Release only the swallowed pawn; the Spider's settle continues. */
+  releasePawn(): void;
 }
 
 interface ActiveRun {
@@ -131,13 +133,15 @@ function addAnimation(
   frames: Keyframe[],
   animations: Animation[],
   duration = EAT_MS,
-): void {
-  if (typeof el.animate !== 'function') return;
-  animations.push(el.animate(frames, {
+): Animation | null {
+  if (typeof el.animate !== 'function') return null;
+  const animation = el.animate(frames, {
     duration,
     easing: 'cubic-bezier(.2, .8, .2, 1)',
     fill: 'none',
-  }));
+  });
+  animations.push(animation);
+  return animation;
 }
 
 function rootFrames(
@@ -208,6 +212,7 @@ export function playSpiderEat(target: SpiderEatTarget): SpiderEatHandle {
   const inert: SpiderEatHandle = {
     finished: Promise.resolve(inertResult(false)),
     cancel() {},
+    releasePawn() {},
   };
   if (typeof window === 'undefined' || typeof document === 'undefined') return inert;
 
@@ -253,6 +258,8 @@ export function playSpiderEat(target: SpiderEatTarget): SpiderEatHandle {
   const restore: Array<() => void> = [];
   let overlay: SVGGElement | null = null;
   let restorePawnStyle: (() => void) | null = null;
+  let pawnAnimation: Animation | null = null;
+  let pawnReleased = false;
   let resolveFinished!: (result: SpiderEatResult) => void;
   const finished = new Promise<SpiderEatResult>((resolve) => { resolveFinished = resolve; });
   let done = false;
@@ -269,7 +276,7 @@ export function playSpiderEat(target: SpiderEatTarget): SpiderEatHandle {
   pawnAnchor.style.transformOrigin = '50% 50%';
 
   if (reduced) {
-    addAnimation(pawnAnchor, [
+    pawnAnimation = addAnimation(pawnAnchor, [
       { opacity: 1 },
       { opacity: 0.25 },
       { opacity: restorePawn ? 1 : 0 },
@@ -371,7 +378,7 @@ export function playSpiderEat(target: SpiderEatTarget): SpiderEatHandle {
     addAnimation(chipLayer, chipFrames(flyX, flyY), animations);
 
     boardSvg.appendChild(overlay);
-    addAnimation(pawnAnchor, pawnFrames(pullX, pullY, restorePawn), animations);
+    pawnAnimation = addAnimation(pawnAnchor, pawnFrames(pullX, pullY, restorePawn), animations);
   }
 
   const cleanup = (leavePawnHidden: boolean): (() => void) | undefined => {
@@ -389,6 +396,13 @@ export function playSpiderEat(target: SpiderEatTarget): SpiderEatHandle {
     return pending;
   };
 
+  const releasePawn = (): void => {
+    if (pawnReleased || done) return;
+    pawnReleased = true;
+    pawnAnimation?.cancel();
+    restorePawnStyle?.();
+  };
+
   let finish!: (completed: boolean) => void;
   const run: ActiveRun = {
     cancel: () => finish(false),
@@ -397,7 +411,7 @@ export function playSpiderEat(target: SpiderEatTarget): SpiderEatHandle {
   finish = (completed: boolean): void => {
     if (done) return;
     done = true;
-    const pendingRestore = cleanup(completed && !restorePawn);
+    const pendingRestore = cleanup(completed && !restorePawn && !pawnReleased);
     activeRuns.delete(run);
     if (activeRuns.size === 0) setEatPause(false);
     resolveFinished({
@@ -416,5 +430,5 @@ export function playSpiderEat(target: SpiderEatTarget): SpiderEatHandle {
       .then(() => finish(true));
   }
 
-  return { finished, cancel: run.cancel };
+  return { finished, cancel: run.cancel, releasePawn };
 }

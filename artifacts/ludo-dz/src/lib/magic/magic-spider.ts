@@ -5,6 +5,30 @@ import { magicSwitchEligibleCells } from "./magic-switch";
 /** A board coordinate stored as [row, column]. */
 export type MagicSpiderCell = readonly [number, number];
 
+export interface SpiderEaten { pid: string; cell: MagicSpiderCell }
+
+/** Pure final-landing rule; null previous state means silent saved-game repair. */
+export function applySpiderEat(
+  previous: import('../ludo-engine').GameState | null,
+  next: import('../ludo-engine').GameState,
+  cell: MagicSpiderCell | undefined,
+): { state: import('../ludo-engine').GameState; eaten: SpiderEaten[] } {
+  if (!cell) return { state: next, eaten: [] };
+  let changed = false;
+  const eaten: SpiderEaten[] = [];
+  const pieces = next.pieces.map(piece => {
+    if (piece.relPos < 0 || piece.relPos >= TRACK_SIZE) return piece;
+    const before = previous?.pieces.find(p => p.player === piece.player && p.index === piece.index);
+    if (previous && (!before || before.relPos === piece.relPos)) return piece;
+    const pos = getGridPos(piece.player, piece.relPos);
+    if (!pos || pos[0] !== cell[0] || pos[1] !== cell[1]) return piece;
+    changed = true;
+    eaten.push({ pid: `${piece.player}:${piece.index}`, cell });
+    return { ...piece, relPos: -1 };
+  });
+  return { state: changed ? { ...next, pieces } : next, eaten };
+}
+
 /**
  * Current board location for the Spider. Step 1 only: the field is placed at
  * game start and never moves. In a later step the Spider will appear only

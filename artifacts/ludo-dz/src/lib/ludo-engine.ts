@@ -634,6 +634,10 @@ export function aiPickMove(state: GameState): string | null {
     const p = pieces.find(q => q.player === ps && q.index === is)!;
     const newRel = p.relPos === -1 ? 0 : p.relPos + dice;
     let score = newRel;
+    if (state.magicSpider && newRel >= 0 && newRel < TRACK_SIZE) {
+      const destination = getGridPos(ap, newRel);
+      if (destination?.[0] === state.magicSpider.cell[0] && destination?.[1] === state.magicSpider.cell[1]) score -= 1000;
+    }
 
     if (newRel === FINISHED_POS) score += 250;
     if (p.relPos === -1)         score += 45;
