@@ -1305,102 +1305,101 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
                     <ConfigToggle value={turnPass} onChange={setTurnPass} neon={RULES[2].neon}/>
                   </motion.div>
 
-                  {/* Magic Mode */}
-                  <motion.div
-                    className="flex items-center gap-3.5 px-4 py-3.5 rounded-2xl"
-                    style={{
+                  {/* Magic Mode — when enabled, this row heads the single grouped tool card. */}
+                  <div
+                    className="gco-magic-tools-group"
+                    style={magicMode ? {
+                      display: "flex",
+                      flexDirection: "column",
+                      overflow: "hidden",
+                      borderRadius: "16px",
                       background: "linear-gradient(145deg,#1c0008 0%,#2a0012 100%)",
-                      border: `1px solid ${magicMode ? `${RULES[2].neon}50` : "rgba(255,255,255,0.08)"}`,
-                      boxShadow: magicMode ? `0 0 20px ${RULES[2].neon}1a` : "none",
-                      transition: "border-color 0.22s, box-shadow 0.22s",
-                    }}
-                    whileTap={{ scale: 0.987 }}
-                    onClick={() => { const next = !magicMode; playToggleClick(next); toggleMagicMode(next); }}
+                      border: `1px solid ${RULES[2].neon}45`,
+                    } : { display: "contents" }}
                   >
-                    <div
-                      className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0"
-                      style={{ background: `${RULES[2].neon}14`, border: `1px solid ${RULES[2].neon}30` }}
+                    <motion.div
+                      className={`flex items-center gap-3.5 px-4 py-3.5${magicMode ? " gco-magic-card-header" : " rounded-2xl"}`}
+                      style={{
+                        background: magicMode ? "transparent" : "linear-gradient(145deg,#1c0008 0%,#2a0012 100%)",
+                        border: magicMode ? undefined : "1px solid rgba(255,255,255,0.08)",
+                        boxShadow: "none",
+                        transition: magicMode ? "none" : "border-color 0.22s, box-shadow 0.22s",
+                      }}
+                      whileTap={{ scale: 0.987 }}
+                      onClick={() => { const next = !magicMode; playToggleClick(next); toggleMagicMode(next); }}
                     >
-                      <svg viewBox="0 0 20 20" width="16" height="16" fill="none">
-                        <path d="M10 2 L12 7 L17 9 L12 11 L10 16 L8 11 L3 9 L8 7 Z" stroke={RULES[2].neon} strokeWidth="1.5" strokeLinejoin="round" fill={`${RULES[2].neon}25`}/>
-                      </svg>
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="font-heading font-bold text-white leading-tight" style={{ fontSize: "13px", letterSpacing: "0.04em" }}>{t.magicMode}</p>
-                      <p className="font-sans text-white/45 leading-snug mt-0.5" style={{ fontSize: "10px" }}>{t.magicModeSub}</p>
-                    </div>
-                    <ConfigToggle value={magicMode} onChange={toggleMagicMode} neon={RULES[2].neon}/>
-                  </motion.div>
-
-                  {/* Per-tool switches — visible only while Magic Mode is on.
-                      Sub-options of the Magic Mode row, not sibling settings:
-                      they sit indented under a thin accent rail in the Magic
-                      row's own neon, with flatter, quieter rows (no gradient
-                      card, no glow, tighter rhythm) so they read as Magic
-                      Mode's children at a glance while staying calm. Each row
-                      still turns one in-game tool on or off. */}
-                  {magicMode && (
-                    <div className="relative flex flex-col gap-2" style={{ paddingInlineStart: "14px" }}>
-                      {/* Grouping rail, decorative only: hangs from the Magic
-                          Mode row above and fades out towards the last tool. */}
                       <div
-                        aria-hidden="true"
-                        className="absolute pointer-events-none"
-                        style={{
-                          insetInlineStart: "5px",
-                          top: "-12px",
-                          bottom: "10px",
-                          width: "2px",
-                          borderRadius: "999px",
-                          background: `linear-gradient(180deg, ${RULES[2].neon}59 0%, ${RULES[2].neon}33 48%, ${RULES[2].neon}14 100%)`,
-                        }}
-                      />
-                      {([
-                        { key: "dice",   label: t.magicDice,   icon: <MagicDiceIcon/> },
-                        { key: "gate",   label: t.magicGate,   icon: <MagicGateIcon/> },
-                        { key: "switch", label: t.magicSwitch, icon: <MagicSwitchIcon/> },
-                      ] as const).map(({ key, label, icon }) => {
-                        const on = magicTools[key];
-                        const locked = on && activeMagicTools <= 1;
-                        return (
-                          <motion.div
-                            key={key}
-                            role="group"
-                            aria-disabled={locked}
-                            className="flex items-center gap-3.5 px-3.5 py-3 rounded-xl"
-                            style={{
-                              background: on ? `${RULES[2].neon}12` : "rgba(255,255,255,0.03)",
-                              border: `1px solid ${on ? `${RULES[2].neon}38` : "rgba(255,255,255,0.07)"}`,
-                              opacity: locked ? 0.62 : 1,
-                              transition: "background 0.22s, border-color 0.22s, opacity 0.22s",
-                            }}
-                            whileTap={locked ? undefined : { scale: 0.987 }}
-                            onClick={() => {
-                              if (locked) return;
-                              playToggleClick(!on);
-                              toggleMagicTool(key);
-                            }}
-                          >
-                            <div
-                              className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0"
-                              style={{ background: `${RULES[2].neon}10`, border: `1px solid ${RULES[2].neon}26` }}
+                        className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0"
+                        style={{ background: `${RULES[2].neon}14`, border: `1px solid ${RULES[2].neon}30` }}
+                      >
+                        <svg viewBox="0 0 20 20" width="16" height="16" fill="none">
+                          <path d="M10 2 L12 7 L17 9 L12 11 L10 16 L8 11 L3 9 L8 7 Z" stroke={RULES[2].neon} strokeWidth="1.5" strokeLinejoin="round" fill={`${RULES[2].neon}25`}/>
+                        </svg>
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="font-heading font-bold text-white leading-tight" style={{ fontSize: "13px", letterSpacing: "0.04em" }}>{t.magicMode}</p>
+                        <p className="font-sans text-white/45 leading-snug mt-0.5" style={{ fontSize: "10px" }}>{t.magicModeSub}</p>
+                      </div>
+                      <ConfigToggle value={magicMode} onChange={toggleMagicMode} neon={RULES[2].neon}/>
+                    </motion.div>
+
+                    {magicMode && (
+                      <div className="gco-magic-tool-list">
+                        {([
+                          { key: "dice",   label: t.magicDice,   icon: <MagicDiceIcon/> },
+                          { key: "gate",   label: t.magicGate,   icon: <MagicGateIcon/> },
+                          { key: "switch", label: t.magicSwitch, icon: <MagicSwitchIcon/> },
+                        ] as const).map(({ key, label, icon }) => {
+                          const on = magicTools[key];
+                          const locked = on && activeMagicTools <= 1;
+                          return (
+                            <motion.div
+                              key={key}
+                              role="group"
+                              aria-disabled={locked}
+                              className="gco-magic-tool-row"
+                              style={{ opacity: locked ? 0.62 : 1 }}
+                              whileTap={locked ? undefined : { scale: 0.987 }}
+                              onClick={() => {
+                                if (locked) return;
+                                playToggleClick(!on);
+                                toggleMagicTool(key);
+                              }}
                             >
-                              {icon}
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <p className="font-heading font-bold text-white leading-tight" style={{ fontSize: "12.5px", letterSpacing: "0.03em" }}>{label}</p>
-                            </div>
-                            <ConfigToggle
-                              value={on}
-                              disabled={locked}
-                              onChange={() => toggleMagicTool(key)}
-                              neon={RULES[2].neon}
-                            />
-                          </motion.div>
-                        );
-                      })}
-                    </div>
-                  )}
+                              <div
+                                className="gco-magic-tool-icon flex items-center justify-center flex-shrink-0"
+                                style={{
+                                  background: "rgba(0,0,0,0.20)",
+                                  border: "1px solid rgba(255,255,255,0.08)",
+                                  opacity: on ? 1 : 0.5,
+                                }}
+                              >
+                                {icon}
+                              </div>
+                              <div className="min-w-0">
+                                <p
+                                  className="font-heading font-bold leading-tight"
+                                  style={{
+                                    fontSize: "12.5px",
+                                    letterSpacing: "0.03em",
+                                    color: "white",
+                                    opacity: on ? 1 : 0.52,
+                                    overflowWrap: "anywhere",
+                                  }}
+                                >{label}</p>
+                              </div>
+                              <ConfigToggle
+                                value={on}
+                                disabled={locked}
+                                onChange={() => toggleMagicTool(key)}
+                                neon={RULES[2].neon}
+                              />
+                            </motion.div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
 
                 </div>
               </motion.div>
