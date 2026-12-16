@@ -66,6 +66,8 @@ export interface SpiderKeyframe {
 
 export interface SpiderTurnPlan {
   durationMs: number;
+  /** Absolute ms timestamp of each baked sample (harness timing aid). */
+  sampleTimesMs: number[];
   yawFrames: SpiderKeyframe[];
   femurFrames: Record<SpiderBoneName, SpiderKeyframe[]>;
   tibiaFrames: Record<SpiderBoneName, SpiderKeyframe[]>;
@@ -78,6 +80,16 @@ const STRIDE_HANDOFF_MS = SPIDER_STRIDE_MS - STRIDE_PUSH_MS;
 const PUSH_FRACTION = STRIDE_PUSH_MS / SPIDER_STRIDE_MS;
 /** Swing foot stamps down at this fraction of the stride (before handoff). */
 const PLANT_AT_PUSH_FRACTION = 0.96;
+// Micro-stagger: each leg plants at a slightly different fraction of its
+// stride (±0.05), so adjacent legs (L1/L2, L3/L4) never swing/plant in
+// lockstep — their arcs and landings interleave instead of colliding.
+const PLANT_STAGGER: Record<SpiderBoneName, number> = {
+  L1: -0.05, R1: -0.04, L2: -0.02, R2: -0.03,
+  L3: 0.02, R3: 0.01, L4: 0.05, R4: 0.04,
+};
+// Impact cue envelope: zero (C1, zero-velocity) at the plant instant, a fast
+// smoothstep rise to full cue on the next sample, then quadratic decay.
+const IMPACT_RISE = 0.1201;
 const PLANT_OFFSET_MS = PUSH_FRACTION * PLANT_AT_PUSH_FRACTION * SPIDER_STRIDE_MS;
 
 /** Body mass lean toward the planted group (body path only — never the feet). */
@@ -133,8 +145,9 @@ const surge = (progress: number, pushFraction: number): number => {
   const t = progress < pushFraction ? progress / pushFraction : 1;
   return 0.5 * (1 - Math.cos(Math.PI * t));
 };
-const easeOutCubic = (t: number): number => 1 - (1 - t) ** 3;
 const smoothstep = (t: number): number => t * t * (3 - 2 * t);
+/** Quintic smootherstep: C2, zero velocity AND zero acceleration at both ends. */
+const smootherstep = (t: number): number => t * t * t * (t * (t * 6 - 15) + 10);
 
 const r3 = (v: number): number => {
   const x = Math.round(v * 1000) / 1000;
@@ -190,7 +203,16 @@ interface LegState {
  * comfort pulled toward the hip and then reachability-searched across its
  * whole θ window so |D| never touches the link limits.
  */
-function buildFootSpots(strideCount: number, deltaDeg: number): V2[][] {
+export // Bias envelope: still exactly 0 at both ends (endpoints stay board-locked)
+// but ramps in fast, so a lateral bias can steer the first steps of the
+// swing where sin(pi e) alone is still ~0.1 of its peak. Module scope so both
+// buildFootSpots (path models) and footAt (runtime) share it.
+const biasEnv = (e: number): number => Math.sin(Math.PI * e);
+
+function buildFootSpots(
+  strideCount: number,
+  deltaDeg: number,
+): { spots: V2[][]; swingBias: number[][] } {
   const rest: V2[] = [];
   const spots: V2[][] = [];
   LEG_NAMES.forEach((name) => {
@@ -223,14 +245,227 @@ function buildFootSpots(strideCount: number, deltaDeg: number): V2[][] {
           const D = sub(rot(F, -theta), pivot);
           worst = Math.max(worst, len(D));
         }
-        if (worst <= dMax) break;
+        if (worst <= dMax - REACH_RESERVE) break;
         comfortable = Math.max(4, comfortable - (worst - dMax) - 0.01);
       }
       list.push(candidate(comfortable));
     }
     spots.push(list);
   });
-  return spots;
+
+  // Mutual clearance: neighbouring legs' spot sequences must not run into
+  // each other (the front pair L1/R1 otherwise tracks at <0.5u through a
+  // turn). Nudge violating spots along their reach ray (with a small angular
+  // offset) until every cross-leg pair in the overlapping stride window
+  // keeps MIN_SPOT_GAP, without ever leaving the reachable set.
+  const MIN_SPOT_GAP = 9; // spot-spot headroom so arc dips near endpoints stay >=4u
+  // Declared early: the spot repair's arc constraints already see the
+  // (initially zero) biases; the bias solver fills them in afterwards.
+  const swingBias: number[][] = LEG_NAMES.map(() => new Array(strideCount + 1).fill(0));
+  // Mirror of footAt's smooth reach cap, so every path model sees the same
+  // (capped) geometry the runtime will actually trace.
+  const applyCap = (F: V2, hip: V2, dMax: number): V2 => {
+    const rel = sub(F, hip);
+    const rd = len(rel);
+    const cap = dMax - REACH_RESERVE;
+    if (rd <= cap) return F;
+    const over = rd - cap;
+    const shrunk = cap + over / (1 + (over / 0.5) ** 2);
+    return add(hip, scale(rel, shrunk / rd));
+  };
+  const reachOk = (F: V2, pivot: V2, dMax: number, lo: number, hi: number): boolean => {
+    const steps = hi > lo ? SPOT_WINDOW_STEPS : 1;
+    for (let k = 0; k <= steps; k += 1) {
+      const theta = lo + ((hi - lo) * k) / steps;
+      if (len(sub(rot(F, -theta), pivot)) > dMax - REACH_RESERVE) return false;
+    }
+    return true;
+  };
+  // Approximate board path of leg li's swing during stride s (chord +
+  // outward bow + hip pull at the mid-stance hip). Static per (leg, stride),
+  // so the clearance constraints can be solved at plan-build time instead of
+  // chasing the foot with a dynamic repeller (which caused position twitch).
+  const swingPathWith = (
+    li: number,
+    s: number,
+    spotAt: (lj: number, idx: number) => V2,
+  ): V2[] => {
+    const pivot = SPIDER_LEG_BONES[LEG_NAMES[li]].pivot as V2;
+    const a = spotAt(li, Math.max(0, s - 1));
+    const b = spotAt(li, Math.min(strideCount, s + 1));
+    // exact mirror of footAt: polar arc about the mid-stance hip + bow + pull
+    const arcHip = rot(pivot, s === 0 ? 0 : deltaDeg * (s - 0.5));
+    const pa = sub(a, arcHip);
+    const pb = sub(b, arcHip);
+    const angA = Math.atan2(pa[1], pa[0]);
+    let dAng = Math.atan2(pb[1], pb[0]) - angA;
+    dAng = (((dAng + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
+    const rA = len(pa);
+    const rB = len(pb);
+    const chord = sub(b, a);
+    let perp = unit([-chord[1], chord[0]]);
+    const midF = lerp2(a, b, 0.5);
+    if (dot(perp, sub(midF, arcHip)) < 0) perp = scale(perp, -1);
+    const out: V2[] = [];
+    for (let k = 0; k <= 10; k += 1) {
+      const e = k / 10;
+      const bow = Math.sin(Math.PI * e);
+      const ang = angA + dAng * e;
+      const rad = rA + (rB - rA) * e;
+      const base: V2 = add(arcHip, [Math.cos(ang) * rad, Math.sin(ang) * rad]);
+      const pull = scale(unit(sub(arcHip, base)), SWING_PULL * bow);
+      const bias = swingBias[li]?.[s] ?? 0;
+      const raw = add(add(base, scale(perp, SWING_BOW * bow + bias * biasEnv(e))), pull);
+      const boneL = SPIDER_LEG_BONES[LEG_NAMES[li]];
+      out.push(applyCap(raw, arcHip, boneL.femurLength + boneL.tibiaLength - REACH_RESERVE));
+    }
+    return out;
+  };
+  const clearanceOk = (F: V2, li: number, s: number): number => {
+    // All constraints evaluate with the candidate F swapped in for
+    // spots[li][s], so the search actually sees its own effect.
+    const spotAt = (lj: number, idx: number) => (lj === li && idx === s ? F : spots[lj][idx]);
+    let worst = Infinity;
+    const see = (d: number) => {
+      if (d < worst) worst = d;
+      return d;
+    };
+    // (A) spot-to-spot across the overlapping stride window
+    for (let lj = 0; lj < LEG_NAMES.length; lj += 1) {
+      if (lj === li) continue;
+      for (let ss = Math.max(1, s - 1); ss <= Math.min(strideCount, s + 1); ss += 1) {
+        see(dist(F, spots[lj][ss]));
+      }
+    }
+    // (B) if this spot is a stance position during stride s, the legs that
+    // swing during s must arc past it with clearance
+    if (SPIDER_TETRAPODS[spiderStanceGroup(s)].includes(LEG_NAMES[li])) {
+      for (let lj = 0; lj < LEG_NAMES.length; lj += 1) {
+        if (lj === li || SPIDER_TETRAPODS[spiderStanceGroup(s)].includes(LEG_NAMES[lj])) continue;
+        for (const pt of swingPathWith(lj, s, spotAt))
+          see(dist(F, pt));
+      }
+    }
+    // (C)/(D) F anchors li's own stride-(s−1) and stride-(s+1) swings —
+    // those arcs must clear the stance spots of their strides.
+    for (const ss of [s - 1, s + 1]) {
+      if (ss < 0 || ss > strideCount) continue;
+      const group = SPIDER_TETRAPODS[spiderStanceGroup(ss)];
+      if (group.includes(LEG_NAMES[li])) continue; // li stands in ss: no swing path
+      const path = swingPathWith(li, ss, spotAt);
+      for (let lj = 0; lj < LEG_NAMES.length; lj += 1) {
+        if (lj === li || !group.includes(LEG_NAMES[lj])) continue;
+        const stancePt = spots[lj][Math.min(ss, strideCount)];
+        for (const pt of path)
+          see(dist(stancePt, pt));
+      }
+    }
+    return worst;
+  };
+  for (let pass = 0; pass < 3; pass += 1) {
+    let moved = false;
+    for (let li = 0; li < LEG_NAMES.length; li += 1) {
+      const bone = SPIDER_LEG_BONES[LEG_NAMES[li]];
+      const pivot = bone.pivot as V2;
+      const dMax = bone.femurLength + bone.tibiaLength - REACH_RESERVE;
+      const tipOffset = add(bone.tip as V2, pivot);
+      for (let s = 1; s <= strideCount; s += 1) {
+        if (clearanceOk(spots[li][s], li, s) >= MIN_SPOT_GAP) continue;
+        const thetaLo = deltaDeg * (s - 1);
+        const thetaHi = s < strideCount ? deltaDeg * s : thetaLo;
+        const thetaMid = (thetaLo + thetaHi) / 2;
+        const reach = sub(rot(tipOffset, thetaMid), rot(pivot, thetaMid));
+        const baseComfort = len(sub(spots[li][s], rot(pivot, thetaMid)));
+        let best: V2 | null = null;
+        let bestScore = -1;
+        // Lateral (angular) moves keep the spot's radius — and therefore the
+        // stance knee fold — exactly as the original placement had it; the
+        // comfort axis only ever moves OUTWARD (never deepens the fold).
+        for (const ang of [0, 4, -4, 8, -8, 12, -12, 16, -16, 20, -20, 24, -24, 28, -28, 32, -32]) {
+          for (let comfort = baseComfort; comfort <= dMax - 0.5; comfort += 1.5) {
+            const dir = rot(unit(reach), ang);
+            const F = add(rot(pivot, thetaMid), scale(dir, comfort));
+            if (!reachOk(F, pivot, dMax, thetaLo, thetaHi)) continue;
+            const score = clearanceOk(F, li, s);
+            if (score > bestScore) { bestScore = score; best = F; }
+            if (score >= MIN_SPOT_GAP) break;
+          }
+          if (bestScore >= MIN_SPOT_GAP) break;
+        }
+        const before = clearanceOk(spots[li][s], li, s);
+        if (best && bestScore > before) {
+          spots[li][s] = best;
+          moved = true;
+        }
+      }
+    }
+    if (!moved) break;
+  }
+
+  // Per-(leg, stride) lateral bias on the swing arc: static, fades to zero
+  // at both ends (sin πe), so the endpoints — board-locked plant spots —
+  // stay exact while the arc mid-section steers clear of planted feet the
+  // spot search alone could not clear.
+  const pathMinDist = (li: number, s: number, bias: number): { score: number; minR: number } => {
+    const pivot = SPIDER_LEG_BONES[LEG_NAMES[li]].pivot as V2;
+    const a = spots[li][Math.max(0, s - 1)];
+    const b = spots[li][Math.min(strideCount, s + 1)];
+    const arcHip = rot(pivot, s === 0 ? 0 : deltaDeg * (s - 0.5));
+    const pa = sub(a, arcHip);
+    const pb = sub(b, arcHip);
+    const angA = Math.atan2(pa[1], pa[0]);
+    let dAng = Math.atan2(pb[1], pb[0]) - angA;
+    dAng = (((dAng + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
+    const rA = len(pa);
+    const rB = len(pb);
+    const chord = sub(b, a);
+    let perp = unit([-chord[1], chord[0]]);
+    const midF = lerp2(a, b, 0.5);
+    if (dot(perp, sub(midF, arcHip)) < 0) perp = scale(perp, -1);
+    let worst = Infinity;
+    let minR = Infinity;
+    const group = SPIDER_TETRAPODS[spiderStanceGroup(s)];
+    for (let k = 0; k <= 40; k += 1) {
+      const e = k / 40;
+      const bow = Math.sin(Math.PI * e);
+      const ang = angA + dAng * e;
+      const rad = rA + (rB - rA) * e;
+      const base: V2 = add(arcHip, [Math.cos(ang) * rad, Math.sin(ang) * rad]);
+      const pull = scale(unit(sub(arcHip, base)), SWING_PULL * bow);
+      const raw = add(
+        add(base, scale(perp, SWING_BOW * bow + bias * biasEnv(e))),
+        pull,
+      );
+      const bone0 = SPIDER_LEG_BONES[LEG_NAMES[li]];
+      const pt = applyCap(raw, arcHip, bone0.femurLength + bone0.tibiaLength - REACH_RESERVE);
+      minR = Math.min(minR, len(sub(pt, arcHip)));
+      for (let lj = 0; lj < LEG_NAMES.length; lj += 1) {
+        if (lj === li || !group.includes(LEG_NAMES[lj])) continue;
+        worst = Math.min(worst, dist(pt, spots[lj][Math.min(s, strideCount)]));
+      }
+    }
+    return { score: worst, minR };
+  };
+  for (let li = 0; li < LEG_NAMES.length; li += 1) {
+    for (let s = 1; s <= strideCount; s += 1) {
+      const first = pathMinDist(li, s, 0);
+      const base0 = first.score;
+      if (base0 >= MIN_SPOT_GAP) continue;
+      let bestBias = 0;
+      let bestScore = base0;
+      // Positive biases steer away from the hip (fold-safe). Negative ones
+      // may only be used while the path keeps a fold-safe hip radius.
+      const cands = [2, 4, 6, 8, 10, 12, 14, 16, 18, 20, -2, -4, -6, -8];
+      for (const bias of cands) {
+        const r = pathMinDist(li, s, bias);
+        if (bias < 0 && r.minR < 34.5) continue; // would deepen the knee fold
+        if (r.score > bestScore) { bestScore = r.score; bestBias = bias; }
+        if (r.score >= MIN_SPOT_GAP) break;
+      }
+      swingBias[li][s] = bestBias;
+    }
+  }
+  return { spots, swingBias };
 }
 
 interface Sample {
@@ -300,7 +535,7 @@ export function buildSpiderTurnPlan(totalDegrees: number): SpiderTurnPlan {
     sample.thetaDeg = thetaAt(sample.t, strideCount, deltaDeg);
   }
 
-  const spotsAll = buildFootSpots(strideCount, deltaDeg);
+  const { spots: spotsAll, swingBias } = buildFootSpots(strideCount, deltaDeg);
   const legs: LegState[] = LEG_NAMES.map((name, i) => {
     const bone = SPIDER_LEG_BONES[name];
     return {
@@ -328,10 +563,25 @@ export function buildSpiderTurnPlan(totalDegrees: number): SpiderTurnPlan {
 
     // Swing: board lerp + outward lateral bow + inward pull (knee folds), then
     // the foot stamps into its plant spot and holds through the handoff.
-    const e = easeOutCubic(Math.min(1, frac / (PUSH_FRACTION * PLANT_AT_PUSH_FRACTION)));
+    // Smoothstep swing: zero angular velocity at BOTH ends — clean liftoff
+    // and a soft, snap-free plant (velocity eases into the stance).
+    const plantFrac = PUSH_FRACTION * PLANT_AT_PUSH_FRACTION + PLANT_STAGGER[leg.leg];
+    const e = smootherstep(Math.min(1, frac / plantFrac));
     const a = s === 0 ? leg.rest : leg.spots[s - 1];
     const b = leg.spots[s + 1];
-    const base = lerp2(a, b, e);
+    // Arc about the mid-stance hip instead of the raw chord: the feet sweep
+    // along a natural rounded path (no corner-cutting toward the body).
+    const arcHip = rot(leg.pivot, deltaDeg * (s - 0.5));
+    const pa = sub(a, arcHip);
+    const pb = sub(b, arcHip);
+    const angA = Math.atan2(pa[1], pa[0]);
+    let dAng = Math.atan2(pb[1], pb[0]) - angA;
+    dAng = (((dAng + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
+    const rA = len(pa);
+    const rB = len(pb);
+    const ang = angA + dAng * e;
+    const rad = rA + (rB - rA) * e;
+    const base: V2 = add(arcHip, [Math.cos(ang) * rad, Math.sin(ang) * rad]);
     const bow = Math.sin(Math.PI * e);
     if (bow < 1e-9) return base;
     const chord = sub(b, a);
@@ -342,7 +592,26 @@ export function buildSpiderTurnPlan(totalDegrees: number): SpiderTurnPlan {
     if (dot(perp, sub(midF, hipMid)) < 0) perp = scale(perp, -1);
     const hipNow = rot(leg.pivot, thetaDeg);
     const pull = scale(unit(sub(hipNow, base)), SWING_PULL * bow);
-    return add(add(base, scale(perp, SWING_BOW * bow)), pull);
+    const bias = swingBias[LEG_NAMES.indexOf(leg.leg)]?.[s] ?? 0;
+    let F = add(
+      add(base, scale(perp, SWING_BOW * bow + bias * biasEnv(e))),
+      pull,
+    );
+    // Hard reach cap at the CURRENT theta (the spot search only certified
+    // the endpoints across their own windows). Smooth saturation so the
+    // path stays C1 — no pop when the arc grazes the limit.
+    {
+      const hipAt = rot(leg.pivot, thetaDeg);
+      const rel = sub(F, hipAt);
+      const rd = len(rel);
+      const cap = leg.l1 + leg.l2 - 0.3;
+      if (rd > cap) {
+        const over = rd - cap;
+        const shrunk = cap + over / (1 + (over / 0.5) ** 2);
+        F = add(hipAt, scale(rel, shrunk / rd));
+      }
+    }
+    return F;
   };
 
   // ── Bake frames ───────────────────────────────────────────────────────────
@@ -367,7 +636,9 @@ export function buildSpiderTurnPlan(totalDegrees: number): SpiderTurnPlan {
     for (let s = 0; s < plantTimes.length; s += 1) {
       const u = (sample.t - plantTimes[s]) / IMPACT_DECAY_MS;
       if (u < 0 || u > 1) continue;
-      const env = (1 - u) ** 2;
+      const env =
+        smoothstep(Math.min(1, u / IMPACT_RISE)) *
+        ((1 - u) / (1 - IMPACT_RISE)) ** 2;
       const landed = spiderStanceGroup(s + 1);
       lat += (landed === 'A' ? -IMPACT_LATERAL : IMPACT_LATERAL) * env;
       rear += IMPACT_REAR * env;
@@ -403,7 +674,20 @@ export function buildSpiderTurnPlan(totalDegrees: number): SpiderTurnPlan {
       const by = a1 * uy;
       const n1: V2 = [bx - h * uy, by + h * ux];
       const n2: V2 = [bx + h * uy, by - h * ux];
-      const knee = dist(n1, leg.prevKnee) <= dist(n2, leg.prevKnee) ? n1 : n2;
+      // Knee-side continuity: near full extension the two mirror solutions
+      // sit close together and a raw distance test can flip sides between
+      // samples (a 13u foot twitch). Track which side of the hip→target
+      // line the knee was on and stay there.
+      const sideOf = (k: V2): number => target[0] * k[1] - target[1] * k[0];
+      const prevSide = sideOf(leg.prevKnee);
+      const s1 = sideOf(n1);
+      const s2 = sideOf(n2);
+      let knee: V2;
+      if (prevSide !== 0 && s1 !== 0 && s2 !== 0 && Math.sign(s1) !== Math.sign(s2)) {
+        knee = Math.sign(s1) === Math.sign(prevSide) ? n1 : n2;
+      } else {
+        knee = dist(n1, leg.prevKnee) <= dist(n2, leg.prevKnee) ? n1 : n2;
+      }
       leg.prevKnee = knee;
 
       const kneeAngle0 = Math.atan2(leg.knee0[1], leg.knee0[0]);
@@ -440,6 +724,9 @@ export function buildSpiderTurnPlan(totalDegrees: number): SpiderTurnPlan {
   }
 
   return {
+    // Absolute timestamp of every baked sample (harness timing aid; the
+    // component only reads the keyframe transforms).
+    sampleTimesMs: samples.map((s) => s.t),
     durationMs,
     yawFrames,
     femurFrames,
