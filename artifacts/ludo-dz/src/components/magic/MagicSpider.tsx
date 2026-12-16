@@ -2,6 +2,8 @@ import { memo, type CSSProperties, useEffect, useRef } from 'react';
 
 import './MagicSpider.css';
 
+import { cancelSpiderEat, SPIDER_EAT_PAUSE_EVENT } from './spider-eat';
+
 import {
   currentSpiderHidden,
   currentSpiderLegsEnabled,
@@ -72,7 +74,7 @@ function getSpiderLegStyle(name: SpiderLegName): CSSProperties {
  */
 const SPIDER_MOTION_TEST = import.meta.env.VITE_MAGIC_SWITCH_TEST === '1';
 const SPIDER_TURN_EVENT = 'magic-spider-turn';
-const SPIDER_PAUSE_EVENT = 'magic-spider-pause';
+const SPIDER_PAUSE_EVENT = SPIDER_EAT_PAUSE_EVENT;
 const SPIDER_STARTED_EVENT = 'magic-spider-motion-start';
 const SPIDER_ENDED_EVENT = 'magic-spider-motion-end';
 const SPIDER_CANCELLED_EVENT = 'magic-spider-motion-cancel';
@@ -81,6 +83,7 @@ const spiderCancellationCallbacks = new Set<() => void>();
 
 /** Stop all mounted Spider inspection timers and active motion immediately. */
 export function cancelMagicSpider(): void {
+  cancelSpiderEat();
   spiderCancellationCallbacks.forEach((cancel) => cancel());
 }
 
@@ -195,16 +198,18 @@ export const MagicSpider = memo(function MagicSpider({
     let timer: number | null = null;
     let autoStopped = false;
     let disposed = false;
+    // Temporary gate for the one-shot eat: unlike stopAuto it must resume.
+    let eatPaused = false;
     const baseTransform = () => `translate(${x} ${y})${angle + headingRef.current !== 0 ? ` rotate(${angle + headingRef.current})` : ''} scale(${scale})`;
     const clearTimer = () => {
       if (timer !== null) window.clearTimeout(timer);
       timer = null;
     };
     const scheduleInspection = (minMs: number, maxMs: number) => {
-      if (!AUTO_SPIDER_INSPECTIONS || autoStopped || disposed || timer !== null || active.length || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches || !currentSpiderMotionEnabled()) return;
+      if (!AUTO_SPIDER_INSPECTIONS || autoStopped || eatPaused || disposed || timer !== null || active.length || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches || !currentSpiderMotionEnabled()) return;
       timer = window.setTimeout(() => {
         timer = null;
-        if (autoStopped || disposed || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches || !currentSpiderMotionEnabled()) return;
+        if (autoStopped || eatPaused || disposed || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches || !currentSpiderMotionEnabled()) return;
         const degrees = Math.round(45 + Math.random() * 315) * (Math.random() < 0.5 ? -1 : 1);
         window.dispatchEvent(new CustomEvent(SPIDER_TURN_EVENT, { detail: { degrees } }));
       }, minMs + Math.random() * (maxMs - minMs));
@@ -221,11 +226,24 @@ export const MagicSpider = memo(function MagicSpider({
       if (cancelledCount) window.dispatchEvent(new CustomEvent(SPIDER_CANCELLED_EVENT, { detail: { reason, animationCount: cancelledCount } }));
     };
     const onPause = (event: Event) => {
-      const paused = Boolean((event as CustomEvent<{ paused?: boolean }>).detail?.paused);
+      const detail = (event as CustomEvent<{ paused?: boolean; reason?: string }>).detail;
+      const paused = Boolean(detail?.paused);
+      if (detail?.reason === 'eat') {
+        eatPaused = paused;
+        if (paused) {
+          clearTimer();
+          cancel('eat-pause');
+        } else {
+          clearTimer();
+          scheduleInspection(3000, 6000);
+        }
+        return;
+      }
+      // Legacy test-fixture pause: freeze/resume an inspection in flight.
       for (const animation of active) paused ? animation.pause() : animation.play();
     };
     const onTurn = (event: Event) => {
-      if (autoStopped || !currentSpiderMotionEnabled() || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      if (autoStopped || eatPaused || !currentSpiderMotionEnabled() || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
       clearTimer();
       const detail = (event as CustomEvent<{ degrees?: number }>).detail;
       const requested = Number(detail?.degrees);
@@ -274,6 +292,7 @@ export const MagicSpider = memo(function MagicSpider({
     };
     const onVisibility = () => {
       if (document.hidden) {
+        cancelSpiderEat();
         clearTimer();
         cancel('hidden');
       } else {
@@ -283,6 +302,7 @@ export const MagicSpider = memo(function MagicSpider({
     const media = matchMedia('(prefers-reduced-motion: reduce)');
     const onMotionPreference = () => {
       if (media.matches) {
+        cancelSpiderEat();
         clearTimer();
         cancel('reduced-motion');
       } else {
@@ -309,6 +329,7 @@ export const MagicSpider = memo(function MagicSpider({
       window.removeEventListener(SPIDER_PAUSE_EVENT, onPause);
       document.removeEventListener('visibilitychange', onVisibility);
       media.removeEventListener('change', onMotionPreference);
+      cancelSpiderEat();
       cancel('unmount');
     };
   }, [x, y, rotation, spanCells, lightBoard, scale]);
