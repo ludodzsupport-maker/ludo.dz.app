@@ -7308,12 +7308,9 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     let resolvedCommitted = false;
     let visualsDone = false;
 
-    // Phase A Spider eat — READ ONLY. This runs at the same landing seam as
-    // the ordinary visuals (last hop, zero-step commit, teleport arrival),
-    // after the logical state has been resolved but without changing it. The
-    // plain <g data-pawn-id> wrapper is stable across setGame(nextState), so
-    // the deferred DOM start cannot be remounted by the commit. Fire-and-
-    // forget: no await, no state updates, and no delay to turn passing/AI.
+    // Spider eat is a visual of the engine's transient `spiderEaten` result.
+    // It starts only after the ordinary landing commit, holds that pawn's SVG
+    // anchor on the cell, and never blocks turn passing, AI, or dice.
     const maybePlaySpiderEat = () => {
       const recovery = moveCommitRef.current;
       if (spiderEatMoveSeqRef.current === moveSeq || !spiderEaten || spiderEaten.pid !== pid) return;
@@ -7349,8 +7346,10 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
           setPieceAnims(prev => {
             const next = { ...prev, [pid]: { ...(prev[pid] ?? { steps: null }), steps: null } };
             delete next[pid].holdX; delete next[pid].holdY;
-            next[pid] = { steps: 'defeat', startX: spiderCell[1] + 0.5, startY: spiderCell[0] + 0.5,
-              onArrival: () => { setHomeImpact({ player: ps, index: is, id: Date.now() }); setTimeout(() => setHomeImpact(null), 750); } };
+            if (moveSequenceRef.current === moveSeq && !document.hidden) {
+              next[pid] = { steps: 'defeat', startX: spiderCell[1] + 0.5, startY: spiderCell[0] + 0.5,
+                onArrival: () => { setHomeImpact({ player: ps, index: is, id: Date.now() }); setTimeout(() => setHomeImpact(null), 750); } };
+            }
             return next;
           });
         }
