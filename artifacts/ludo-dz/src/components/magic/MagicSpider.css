@@ -1,11 +1,24 @@
+/* ── Rig geometry (rest = original artwork) ───────────────────────────────── */
+/* The yaw group's fill-box is pinned by the invisible spider-yaw-anchor, so
+   200px 200px resolves to the waist (0, 0) exactly — the IK planner assumes
+   the yaw rotates about the waist and never about a drifting box. */
 .magic-spider-body-yaw {
   transform-box: fill-box;
-  transform-origin: 50% 48.913%;
+  transform-origin: 200px 200px;
 }
 
-.magic-spider-leg {
+.spider-yaw-anchor {
+  fill: none;
+  stroke: none;
+}
+
+/* Femur rotates about the hip (path0,0), tibia hinges on the knee — the
+   origin percentages are baked per leg in magic-spider-bones against each
+   group's own fill-box, which is static (a group's box ignores its own
+   transform, so animating the group cannot move its pivot). */
+.magic-spider-femur,
+.magic-spider-tibia {
   transform-box: fill-box;
-  transform-origin: var(--spider-leg-origin);
 }
 
 .magic-spider-body {
@@ -14,7 +27,8 @@
 }
 
 .magic-spider-motion-off *,
-.magic-spider-rigid-legs .magic-spider-leg {
+.magic-spider-rigid-legs .magic-spider-femur,
+.magic-spider-rigid-legs .magic-spider-tibia {
   animation: none !important;
 }
 

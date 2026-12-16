@@ -864,7 +864,8 @@ export function MagicSwitchTestFixture() {
       const leftovers = root
         ? [...root.querySelectorAll<SVGElement>('*')].filter((element) => element.style.transform || element.style.willChange || element.dataset.spiderAnimated).length
         : 0;
-      console.assert(detail?.animationCount === 10, '[Spider demo] Expected 10 simultaneous WAAPI animations.', detail?.animationCount);
+      // yaw + 8 femurs + 8 tibias + body pulse = 18 transform tracks.
+      console.assert(detail?.animationCount === 18, '[Spider demo] Expected 18 simultaneous WAAPI animations.', detail?.animationCount);
       console.assert(leftovers === 0, '[Spider demo] Temporary transform/will-change state remains after completion.', leftovers);
       console.info('[Spider demo] finished; temporary inline animation state:', leftovers);
       if (!run.paused && !run.hidden && !media.matches) schedule();
