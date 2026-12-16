@@ -332,6 +332,17 @@ function SettingsIcon({ neon }: { neon: string }) {
 }
 
 // ─── Static magic-tool icons (reuse the in-game artwork, no animation) ───────
+// Per-tool identity colour for the Magic tool chips. Each accent is sampled
+// from that tool's own in-game artwork (the red die body, the gate disc, the
+// switch arrows), so icon, active tile and active border speak one colour
+// per tool while the group's surface, geometry and switch stay shared — the
+// chips read as one family with a subtle hint of who is who.
+const TOOL_ACCENT: Record<keyof MagicToolFlags, string> = {
+  dice:   "#F0455E",
+  gate:   "#8B5CFF",
+  switch: "#1FBDB5",
+};
+
 // Magic dice: the exact board marker (MagicDiceLayer) cropped to one die per
 // colour — ivory + red — at 11 px each. No CSS, no animation, no filters.
 // Same row, two columns: MagicDiceLayer translates by (col + 0.5, row + 0.5),
@@ -343,9 +354,10 @@ const ICON_DICE: readonly MagicDiePlacement[] = [
 
 function MagicDiceIcon() {
   // One layer, two dice side by side: a single <defs> (the layer's gradient
-  // ids appear once in the page, exactly like the board).
+  // ids appear once in the page, exactly like the board). Sized to sit
+  // optically level with the gate and switch icons on the shared 28px chip.
   return (
-    <svg viewBox="-0.26 0.11 1.52 0.78" width="28" height="14" aria-hidden="true" style={{ display: "block" }}>
+    <svg viewBox="-0.26 0.11 1.52 0.78" width="22" height="11" aria-hidden="true" style={{ display: "block" }}>
       <MagicDiceLayer placements={ICON_DICE}/>
     </svg>
   );
@@ -356,7 +368,7 @@ function MagicDiceIcon() {
 // motion) and scaled down from the board by its own viewBox.
 function MagicGateIcon() {
   return (
-    <svg className="gco-magic-static" viewBox="-0.55 -0.55 1.10 1.10" width="26" height="26" aria-hidden="true" style={{ display: "block" }}>
+    <svg className="gco-magic-static" viewBox="-0.55 -0.55 1.10 1.10" width="18" height="18" aria-hidden="true" style={{ display: "block" }}>
       {/* Hard-freeze the gate's spin inside this icon only: even paused, the
           in-game stylesheet would keep a will-change layer reserved. */}
       <style>{`.gco-magic-static .magic-gate__spin { animation: none !important; will-change: auto !important; }`}</style>
@@ -370,7 +382,7 @@ function MagicGateIcon() {
 function MagicSwitchIcon() {
   const gradId = `gco-msw-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   return (
-    <svg viewBox="14 9 72 72" width="22" height="22" aria-hidden="true" style={{ display: "block" }}>
+    <svg viewBox="14 9 72 72" width="17" height="17" aria-hidden="true" style={{ display: "block" }}>
       <defs>
         <linearGradient id={gradId} x1="0" y1="0" x2="1" y2="1">
           <stop stopColor={MAGIC_SWITCH_ARROW_PALETTE.dark.start}/>
@@ -399,11 +411,18 @@ function ConfigToggle({
   onChange,
   neon,
   disabled = false,
+  quiet = false,
 }: {
   value: boolean;
   onChange: (v: boolean) => void;
   neon: string;
   disabled?: boolean;
+  /**
+   * Secondary-context variant (Magic tool chips): same geometry, spring and
+   * legibility, but a softer ON fill and no glow — three ON switches in one
+   * group stay calm and paint fewer layers than the main rows' switches.
+   */
+  quiet?: boolean;
 }) {
   return (
     <motion.button
@@ -425,10 +444,12 @@ function ConfigToggle({
         direction: "ltr",
         cursor: disabled ? "default" : undefined,
         background: value
-          ? `linear-gradient(135deg, ${neon}90, ${neon}55)`
+          ? quiet
+            ? `linear-gradient(135deg, ${neon}80, ${neon}48)`
+            : `linear-gradient(135deg, ${neon}90, ${neon}55)`
           : "rgba(255,255,255,0.10)",
         border: `1.5px solid ${value ? neon : "rgba(255,255,255,0.16)"}`,
-        boxShadow: value ? `0 0 14px ${neon}55` : "none",
+        boxShadow: value && !quiet ? `0 0 14px ${neon}55` : "none",
         transition: "background 0.22s, border-color 0.22s, box-shadow 0.22s",
       }}
       whileTap={disabled ? undefined : { scale: 0.92 }}
@@ -443,7 +464,11 @@ function ConfigToggle({
           height: 18,
           borderRadius: 9,
           background: value ? "white" : "rgba(255,255,255,0.42)",
-          boxShadow: value ? `0 2px 8px ${neon}70` : "none",
+          boxShadow: value
+            ? quiet
+              ? "0 1px 3px rgba(0,0,0,0.30)"
+              : `0 2px 8px ${neon}70`
+            : "none",
         }}
         animate={{ x: value ? 22 : 3 }}
         initial={false}
@@ -1334,27 +1359,35 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
 
                   {/* Per-tool switches — visible only while Magic Mode is on.
                       Sub-options of the Magic Mode row, not sibling settings:
-                      they sit indented under a thin accent rail in the Magic
-                      row's own neon, with flatter, quieter rows (no gradient
-                      card, no glow, tighter rhythm) so they read as Magic
-                      Mode's children at a glance while staying calm. Each row
-                      still turns one in-game tool on or off. */}
+                      they sit indented under it inside ONE recessed sub-panel
+                      (darker than the sheet, hairline border, a whisper of the
+                      Magic neon on its top edge) so the group reads as Mode
+                      Magique's child container at a glance while staying
+                      clearly secondary to the three main rows. Inside, tools
+                      are compact chips on a responsive grid — one column on
+                      phones, two/three once there is width — so five or six
+                      future tools stay short instead of stretching the sheet.
+                      Each chip keeps the tool's own artwork on a common tile,
+                      picks up a subtle identity tint only while active, and
+                      carries a quiet glow-free switch (ConfigToggle `quiet`)
+                      so three ON switches never compete with the main rows.
+                      Each chip still turns one in-game tool on or off; all
+                      state, lock and save logic is unchanged. */}
                   {magicMode && (
-                    <div className="relative flex flex-col gap-2" style={{ paddingInlineStart: "14px" }}>
-                      {/* Grouping rail, decorative only: hangs from the Magic
-                          Mode row above and fades out towards the last tool. */}
+                    <div style={{ paddingInlineStart: "14px" }}>
                       <div
-                        aria-hidden="true"
-                        className="absolute pointer-events-none"
                         style={{
-                          insetInlineStart: "5px",
-                          top: "-12px",
-                          bottom: "10px",
-                          width: "2px",
-                          borderRadius: "999px",
-                          background: `linear-gradient(180deg, ${RULES[2].neon}59 0%, ${RULES[2].neon}33 48%, ${RULES[2].neon}14 100%)`,
+                          display: "grid",
+                          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))",
+                          gap: "6px",
+                          padding: "6px",
+                          borderRadius: "16px",
+                          background: "rgba(8,3,13,0.50)",
+                          border: "1px solid rgba(255,255,255,0.07)",
+                          borderTop: `1px solid ${RULES[2].neon}30`,
+                          boxShadow: "inset 0 1px 0 rgba(255,255,255,0.045)",
                         }}
-                      />
+                      >
                       {([
                         { key: "dice",   label: t.magicDice,   icon: <MagicDiceIcon/> },
                         { key: "gate",   label: t.magicGate,   icon: <MagicGateIcon/> },
@@ -1362,15 +1395,18 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
                       ] as const).map(({ key, label, icon }) => {
                         const on = magicTools[key];
                         const locked = on && activeMagicTools <= 1;
+                        const accent = TOOL_ACCENT[key];
                         return (
                           <motion.div
                             key={key}
                             role="group"
                             aria-disabled={locked}
-                            className="flex items-center gap-3.5 px-3.5 py-3 rounded-xl"
+                            className="flex items-center gap-2.5 min-w-0"
                             style={{
-                              background: on ? `${RULES[2].neon}12` : "rgba(255,255,255,0.03)",
-                              border: `1px solid ${on ? `${RULES[2].neon}38` : "rgba(255,255,255,0.07)"}`,
+                              borderRadius: "10px",
+                              padding: "8px 10px",
+                              background: on ? `${accent}14` : "rgba(255,255,255,0.035)",
+                              border: `1px solid ${on ? `${accent}4d` : "rgba(255,255,255,0.07)"}`,
                               opacity: locked ? 0.62 : 1,
                               transition: "background 0.22s, border-color 0.22s, opacity 0.22s",
                             }}
@@ -1382,23 +1418,40 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
                             }}
                           >
                             <div
-                              className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0"
-                              style={{ background: `${RULES[2].neon}10`, border: `1px solid ${RULES[2].neon}26` }}
+                              className="flex-shrink-0 flex items-center justify-center"
+                              style={{
+                                width: "28px",
+                                height: "28px",
+                                borderRadius: "8px",
+                                background: on ? `${accent}1f` : "rgba(255,255,255,0.05)",
+                                border: `1px solid ${on ? `${accent}59` : "rgba(255,255,255,0.09)"}`,
+                              }}
                             >
                               {icon}
                             </div>
-                            <div className="flex-1 min-w-0">
-                              <p className="font-heading font-bold text-white leading-tight" style={{ fontSize: "12.5px", letterSpacing: "0.03em" }}>{label}</p>
-                            </div>
+                            <p
+                              className="font-heading font-bold leading-tight flex-1 min-w-0"
+                              style={{
+                                fontSize: "12px",
+                                color: "rgba(255,255,255,0.92)",
+                                // Arabic joins its glyphs: letter-spacing would tear
+                                // the script apart, so it stays LTR-only here.
+                                letterSpacing: lang === "ar" ? 0 : "0.04em",
+                              }}
+                            >
+                              {label}
+                            </p>
                             <ConfigToggle
                               value={on}
                               disabled={locked}
                               onChange={() => toggleMagicTool(key)}
                               neon={RULES[2].neon}
+                              quiet
                             />
                           </motion.div>
                         );
                       })}
+                      </div>
                     </div>
                   )}
 
