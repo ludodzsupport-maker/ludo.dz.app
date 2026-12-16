@@ -51,7 +51,8 @@ import {
 } from '../lib/magic/magic-switch-selection';
 import { createMagicDicePlacements } from '../lib/magic/magic-dice';
 import { didMoveEndOnSwitchCell, pickMagicSwitchPlacement } from '../lib/magic/magic-switch';
-import { createMagicGatePlacement, createMagicGatePlacementSafe, MAGIC_GATE_INITIAL_CELL } from '../lib/magic/magic-gate';
+import { createMagicGatePlacementSafe, MAGIC_GATE_INITIAL_CELL } from '../lib/magic/magic-gate';
+import { resolveMagicTools, type MagicToolFlags } from '../lib/magic/magic-tools';
 import { applyMagicGatePostMove, applyMagicPostMove, applyRedBackwardMove, computeRedBackwardTarget, resolveMagicForcedMove } from '../lib/magic/magic-post-move';
 import type { GameConfig } from './GameConfigOverlay';
 import type {
@@ -3255,6 +3256,86 @@ type MagicSwitchSwapLift = (
   ease?: readonly [number, number, number, number],
 ) => void;
 
+/**
+ * Place / repair Magic Mode tools for a match according to the active tool
+ * selection (`lib/magic/magic-tools`). Only enabled tools get a placement: an
+ * absent GameState field is what keeps a disabled tool inert in every rule,
+ * renderer and save. Enabled tools keep their saved placement when it is valid
+ * and does not overlap a pawn or another enabled item; the existing "never on
+ * a pawn or another item" rules run in the same gate -> dice -> switch order.
+ */
+function setupMagicTools(game: E.GameState, tools: MagicToolFlags): E.GameState {
+  // Occupied track cells (pawns). Placement/repair must never overlap them.
+  const occupiedPawnCells: [number, number][] = [];
+  for (const p of game.pieces) {
+    if (p.relPos < 0 || p.relPos >= E.FINISHED_POS) continue;
+    const g = E.getGridPos(p.player, p.relPos);
+    if (g) occupiedPawnCells.push([g[0], g[1]]);
+  }
+  const cellKey = (c: readonly [number, number]) => `${c[0]},${c[1]}`;
+  const pawnKeys = new Set(occupiedPawnCells.map(cellKey));
+
+  // Gate: part of the game state. Older Magic Mode saves may lack it; repair it
+  // (or any overlap from a legacy fallback) to a safe, free cell.
+  let magicGate: E.GameState['magicGate'];
+  if (tools.gate) {
+    const savedDice = tools.dice ? game.magicDice ?? [] : [];
+    magicGate = game.magicGate ?? createMagicGatePlacementSafe(game.pieces, savedDice);
+    const gateKey = cellKey(magicGate.cell);
+    const onPawn = pawnKeys.has(gateKey);
+    const onDie = savedDice.some(d => cellKey(d.cell) === gateKey);
+    if (onPawn || onDie) magicGate = createMagicGatePlacementSafe(game.pieces, savedDice);
+  }
+
+  // Magic dice: keep saved valid dice when they don't overlap pawns / gate /
+  // each other; otherwise (missing or overlapping) recreate them safely.
+  let magicDice: E.GameState['magicDice'];
+  if (tools.dice) {
+    magicDice = game.magicDice;
+    if (magicDice) {
+      const gateKey = magicGate ? cellKey(magicGate.cell) : null;
+      const seen = new Set<string>();
+      let bad = false;
+      for (const d of magicDice) {
+        const k = cellKey(d.cell);
+        if (seen.has(k) || k === gateKey || pawnKeys.has(k)) { bad = true; break; }
+        seen.add(k);
+      }
+      if (bad) magicDice = undefined;
+    }
+    if (!magicDice) {
+      magicDice = createMagicDicePlacements([
+        ...(magicGate ? [magicGate.cell] : []),
+        ...occupiedPawnCells,
+      ]);
+    }
+  }
+
+  // Existing tools take priority on restore. A pawn can legitimately stand on
+  // an existing Switch (Step 1 has no landing effect), so do not move it then.
+  let magicSwitch: E.GameState['magicSwitch'];
+  if (tools.switch) {
+    const blockedItems = [
+      ...(magicGate ? [magicGate.cell] : []),
+      ...(magicDice ?? []).map(d => d.cell),
+    ];
+    const switchOverlapsItem = game.magicSwitch && blockedItems.some(
+      cell => cellKey(cell) === cellKey(game.magicSwitch!.cell),
+    );
+    magicSwitch = (!switchOverlapsItem && game.magicSwitch)
+      ? game.magicSwitch
+      : pickMagicSwitchPlacement(Math.random, [...blockedItems, ...occupiedPawnCells]) ?? undefined;
+  }
+
+  // Disabled tools leave no trace in this match: their fields are stripped.
+  const result: E.GameState = { ...game };
+  if (magicGate) result.magicGate = magicGate; else delete result.magicGate;
+  if (magicDice) result.magicDice = magicDice; else delete result.magicDice;
+  if (!tools.dice) delete result.magicForced;
+  if (magicSwitch) result.magicSwitch = magicSwitch; else delete result.magicSwitch;
+  return result;
+}
+
 type PieceAnim = {
   steps: HopStep[] | 'defeat' | null;
   startX?: number;   // piece's visual X before the hop starts (for axis-diff)
@@ -3339,7 +3420,10 @@ interface BoardSVGProps {
   // Magic Mode: the marker kind hidden while a die reveal plays over it. Null
   // in normal games, so nothing about BoardSVG changes with magicMode OFF.
   hiddenMagicKind?: 'normal' | 'red' | null;
-  magicMode?: boolean;
+  /** Per-tool switches (all derived from the match config; false when Magic Mode is off). */
+  magicDiceOn: boolean;
+  magicGateOn: boolean;
+  magicSwitchOn: boolean;
   // The single active landing is moved to the end of pawn paint order only
   // while its Switch effect is alive; phase motion remains local to the pawn.
   switchLanding: MagicSwitchLanding | null;
@@ -3371,7 +3455,7 @@ const BoardSVG = memo(function BoardSVG({
   onDzSparkleStep,
   boardStyle, paused, captureSpeakPulse,
   escapeMarkers, onEscapeMarkerDone,
-  hiddenMagicKind, magicMode, switchLanding, switchTargets, switchTargetsFading, switchOrbitBackLayerRef,
+  hiddenMagicKind, magicDiceOn, magicGateOn, magicSwitchOn, switchLanding, switchTargets, switchTargetsFading, switchOrbitBackLayerRef,
   onSwitchPawnPhaseController, onSwitchSwapLift, onSwitchMarkerHandoffController,
   gateSwallow, gateArrival, onGateSwallowDone, onGateArrivalDone, gatePhase,
 }: BoardSVGProps) {
@@ -5207,7 +5291,7 @@ const BoardSVG = memo(function BoardSVG({
       {boardStatic}
 
       {/* Behind all tools and pawns; the nested SVG clips to its cell. */}
-      {magicMode && game.magicSwitch && (
+      {magicSwitchOn && game.magicSwitch && (
         <Suspense fallback={null}>
           <MagicSwitchMarker
             ref={onSwitchMarkerHandoffController}
@@ -5269,7 +5353,7 @@ const BoardSVG = memo(function BoardSVG({
           SVG's direct children from its own <g> (see FlagSplatLayer.tsx), so
           any element inserted between it and the pawns shifts that lookup by
           one and silently kills the flag board's paint trail. */}
-      {game.magicDice && (
+      {magicDiceOn && game.magicDice && (
         <MagicDiceLayer
           placements={game.magicDice}
           hiddenKinds={hiddenMagicKind ? [hiddenMagicKind] : undefined}
@@ -5277,7 +5361,7 @@ const BoardSVG = memo(function BoardSVG({
       )}
 
       {/* ── Teleport FX — mounted only for the ~0.3 s each one plays ── */}
-      {magicMode && gateSwallow && (
+      {magicGateOn && gateSwallow && (
         <GateSwallowFX
           key={gateSwallow.id}
           x={gateSwallow.x}
@@ -5285,7 +5369,7 @@ const BoardSVG = memo(function BoardSVG({
           onDone={onGateSwallowDone}
         />
       )}
-      {magicMode && gateArrival && (
+      {magicGateOn && gateArrival && (
         <GateArrivalFX
           key={gateArrival.id}
           x={gateArrival.x}
@@ -5294,7 +5378,7 @@ const BoardSVG = memo(function BoardSVG({
         />
       )}
 
-      {magicMode && (
+      {magicGateOn && game.magicGate && (
         <MagicGate
           x={magicGateCell[1] + 0.5}
           y={magicGateCell[0] + 0.5}
@@ -5307,7 +5391,7 @@ const BoardSVG = memo(function BoardSVG({
         Keep this host immediately BEFORE FlagSplatLayer: FlagSplatLayer counts
         direct SVG siblings from its own node to locate the active pawn.
       */}
-      {magicMode && game.magicSwitch && (
+      {magicSwitchOn && game.magicSwitch && (
         <g
           ref={switchOrbitBackLayerRef}
           data-testid={MAGIC_SWITCH_TIMING_ENABLED ? 'magic-switch-back-layer-host' : undefined}
@@ -5344,7 +5428,7 @@ const BoardSVG = memo(function BoardSVG({
             onLastHopLand={anim.onLastHop}
             onDefeatArrived={anim.onArrival}
             onTeleportArrivalEnd={anim.onTeleportArrivalEnd}
-            magicSwitchPhaseEnabled={!!magicMode}
+            magicSwitchPhaseEnabled={magicSwitchOn}
             onMagicSwitchPawnPhaseController={onSwitchPawnPhaseController}
             onMagicSwitchSwapLift={onSwitchSwapLift}
             isClassic={isClassic}
@@ -5674,6 +5758,12 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   }
   const magicSwitchTestRenderCountRef = useRef(0);
   if (MAGIC_SWITCH_TIMING_ENABLED) magicSwitchTestRenderCountRef.current += 1;
+  // Resolved once per match: Magic Mode OFF → every flag false (identical to
+  // before); Magic Mode ON without a stored selection (old saves) → all three.
+  const magicTools = useMemo(
+    () => resolveMagicTools(config.magicMode, config.magicTools),
+    [config.magicMode, config.magicTools],
+  );
   const playerSlots = useMemo(
     () => E.resolvePlayerSlots(config.players, config.humanColor, config.excludedColor),
     [config.players, config.humanColor, config.excludedColor],
@@ -5683,62 +5773,8 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       ? E.normalizeGameState(initialSnapshot.game, playerSlots)
       : E.createGame(config.players, config.rule === 'quick' ? 2 : 4, playerSlots);
     if (!config.magicMode) return normalized;
-
-    // Occupied track cells (pawns). Placement/repair must never overlap them.
-    const occupiedPawnCells: [number, number][] = [];
-    for (const p of normalized.pieces) {
-      if (p.relPos < 0 || p.relPos >= E.FINISHED_POS) continue;
-      const g = E.getGridPos(p.player, p.relPos);
-      if (g) occupiedPawnCells.push([g[0], g[1]]);
-    }
-    const cellKey = (c: readonly [number, number]) => `${c[0]},${c[1]}`;
-    const pawnKeys = new Set(occupiedPawnCells.map(cellKey));
-
-    // The gate is part of the game state. Older Magic Mode saves may lack it;
-    // repair it (or any overlap from a legacy fallback) to a safe, free cell.
-    let magicGate = normalized.magicGate ?? createMagicGatePlacementSafe(normalized.pieces, normalized.magicDice ?? []);
-    {
-      const gateKey = cellKey(magicGate.cell);
-      const onPawn = pawnKeys.has(gateKey);
-      const onDie = (normalized.magicDice ?? []).some(d => cellKey(d.cell) === gateKey);
-      if (onPawn || onDie) {
-        magicGate = createMagicGatePlacementSafe(normalized.pieces, normalized.magicDice ?? []);
-      }
-    }
-
-    // Magic dice: keep saved valid dice when they don't overlap pawns / gate /
-    // each other; otherwise (missing or overlapping) recreate them safely.
-    let magicDice = normalized.magicDice;
-    if (magicDice) {
-      const gateKey = cellKey(magicGate.cell);
-      const seen = new Set<string>();
-      let bad = false;
-      for (const d of magicDice) {
-        const k = cellKey(d.cell);
-        if (seen.has(k) || k === gateKey || pawnKeys.has(k)) { bad = true; break; }
-        seen.add(k);
-      }
-      if (bad) magicDice = undefined;
-    }
-    if (!magicDice) {
-      magicDice = createMagicDicePlacements([magicGate.cell, ...occupiedPawnCells]);
-    }
-
-    // Existing tools take priority on restore. A pawn can legitimately stand on
-    // an existing Switch (Step 1 has no landing effect), so do not move it then.
-    const blockedItems = [magicGate.cell, ...magicDice.map(d => d.cell)];
-    const switchOverlapsItem = normalized.magicSwitch && blockedItems.some(
-      cell => cellKey(cell) === cellKey(normalized.magicSwitch!.cell),
-    );
-    const magicSwitch = !switchOverlapsItem && normalized.magicSwitch
-      ? normalized.magicSwitch
-      : pickMagicSwitchPlacement(Math.random, [...blockedItems, ...occupiedPawnCells]);
-
-    // The pending magic forced move (step 4A/4B) is an optional field and is
-    // preserved as-is when present (the post-load effect will execute or clear it
-    // once). Nothing else to migrate.
-    return { ...normalized, magicGate, magicDice, ...(magicSwitch ? { magicSwitch } : {}) };
-  }, [initialSnapshot, config.players, config.rule, config.magicMode, playerSlots]);
+    return setupMagicTools(normalized, magicTools);
+  }, [initialSnapshot, config.players, config.rule, config.magicMode, magicTools, playerSlots]);
   const [game, setGame]             = useState<E.GameState>(() => initialGame);
   const [rolling, setRolling]       = useState(false);
   const [animDice, setAnimDice]     = useState(() => initialSnapshot?.game.dice || 1);
@@ -6354,16 +6390,22 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   // trigger is a first-line no-op and no overlay can ever mount. The resolved
   // stub is a deliberate no-op today: the random value is visual-only until the
   // next step gives it meaning.
-  const magicModeOn = config.magicMode === true;
+  // Per-tool switches. A disabled tool is inert everywhere: its GameState field
+  // is never placed or restored, it is never rendered/preloaded, and its rules
+  // are skipped. With Magic Mode OFF every flag below is false, so the OFF path
+  // is byte-for-byte what it was before tool selection existed.
+  const magicDiceOn = magicTools.dice;
+  const magicGateOn = magicTools.gate;
+  const magicSwitchOn = magicTools.switch;
   const magicSwitchDebugEnabled = MAGIC_SWITCH_TIMING_ENABLED && magicSwitchDebugGeometry;
   // Fixture-only slow-motion multiplier is sanitized above and hard-coded to
   // normal speed in every non-fixture build.
   useEffect(() => {
-    if (!magicModeOn) return;
+    if (!magicSwitchOn) return;
     void preloadMagicSwitchLandingFX().catch(() => {});
-  }, [magicModeOn]);
+  }, [magicSwitchOn]);
   const magicRevealController = useMagicDieReveal({
-    magicMode: magicModeOn,
+    magicMode: magicDiceOn,
     placements: game.magicDice,
     onMagicDieResolved: MAGIC_DIE_RESOLVED_STUB,
   });
@@ -6920,7 +6962,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       // overrides activePlayer to the mover for doMove/voice-line comparisons)
       // so rule 4(a)/(turn-stays-as-decided) is evaluated against the truth.
       const redBase = forcedMove?.landingState ?? currentGame;
-      if (magicModeOn) {
+      if (magicGateOn || magicDiceOn) {
         // The backward landing may be the teleport gate. Detect it before
         // applying the red-move resolution so the gate never captures at the
         // gate cell and the pawn is teleported instead (same gate rules/anim).
@@ -6935,7 +6977,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
           message: '',
         };
         const gateResult = applyMagicGatePostMove(redBase, redRawNext, {
-          pid, pFrom, pTo: rawToRel, magicMode: true,
+          pid, pFrom, pTo: rawToRel, magicMode: magicGateOn,
           forcedMoveEarnedExtra: forcedMove?.earnedExtra ?? false,
         });
         if (gateResult.teleported && gateResult.toRel !== null) {
@@ -6946,7 +6988,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
             pid,
             pFrom: gateResult.fromRel ?? rawToRel,
             pTo,
-            magicMode: true,
+            magicMode: magicDiceOn,
           }));
           steps = buildBackwardHopPath(ps, fromRel, rawToRel);
         } else {
@@ -6955,7 +6997,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
             pid,
             pFrom: redResult.fromRel,
             pTo: redResult.toRel,
-            magicMode: true,
+            magicMode: magicDiceOn,
           }));
           pTo = redResult.toRel;
           animationToRel = pTo;
@@ -6983,9 +7025,9 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
         // Turn is resolved by forced-move rules (earnedExtra || capture-at-dest;
         // a magic value of 6 never earns an extra turn and never touches the
         // six-streak), whether the gate fired or not.
-        if (magicModeOn) {
+        if (magicGateOn || magicDiceOn) {
           const gateResult = applyMagicGatePostMove(currentGame, rawNext, {
-            pid, pFrom, pTo: rawPTo, magicMode: true,
+            pid, pFrom, pTo: rawPTo, magicMode: magicGateOn,
             forcedMoveEarnedExtra: forcedMove?.earnedExtra ?? false,
           });
           teleported = gateResult.teleported;
@@ -6996,12 +7038,12 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
               pid,
               pFrom: gateResult.fromRel ?? rawPTo,
               pTo,
-              magicMode: true,
+              magicMode: magicDiceOn,
             }));
           } else {
             const resolved = resolveMagicForcedMove(currentGame, rawNext, forcedMove?.earnedExtra);
             ({ state: nextState, magicValue } = applyMagicPostMove(currentGame, resolved, {
-              pid, pFrom, pTo: rawPTo, magicMode: true,
+              pid, pFrom, pTo: rawPTo, magicMode: magicDiceOn,
             }));
           }
         } else {
@@ -7013,9 +7055,9 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
         // seam is run against the pawn's NEW cell, so a die marker (and future
         // magic items) works only after teleport arrival. Keep the OFF path on
         // today's direct landing seam with no gate work at all.
-        if (magicModeOn) {
+        if (magicGateOn || magicDiceOn) {
           const gateResult = applyMagicGatePostMove(currentGame, rawNext, {
-            pid, pFrom, pTo: rawPTo, magicMode: true,
+            pid, pFrom, pTo: rawPTo, magicMode: magicGateOn,
           });
           teleported = gateResult.teleported;
           if (teleported && gateResult.toRel !== null) {
@@ -7025,11 +7067,11 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
               pid,
               pFrom: gateResult.fromRel ?? rawPTo,
               pTo,
-              magicMode: true,
+              magicMode: magicDiceOn,
             }));
           } else {
             ({ state: nextState, magicValue } = applyMagicPostMove(currentGame, rawNext, {
-              pid, pFrom, pTo: rawPTo, magicMode: true,
+              pid, pFrom, pTo: rawPTo, magicMode: magicDiceOn,
             }));
           }
         } else {
@@ -7062,7 +7104,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     const capturedPid = capturedP ? E.pieceId(capturedP.player, capturedP.index) : null;
     // The Switch predicate sees only the resolved final cell (after any gate
     // destination and forced-move resolution), never a hop-path intermediate.
-    const switchLandingCell = magicModeOn && nextState.magicSwitch
+    const switchLandingCell = magicSwitchOn && nextState.magicSwitch
       && didMoveEndOnSwitchCell(E.getGridPos(ps, pTo), nextState.magicSwitch)
       ? nextState.magicSwitch.cell
       : null;
@@ -7533,7 +7575,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     // timer, so the saved snapshot already carries the final state (see
     // saveGameState) for the whole sequence.
     setPieceAnims(initAnims);
-  }, [clearMoveRecoveryTimer, clearGateArrivalTimer, pawnTiming.hopMs, isClassic, unlockMoveInteraction, spawnEscapeMarker, triggerMagicReveal, magicModeOn, runGateArrivalCascade, beginMagicSwitchLanding]); // stable — reads game/isAnimating via refs
+  }, [clearMoveRecoveryTimer, clearGateArrivalTimer, pawnTiming.hopMs, isClassic, unlockMoveInteraction, spawnEscapeMarker, triggerMagicReveal, magicGateOn, magicDiceOn, magicSwitchOn, runGateArrivalCascade, beginMagicSwitchLanding]); // stable — reads game/isAnimating via refs
 
   // ── Piece click ───────────────────────────────────────────────────────────
   // Non-movable pawns no longer swallow the tap — their onClick now calls here
@@ -7699,6 +7741,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   // StrictMode double-invocations and every effect re-run while the hop is in
   // flight.
   useEffect(() => {
+    if (!magicDiceOn) return;
     const mf = game.magicForced;
     if (!mf) return;
     if (magicRevealController.active || isAnimatingRef.current || appHidden || showExitConfirm) return;
@@ -7739,7 +7782,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       consecutiveSixes: Math.min(game.consecutiveSixes, 2),
     };
     triggerMove(mf.pawnId, { preState, landingState: game, earnedExtra });
-  }, [game, magicRevealController.active, isAnimating, appHidden, showExitConfirm, triggerMove]);
+  }, [game, magicRevealController.active, isAnimating, appHidden, showExitConfirm, magicDiceOn, triggerMove]);
 
   // ── Human idle reminder: 10s without rolling or moving ──────────────────
   useEffect(() => {
@@ -7867,14 +7910,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     setGateArrival(null);
     setGatePhase('idle');
     const freshGame = E.createGame(config.players, config.rule === 'quick' ? 2 : 4, playerSlots);
-    const newGame = config.magicMode
-      ? (() => {
-          const magicGate = createMagicGatePlacement();
-          const magicDice = createMagicDicePlacements([magicGate.cell]);
-          const magicSwitch = pickMagicSwitchPlacement(Math.random, [magicGate.cell, ...magicDice.map(d => d.cell)]);
-          return { ...freshGame, magicGate, magicDice, ...(magicSwitch ? { magicSwitch } : {}) };
-        })()
-      : freshGame;
+    const newGame = config.magicMode ? setupMagicTools(freshGame, magicTools) : freshGame;
     setGame(newGame);
     dangerPiecesRef.current = getDangerSet(newGame.pieces, newGame.playerSlots);
     threatPairsRef.current = E.detectThreats(newGame.pieces);
@@ -7888,7 +7924,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     setCaptureCounts([0, 0, 0, 0]);
     setMatchDurationMs(0);
     matchStartRef.current = Date.now();
-  }, [clearRollTimers, clearGateArrivalTimer, clearGateRelocateTimers, config.players, config.rule, config.magicMode, playerSlots, unlockMoveInteraction]);
+  }, [clearRollTimers, clearGateArrivalTimer, clearGateRelocateTimers, config.players, config.rule, config.magicMode, magicTools, playerSlots, unlockMoveInteraction]);
 
   // ── Placement play availability — while the victory pause is up, how many
   // colours are still on the board? Two or more → the match can be continued
@@ -8075,7 +8111,9 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
               escapeMarkers={escapeMarkers}
               onEscapeMarkerDone={removeEscapeMarker}
               hiddenMagicKind={magicRevealController.active?.kind ?? null}
-              magicMode={magicModeOn}
+              magicDiceOn={magicDiceOn}
+              magicGateOn={magicGateOn}
+              magicSwitchOn={magicSwitchOn}
               switchLanding={magicSwitchLanding}
               switchTargets={switchSelectionActive ? switchSelection.targets : switchFadingTargets}
               switchTargetsFading={switchSwapActive && !switchSelectionActive}
@@ -8106,7 +8144,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
             )}
           </div>
 
-          {magicModeOn && game.magicSwitch && (
+          {magicSwitchOn && game.magicSwitch && (
             <svg
               viewBox="0 0 15 15"
               preserveAspectRatio="none"
