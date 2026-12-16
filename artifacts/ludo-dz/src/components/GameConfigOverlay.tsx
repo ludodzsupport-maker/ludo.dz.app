@@ -11,6 +11,15 @@ import * as NM from "../lib/board-theme-normal";
 import * as FLAG from "../lib/board-theme-flag";
 import { BoardThemeThumbnail, BOARD_THEME_ACCENTS } from "./BoardThemeThumbnail";
 import { MascotCharacter } from "./MascotCharacter";
+import { ALL_MAGIC_TOOLS, type MagicToolFlags } from "../lib/magic/magic-tools";
+import type { MagicDiePlacement } from "../lib/magic/magic-dice";
+import { MagicDiceLayer } from "./magic/MagicDiceLayer";
+import { MagicGate } from "./magic/MagicGate";
+import {
+  MAGIC_SWITCH_ARROW_BOTTOM,
+  MAGIC_SWITCH_ARROW_PALETTE,
+  MAGIC_SWITCH_ARROW_TOP,
+} from "./magic/magic-switch-geometry";
 
 // ─── Public types ─────────────────────────────────────────────────────────────
 export interface SelectedMode {
@@ -28,6 +37,12 @@ export interface GameConfig {
   humanColor?: number;
   excludedColor?: number;
   magicMode?: boolean;
+  /**
+   * Which Magic Mode tools are active for this match (Magic Mode only).
+   * Optional: saves written before this field existed omit it and resolve to
+   * all three tools active (see lib/magic/magic-tools).
+   */
+  magicTools?: MagicToolFlags;
 }
 
 interface GameConfigOverlayProps {
@@ -81,6 +96,9 @@ const T = {
     turnPassSub:    "Jouer les pions du partenaire après victoire",
     magicMode:      "Mode Magique",
     magicModeSub:   "Des objets utiles et des pièges apparaissent sur le plateau",
+    magicDice:      "Dés magiques",
+    magicGate:      "Portail de téléportation",
+    magicSwitch:    "Échange",
   },
   ar: {
     configTitle:    "الإعداد",
@@ -119,6 +137,9 @@ const T = {
     turnPassSub:    "تحريك قطع الشريك بعد إيصال كل قطعه للبيت",
     magicMode:      "الأدوات السحرية",
     magicModeSub:   "أدوات مفيدة ومعرقلة تظهر على البورد",
+    magicDice:      "النرد السحري",
+    magicGate:      "بوابة الانتقال",
+    magicSwitch:    "التبديل",
   },
 } as const;
 
@@ -310,6 +331,60 @@ function SettingsIcon({ neon }: { neon: string }) {
   );
 }
 
+// ─── Static magic-tool icons (reuse the in-game artwork, no animation) ───────
+// Magic dice: the exact board marker (MagicDiceLayer) cropped to one die per
+// colour — ivory + red — at 11 px each. No CSS, no animation, no filters.
+// Same row, two columns: MagicDiceLayer translates by (col + 0.5, row + 0.5),
+// so columns -0.38 / 0.38 put the two dice side by side (x = 0.12 / 0.88).
+const ICON_DICE: readonly MagicDiePlacement[] = [
+  { kind: "normal", cell: [0, -0.38], face: 5 },
+  { kind: "red", cell: [0, 0.38], face: 4 },
+];
+
+function MagicDiceIcon() {
+  // One layer, two dice side by side: a single <defs> (the layer's gradient
+  // ids appear once in the page, exactly like the board).
+  return (
+    <svg viewBox="-0.26 0.11 1.52 0.78" width="28" height="14" aria-hidden="true" style={{ display: "block" }}>
+      <MagicDiceLayer placements={ICON_DICE}/>
+    </svg>
+  );
+}
+
+// Teleport gate: the exact in-game MagicGate artwork, mounted paused (the
+// spin animation is held at 0°, so it is a still picture: no frames, no
+// motion) and scaled down from the board by its own viewBox.
+function MagicGateIcon() {
+  return (
+    <svg className="gco-magic-static" viewBox="-0.55 -0.55 1.10 1.10" width="26" height="26" aria-hidden="true" style={{ display: "block" }}>
+      {/* Hard-freeze the gate's spin inside this icon only: even paused, the
+          in-game stylesheet would keep a will-change layer reserved. */}
+      <style>{`.gco-magic-static .magic-gate__spin { animation: none !important; will-change: auto !important; }`}</style>
+      <MagicGate x={0} y={0} paused phase="idle"/>
+    </svg>
+  );
+}
+
+// Switch tile: the same two arrow paths the board marker draws
+// (magic-switch-geometry), rendered still — one flat gradient, no CSS.
+function MagicSwitchIcon() {
+  const gradId = `gco-msw-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  return (
+    <svg viewBox="14 9 72 72" width="22" height="22" aria-hidden="true" style={{ display: "block" }}>
+      <defs>
+        <linearGradient id={gradId} x1="0" y1="0" x2="1" y2="1">
+          <stop stopColor={MAGIC_SWITCH_ARROW_PALETTE.dark.start}/>
+          <stop offset="1" stopColor={MAGIC_SWITCH_ARROW_PALETTE.dark.end}/>
+        </linearGradient>
+      </defs>
+      <g fill={`url(#${gradId})`} stroke={MAGIC_SWITCH_ARROW_PALETTE.dark.stroke} strokeWidth="3" strokeLinejoin="round">
+        <path d={MAGIC_SWITCH_ARROW_TOP}/>
+        <path d={MAGIC_SWITCH_ARROW_BOTTOM}/>
+      </g>
+    </svg>
+  );
+}
+
 // ─── Config toggle (used inside team options rows) ────────────────────────────
 // RTL fix: the sheet sets dir="rtl" for Arabic. Without isolation the knob's
 // static position for the absolutely-positioned thumb is computed against the
@@ -323,21 +398,32 @@ function ConfigToggle({
   value,
   onChange,
   neon,
+  disabled = false,
 }: {
   value: boolean;
   onChange: (v: boolean) => void;
   neon: string;
+  disabled?: boolean;
 }) {
   return (
     <motion.button
       dir="ltr"
-      onClick={(e) => { e.stopPropagation(); const next = !value; playToggleClick(next); onChange(next); }}
+      disabled={disabled}
+      aria-disabled={disabled}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (disabled) return;
+        const next = !value;
+        playToggleClick(next);
+        onChange(next);
+      }}
       className="relative flex-shrink-0"
       style={{
         width: 46,
         height: 26,
         borderRadius: 13,
         direction: "ltr",
+        cursor: disabled ? "default" : undefined,
         background: value
           ? `linear-gradient(135deg, ${neon}90, ${neon}55)`
           : "rgba(255,255,255,0.10)",
@@ -345,7 +431,7 @@ function ConfigToggle({
         boxShadow: value ? `0 0 14px ${neon}55` : "none",
         transition: "background 0.22s, border-color 0.22s, box-shadow 0.22s",
       }}
-      whileTap={{ scale: 0.92 }}
+      whileTap={disabled ? undefined : { scale: 0.92 }}
       aria-pressed={value}
       role="switch"
       aria-checked={value}
@@ -494,6 +580,11 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
   const [teamAttack,   setTeamAttack]   = useState(false);
   const [turnPass,     setTurnPass]     = useState(true);
   const [magicMode, setMagicMode] = useState(false);
+  // Per-tool Magic Mode switches. Default: all three tools active the moment
+  // Magic Mode is turned on (same as before tool selection existed). The last
+  // active switch cannot be turned off while Magic Mode is on — the player
+  // turns Magic Mode itself off instead.
+  const [magicTools, setMagicTools] = useState<MagicToolFlags>(ALL_MAGIC_TOOLS);
   const [showSettings, setShowSettings] = useState(false);
   // A paused game is surfaced only inside the mode it belongs to. The sheet is
   // mounted fresh each time a mode is opened, so this read is always current.
@@ -504,6 +595,30 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
 
   const t   = T[lang];
   const dir = lang === "ar" ? "rtl" : "ltr";
+  const activeMagicTools = (magicTools.dice ? 1 : 0) + (magicTools.gate ? 1 : 0) + (magicTools.switch ? 1 : 0);
+  const toggleMagicTool = (tool: keyof MagicToolFlags) => {
+    setMagicTools(prev => {
+      // At least one tool must stay active: the last enabled switch is locked.
+      const activeCount = (prev.dice ? 1 : 0) + (prev.gate ? 1 : 0) + (prev.switch ? 1 : 0);
+      if (prev[tool] && activeCount <= 1) return prev;
+      return { ...prev, [tool]: !prev[tool] };
+    });
+  };
+  // Turning Magic Mode on always starts from the default: all three tools
+  // active (identical to how Magic Mode behaved before tool selection).
+  const toggleMagicMode = (next: boolean) => {
+    setMagicMode(next);
+    if (next) setMagicTools(ALL_MAGIC_TOOLS);
+  };
+  // Magic Mode start payload: the selection is only sent while Magic Mode is
+  // on, and only when a tool was actually switched off (an all-active match
+  // keeps the old config shape: absent field = all tools, old saves too).
+  const magicConfig = magicMode
+    ? {
+        magicMode: true as const,
+        ...(activeMagicTools < 3 ? { magicTools } : {}),
+      }
+    : {};
   const themeColors = themePlayerColors(boardStyle);
   const needsColorPicker = mode.id === "computer" || (players < 4 && mode.id !== "teamup");
   const showHumanColor = mode.id === "computer";
@@ -679,7 +794,7 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
                 </div>
               </>}
 
-              <motion.button whileHover={{ scale: 1.018, y: -2 }} whileTap={{ scale: 0.978 }} onClick={() => { playStartPress(); onStart({ rule: mode.id === "teamup" ? "teamup" : rule, players: mode.id === "teamup" ? 4 : players, modeId: mode.id, humanColor: showHumanColor ? humanColor : undefined, excludedColor: players < 4 ? resolvedExcludedColor : undefined, ...(magicMode ? { magicMode } : {}) }); }} className="relative rounded-2xl overflow-hidden mt-6 w-full" style={{ background: `linear-gradient(135deg, ${mode.neon}38 0%, ${mode.neon}12 100%)`, border: `1.5px solid ${mode.neon}70`, boxShadow: `0 10px 30px rgba(0,0,0,0.52), 0 0 26px ${mode.neon}35`, padding: "16px 24px" }}><span className="font-heading font-bold text-white" style={{ fontSize: "15px", letterSpacing: "0.10em" }}>{t.start}</span></motion.button>
+              <motion.button whileHover={{ scale: 1.018, y: -2 }} whileTap={{ scale: 0.978 }} onClick={() => { playStartPress(); onStart({ rule: mode.id === "teamup" ? "teamup" : rule, players: mode.id === "teamup" ? 4 : players, modeId: mode.id, humanColor: showHumanColor ? humanColor : undefined, excludedColor: players < 4 ? resolvedExcludedColor : undefined, ...magicConfig }); }} className="relative rounded-2xl overflow-hidden mt-6 w-full" style={{ background: `linear-gradient(135deg, ${mode.neon}38 0%, ${mode.neon}12 100%)`, border: `1.5px solid ${mode.neon}70`, boxShadow: `0 10px 30px rgba(0,0,0,0.52), 0 0 26px ${mode.neon}35`, padding: "16px 24px" }}><span className="font-heading font-bold text-white" style={{ fontSize: "15px", letterSpacing: "0.10em" }}>{t.start}</span></motion.button>
               <button onClick={() => { playNavBack(); setShowColorPicker(false); }} className="font-heading font-bold text-white/55 mt-2 py-2" style={{ fontSize: "12px", letterSpacing: "0.08em" }}>← {t.colorBack}</button>
             </motion.div>          ) : (
           <>
@@ -973,7 +1088,7 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
                 modeId:  mode.id,
                 humanColor: mode.id === "computer" ? humanColor : undefined,
                 excludedColor: players < 4 ? resolvedExcludedColor : undefined,
-                ...(magicMode ? { magicMode } : {}),
+                ...magicConfig,
               });
             }}
             className={`${savedGame ? "flex-1 min-w-0" : "w-full"} relative rounded-2xl overflow-hidden`}
@@ -1094,10 +1209,11 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
               onClick={() => { playNavBack(); setShowSettings(false); }}
             >
               <motion.div
-                className="w-full rounded-3xl overflow-hidden"
+                className="w-full rounded-3xl overflow-hidden flex flex-col"
                 style={{
                   background: "linear-gradient(145deg,#12082c 0%,#200010 100%)",
                   boxShadow: "0 24px 64px rgba(0,0,0,0.80), 0 0 0 1px rgba(255,255,255,0.09)",
+                  maxHeight: "100%",
                 }}
                 initial={{ opacity: 0, scale: 0.93, y: 18 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -1106,10 +1222,10 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
                 onClick={(e) => e.stopPropagation()}
               >
                 {/* Top neon stripe */}
-                <div className="h-[2.5px]" style={{ background: `linear-gradient(90deg, transparent, ${RULES[2].neon}, transparent)` }}/>
+                <div className="h-[2.5px] flex-shrink-0" style={{ background: `linear-gradient(90deg, transparent, ${RULES[2].neon}, transparent)` }}/>
 
                 {/* Header */}
-                <div className="flex items-center justify-between px-5 pt-4 pb-3">
+                <div className="flex items-center justify-between px-5 pt-4 pb-3 flex-shrink-0">
                   <span className="font-heading font-bold text-white" style={{ fontSize: "14px", letterSpacing: "0.06em" }}>
                     {t.settingsTitle}
                   </span>
@@ -1124,10 +1240,11 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
                 </div>
 
                 {/* Divider */}
-                <div className="mx-5 h-px" style={{ background: "linear-gradient(90deg, transparent, rgba(255,255,255,0.10), transparent)" }}/>
+                <div className="mx-5 h-px flex-shrink-0" style={{ background: "linear-gradient(90deg, transparent, rgba(255,255,255,0.10), transparent)" }}/>
 
-                {/* Toggles */}
-                <div className="flex flex-col gap-3 px-4 pt-3 pb-5">
+                {/* Toggles — scrolls inside the modal only when the phone is too
+                    short for all rows (small screens, Arabic wraps). */}
+                <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain flex flex-col gap-3 px-4 pt-3 pb-5">
 
                   {/* Team Attack */}
                   <motion.div
@@ -1198,7 +1315,7 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
                       transition: "border-color 0.22s, box-shadow 0.22s",
                     }}
                     whileTap={{ scale: 0.987 }}
-                    onClick={() => setMagicMode(v => { const next = !v; playToggleClick(next); return next; })}
+                    onClick={() => { const next = !magicMode; playToggleClick(next); toggleMagicMode(next); }}
                   >
                     <div
                       className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0"
@@ -1212,8 +1329,60 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
                       <p className="font-heading font-bold text-white leading-tight" style={{ fontSize: "13px", letterSpacing: "0.04em" }}>{t.magicMode}</p>
                       <p className="font-sans text-white/45 leading-snug mt-0.5" style={{ fontSize: "10px" }}>{t.magicModeSub}</p>
                     </div>
-                    <ConfigToggle value={magicMode} onChange={setMagicMode} neon={RULES[2].neon}/>
+                    <ConfigToggle value={magicMode} onChange={toggleMagicMode} neon={RULES[2].neon}/>
                   </motion.div>
+
+                  {/* Per-tool switches — visible only while Magic Mode is on.
+                      Same row look as the toggles above (name + static icon +
+                      toggle); each row turns one in-game tool on or off. */}
+                  {magicMode && (
+                    <div className="flex flex-col gap-3">
+                      {([
+                        { key: "dice",   label: t.magicDice,   icon: <MagicDiceIcon/> },
+                        { key: "gate",   label: t.magicGate,   icon: <MagicGateIcon/> },
+                        { key: "switch", label: t.magicSwitch, icon: <MagicSwitchIcon/> },
+                      ] as const).map(({ key, label, icon }) => {
+                        const on = magicTools[key];
+                        const locked = on && activeMagicTools <= 1;
+                        return (
+                          <motion.div
+                            key={key}
+                            role="group"
+                            aria-disabled={locked}
+                            className="flex items-center gap-3.5 px-4 py-3.5 rounded-2xl"
+                            style={{
+                              background: "linear-gradient(145deg,#1c0008 0%,#2a0012 100%)",
+                              border: `1px solid ${on ? `${RULES[2].neon}50` : "rgba(255,255,255,0.08)"}`,
+                              opacity: locked ? 0.62 : 1,
+                              transition: "border-color 0.22s, opacity 0.22s",
+                            }}
+                            whileTap={locked ? undefined : { scale: 0.987 }}
+                            onClick={() => {
+                              if (locked) return;
+                              playToggleClick(!on);
+                              toggleMagicTool(key);
+                            }}
+                          >
+                            <div
+                              className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0"
+                              style={{ background: `${RULES[2].neon}10`, border: `1px solid ${RULES[2].neon}26` }}
+                            >
+                              {icon}
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <p className="font-heading font-bold text-white leading-tight" style={{ fontSize: "12.5px", letterSpacing: "0.03em" }}>{label}</p>
+                            </div>
+                            <ConfigToggle
+                              value={on}
+                              disabled={locked}
+                              onChange={() => toggleMagicTool(key)}
+                              neon={RULES[2].neon}
+                            />
+                          </motion.div>
+                        );
+                      })}
+                    </div>
+                  )}
 
                 </div>
               </motion.div>
