@@ -7345,15 +7345,15 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
         pawnReleased = true;
         if (spiderEatReleaseRef.current === release) spiderEatReleaseRef.current = null;
         eat.releasePawn();
-        setPieceAnims(prev => {
-          const next = { ...prev, [pid]: { ...(prev[pid] ?? { steps: null }), steps: null } };
-          delete next[pid].holdX; delete next[pid].holdY;
-          if (moveSequenceRef.current === moveSeq) {
+        if (moveSequenceRef.current === moveSeq) {
+          setPieceAnims(prev => {
+            const next = { ...prev, [pid]: { ...(prev[pid] ?? { steps: null }), steps: null } };
+            delete next[pid].holdX; delete next[pid].holdY;
             next[pid] = { steps: 'defeat', startX: spiderCell[1] + 0.5, startY: spiderCell[0] + 0.5,
               onArrival: () => { setHomeImpact({ player: ps, index: is, id: Date.now() }); setTimeout(() => setHomeImpact(null), 750); } };
-          }
-          return next;
-        });
+            return next;
+          });
+        }
       };
       spiderEatReleaseRef.current = release;
       const releaseMs = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 160 : 680;
@@ -8035,6 +8035,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     rollingRef.current = false;
     // Invalidate hop/arrival callbacks before a replacement screen takes over.
     moveSequenceRef.current += 1;
+    cancelSpiderEat();
     pendingSwitchArrivalRef.current = null;
     pendingSwitchEffectStartRef.current = null;
     // Step 3: a pending choice dies with the screen — timers cleared, waiter
