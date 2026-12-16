@@ -1333,10 +1333,28 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
                   </motion.div>
 
                   {/* Per-tool switches — visible only while Magic Mode is on.
-                      Same row look as the toggles above (name + static icon +
-                      toggle); each row turns one in-game tool on or off. */}
+                      Sub-options of the Magic Mode row, not sibling settings:
+                      they sit indented under a thin accent rail in the Magic
+                      row's own neon, with flatter, quieter rows (no gradient
+                      card, no glow, tighter rhythm) so they read as Magic
+                      Mode's children at a glance while staying calm. Each row
+                      still turns one in-game tool on or off. */}
                   {magicMode && (
-                    <div className="flex flex-col gap-3">
+                    <div className="relative flex flex-col gap-2" style={{ paddingInlineStart: "14px" }}>
+                      {/* Grouping rail, decorative only: hangs from the Magic
+                          Mode row above and fades out towards the last tool. */}
+                      <div
+                        aria-hidden="true"
+                        className="absolute pointer-events-none"
+                        style={{
+                          insetInlineStart: "5px",
+                          top: "-12px",
+                          bottom: "10px",
+                          width: "2px",
+                          borderRadius: "999px",
+                          background: `linear-gradient(180deg, ${RULES[2].neon}59 0%, ${RULES[2].neon}33 48%, ${RULES[2].neon}14 100%)`,
+                        }}
+                      />
                       {([
                         { key: "dice",   label: t.magicDice,   icon: <MagicDiceIcon/> },
                         { key: "gate",   label: t.magicGate,   icon: <MagicGateIcon/> },
@@ -1349,12 +1367,12 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
                             key={key}
                             role="group"
                             aria-disabled={locked}
-                            className="flex items-center gap-3.5 px-4 py-3.5 rounded-2xl"
+                            className="flex items-center gap-3.5 px-3.5 py-3 rounded-xl"
                             style={{
-                              background: "linear-gradient(145deg,#1c0008 0%,#2a0012 100%)",
-                              border: `1px solid ${on ? `${RULES[2].neon}50` : "rgba(255,255,255,0.08)"}`,
+                              background: on ? `${RULES[2].neon}12` : "rgba(255,255,255,0.03)",
+                              border: `1px solid ${on ? `${RULES[2].neon}38` : "rgba(255,255,255,0.07)"}`,
                               opacity: locked ? 0.62 : 1,
-                              transition: "border-color 0.22s, opacity 0.22s",
+                              transition: "background 0.22s, border-color 0.22s, opacity 0.22s",
                             }}
                             whileTap={locked ? undefined : { scale: 0.987 }}
                             onClick={() => {
