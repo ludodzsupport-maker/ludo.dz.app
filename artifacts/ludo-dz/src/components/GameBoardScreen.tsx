@@ -7131,7 +7131,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
             pid,
             pFrom: gateResult.fromRel ?? rawToRel,
             pTo,
-            magicMode: magicDiceOn,
+            magicMode: magicDiceOn, spiderEnabled: magicModeOn && magicTools.spider,
           }));
           steps = buildBackwardHopPath(ps, fromRel, rawToRel);
         } else {
@@ -7140,7 +7140,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
             pid,
             pFrom: redResult.fromRel,
             pTo: redResult.toRel,
-            magicMode: magicDiceOn,
+            magicMode: magicDiceOn, spiderEnabled: magicModeOn && magicTools.spider,
           }));
           pTo = redResult.toRel;
           animationToRel = pTo;
@@ -7181,12 +7181,12 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
               pid,
               pFrom: gateResult.fromRel ?? rawPTo,
               pTo,
-              magicMode: magicDiceOn,
+              magicMode: magicDiceOn, spiderEnabled: magicModeOn && magicTools.spider,
             }));
           } else {
             const resolved = resolveMagicForcedMove(currentGame, rawNext, forcedMove?.earnedExtra);
             ({ state: nextState, magicValue } = applyMagicPostMove(currentGame, resolved, {
-              pid, pFrom, pTo: rawPTo, magicMode: magicDiceOn,
+              pid, pFrom, pTo: rawPTo, magicMode: magicDiceOn, spiderEnabled: magicModeOn && magicTools.spider,
             }));
           }
         } else {
@@ -7210,16 +7210,16 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
               pid,
               pFrom: gateResult.fromRel ?? rawPTo,
               pTo,
-              magicMode: magicDiceOn,
+              magicMode: magicDiceOn, spiderEnabled: magicModeOn && magicTools.spider,
             }));
           } else {
             ({ state: nextState, magicValue } = applyMagicPostMove(currentGame, rawNext, {
-              pid, pFrom, pTo: rawPTo, magicMode: magicDiceOn,
+              pid, pFrom, pTo: rawPTo, magicMode: magicDiceOn, spiderEnabled: magicModeOn && magicTools.spider,
             }));
           }
         } else {
           ({ state: nextState, magicValue } = applyMagicPostMove(currentGame, rawNext, {
-            pid, pFrom, pTo: rawPTo, magicMode: magicDiceOn,
+            pid, pFrom, pTo: rawPTo, magicMode: magicDiceOn, spiderEnabled: magicModeOn && magicTools.spider,
           }));
         }
       }
@@ -7286,39 +7286,46 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     let resolvedCommitted = false;
     let visualsDone = false;
 
-    // Phase A Spider eat — READ ONLY. This runs at the same landing seam as
-    // the ordinary visuals (last hop, zero-step commit, teleport arrival),
-    // after the logical state has been resolved but without changing it. The
-    // plain <g data-pawn-id> wrapper is stable across setGame(nextState), so
-    // the deferred DOM start cannot be remounted by the commit. Fire-and-
-    // forget: no await, no state updates, and no delay to turn passing/AI.
-    const maybePlaySpiderEat = () => {
-      if (spiderEatMoveSeqRef.current === moveSeq) return;
-      const spiderCell = nextState.magicSpider?.cell;
-      if (!magicModeOn || !magicTools.spider || !spiderCell) return;
-      if (pTo < 0 || pTo >= E.TRACK_SIZE) return;
-      const landing = E.getGridPos(ps, pTo);
-      if (!landing || landing[0] !== spiderCell[0] || landing[1] !== spiderCell[1]) return;
-      const landedPiece = nextState.pieces.find(p => p.player === ps && p.index === is);
-      if (!landedPiece) return;
-      const [pawnX, pawnY] = getPieceXY(landedPiece, nextState.pieces);
-      const token = ++spiderEatTokenRef.current;
+    let spiderEatPending = false;
+    let spiderEatCompleted = false;
+    let commitResolvedMove!: () => void;
+    let finishMoveVisuals!: () => void;
+    const deferForSpiderEat = (): boolean => {
+      const cell = nextState.magicSpider?.cell;
+      const landing = pTo >= 0 && pTo < E.TRACK_SIZE ? E.getGridPos(ps, pTo) : null;
+      if (spiderEatCompleted || spiderEatPending || !magicModeOn || !magicTools.spider
+        || !cell || !landing || landing[0] !== cell[0] || landing[1] !== cell[1]) return false;
+      spiderEatPending = true;
       spiderEatMoveSeqRef.current = moveSeq;
+      const token = ++spiderEatTokenRef.current;
       requestAnimationFrame(() => {
-        if (token !== spiderEatTokenRef.current || moveSequenceRef.current !== moveSeq || document.hidden) return;
+        if (token !== spiderEatTokenRef.current || moveSequenceRef.current !== moveSeq || document.hidden) {
+          spiderEatPending = false;
+          spiderEatCompleted = true;
+          if (moveSequenceRef.current === moveSeq) {
+            commitResolvedMove();
+            if (!visualsDone) finishMoveVisuals();
+          }
+          return;
+        }
         void playSpiderEat({
-          pawnId: pid,
-          pawnX,
-          pawnY,
-          cell: spiderCell,
-          lightBoard: boardStyle !== 'neon',
+          pawnId: pid, pawnX: cell[1] + 0.5, pawnY: cell[0] + 0.5, cell,
+          lightBoard: boardStyle !== 'neon', restorePawn: false,
           pawnColor: boardStyle === 'classic' ? CL_SOLID[ps as 0|1|2|3]
             : boardStyle === 'dz' ? DZ.HOME_COLORS[ps as 0|1|2|3]
             : boardStyle === 'normal' ? NM.HOME_COLORS[ps as 0|1|2|3]
             : boardStyle === 'flag' ? FLAG.HOME_COLORS[ps as 0|1|2|3]
             : E.PLAYER_NEONS[ps],
+        }).finished.then(result => {
+          result.restorePawn?.();
+          spiderEatPending = false;
+          spiderEatCompleted = true;
+          if (moveSequenceRef.current !== moveSeq) return;
+          commitResolvedMove();
+          if (!visualsDone) finishMoveVisuals();
         });
       });
+      return true;
     };
 
     // ── The commit, split in two halves ──────────────────────────────────────
@@ -7332,7 +7339,8 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     // scale-up / the gate's relocation cascade. Splitting them is what lets a
     // teleport dress the ARRIVAL a beat after the gate has swallowed the pawn,
     // while every other move still runs both halves back to back (unchanged).
-    const commitResolvedMove = () => {
+    commitResolvedMove = () => {
+      if (deferForSpiderEat()) return;
       // Trigger shockwave / home-finish VFX at the landing tile. (A teleport
       // skips the shockwave: at the gate nothing was captured, and at the
       // destination the arrival flash below is the landing cue.)
@@ -7360,11 +7368,9 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       resolvedCommitted = true;
     };
 
-    const finishMoveVisuals = () => {
+    finishMoveVisuals = () => {
+      if (spiderEatPending) return;
       visualsDone = true;
-      // Spider eat is a pure visual: it observes the final cell and the just-
-      // landed pawn id, and never participates in the commit above.
-      maybePlaySpiderEat();
       // Magic gate teleport — the arrival dressing. The pawn is standing on
       // its destination by now: one flash at the landing cell, the pawn
       // scaling up from nothing, the gate's relocation cascade, and only then
@@ -7475,6 +7481,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     // waiting for the pawn to land (zero-step, and the exit-modal re-commit).
     const commitMove = () => {
       commitResolvedMove();
+      if (spiderEatPending) return;
       finishMoveVisuals();
     };
 
@@ -7693,6 +7700,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       //   • committed, but the visuals never finished → finish them.
       clearGateArrivalTimer();
       gateAwaitingArrivalRef.current = false;
+      if (spiderEatPending) return;
       if (!resolvedCommitted) commitResolvedMove();
       if (!visualsDone) finishMoveVisuals();
       setPieceAnims({});
@@ -7708,6 +7716,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       lastHopCallCount += 1;
       emitMagicSwitchTiming('last-hop-end', moveSeq, { pid, call: lastHopCallCount, currentSeq: moveSequenceRef.current, screenInstance: magicSwitchTestScreenIdRef.current });
       commitResolvedMove();
+      if (spiderEatPending) return;
 
       if (teleported) {
         // The pawn has landed ON the gate: it implodes into the spiral (the

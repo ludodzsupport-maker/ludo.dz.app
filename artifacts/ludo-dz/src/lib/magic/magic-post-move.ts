@@ -16,6 +16,7 @@
 // relocates the red marker. The backward move itself is applied by
 // `applyRedBackwardMove` (pure) at the forced-execution trigger; it never
 // chains another magic effect.
+import { applyMagicSpiderEat } from './magic-spider-eat';
 import {
   FINISHED_POS,
   MAIN_PATH,
@@ -62,6 +63,7 @@ export interface MagicPostMoveContext {
    * rules. When absent, this is an ordinary dice move.
    */
   forcedMoveEarnedExtra?: boolean;
+  spiderEnabled?: boolean;
 }
 
 export interface MagicPostMoveResult {
@@ -513,7 +515,7 @@ export function applyRedBackwardMove(
  * all occupied pawn cells, and the forced-move destination cell), and records
  * a pending forced move (kind normal=forward, red=backward) carrying that N.
  */
-export function applyMagicPostMove(
+function applyMagicDicePostMove(
   prevState: GameState,
   nextState: GameState,
   ctx: MagicPostMoveContext,
@@ -578,4 +580,15 @@ export function applyMagicPostMove(
     state: { ...nextState, magicDice, magicForced },
     magicValue: value,
   };
+}
+
+/** Apply the independent Spider effect after existing post-move tool resolution. */
+export function applyMagicPostMove(
+  prevState: GameState,
+  nextState: GameState,
+  ctx: MagicPostMoveContext,
+): MagicPostMoveResult {
+  const result = applyMagicDicePostMove(prevState, nextState, ctx);
+  if (!ctx.spiderEnabled) return result;
+  return { ...result, state: applyMagicSpiderEat(result.state, ctx.pid, true) };
 }
