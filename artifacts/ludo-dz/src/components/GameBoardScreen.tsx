@@ -53,7 +53,8 @@ import { currentSpiderSpan } from '../lib/magic/magic-spider-config';
 // Static import on purpose: the spider is a two-node static marker, so its
 // code ships inside this already-loaded chunk. No lazy(), no <Suspense>, no
 // post-mount preload — nothing can pop in after the board first paints.
-import { MagicSpider } from './magic/MagicSpider';
+import { MagicSpider, cancelMagicSpider } from './magic/MagicSpider';
+import { cancelSpiderEat, playSpiderEat } from './magic/spider-eat';
 import { applyMagicGatePostMove, applyMagicPostMove, applyRedBackwardMove, computeRedBackwardTarget, resolveMagicForcedMove } from '../lib/magic/magic-post-move';
 import type { GameConfig } from './GameConfigOverlay';
 import type {
@@ -2572,6 +2573,10 @@ const PawnToken = memo(function PawnToken({
           transient landing squash/stretch — the two scales simply compose.
           Magic Mode teleports run their body animation here (see
           PAWN_TELEPORT_CSS): this group is untouched by every other system. */}
+      {/* Plain, non-Framer wrapper: the Spider eat animates ONLY this <g>, so
+          it never writes a transform Framer owns. It is keyed by the stable
+          pawn id and survives the setGame(nextState) commit unchanged. */}
+      <g data-pawn-id={pid}>
       <motion.g animate={scaleCtrl} initial={{ scale: stackScaleVal }}
         className={teleportClass ?? undefined}
         onAnimationEnd={(e) => {
@@ -2988,6 +2993,7 @@ const PawnToken = memo(function PawnToken({
         </motion.g>
       </motion.g>
       </motion.g>
+      </g>
     </motion.g>
   );
 });
@@ -5848,6 +5854,10 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   const rollingRef = useRef(false);
   const moveRecoveryTimer = useRef<NodeJS.Timeout | null>(null);
   const moveSequenceRef = useRef(0);
+  // Phase A Spider eat: one read-only landing hook per move sequence, plus a
+  // token that invalidates its deferred DOM start after any lifecycle cancel.
+  const spiderEatMoveSeqRef = useRef(0);
+  const spiderEatTokenRef = useRef(0);
   // Sequence token for a Switch landing that must wait for a gate arrival.
   const pendingSwitchArrivalRef = useRef<number | null>(null);
   // How the most recently started move resolves. Recorded by triggerMove so
@@ -7056,6 +7066,10 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     }
 
     const moveSeq = ++moveSequenceRef.current;
+    // A real new move owns the board: stop any still-running eat instantly and
+    // invalidate its deferred start. Game state/turn passing is never delayed.
+    spiderEatTokenRef.current += 1;
+    cancelSpiderEat();
     emitMagicSwitchTiming('move-start', moveSeq, { pid, forced: !!forcedMove, screenInstance: magicSwitchTestScreenIdRef.current });
     pendingSwitchArrivalRef.current = null;
     // A later move owns the visual layer. Any prior effect is reset through
@@ -7272,6 +7286,41 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     let resolvedCommitted = false;
     let visualsDone = false;
 
+    // Phase A Spider eat — READ ONLY. This runs at the same landing seam as
+    // the ordinary visuals (last hop, zero-step commit, teleport arrival),
+    // after the logical state has been resolved but without changing it. The
+    // plain <g data-pawn-id> wrapper is stable across setGame(nextState), so
+    // the deferred DOM start cannot be remounted by the commit. Fire-and-
+    // forget: no await, no state updates, and no delay to turn passing/AI.
+    const maybePlaySpiderEat = () => {
+      if (spiderEatMoveSeqRef.current === moveSeq) return;
+      const spiderCell = nextState.magicSpider?.cell;
+      if (!magicModeOn || !magicTools.spider || !spiderCell) return;
+      if (pTo < 0 || pTo >= E.TRACK_SIZE) return;
+      const landing = E.getGridPos(ps, pTo);
+      if (!landing || landing[0] !== spiderCell[0] || landing[1] !== spiderCell[1]) return;
+      const landedPiece = nextState.pieces.find(p => p.player === ps && p.index === is);
+      if (!landedPiece) return;
+      const [pawnX, pawnY] = getPieceXY(landedPiece, nextState.pieces);
+      const token = ++spiderEatTokenRef.current;
+      spiderEatMoveSeqRef.current = moveSeq;
+      requestAnimationFrame(() => {
+        if (token !== spiderEatTokenRef.current || moveSequenceRef.current !== moveSeq || document.hidden) return;
+        void playSpiderEat({
+          pawnId: pid,
+          pawnX,
+          pawnY,
+          cell: spiderCell,
+          lightBoard: boardStyle !== 'neon',
+          pawnColor: boardStyle === 'classic' ? CL_SOLID[ps as 0|1|2|3]
+            : boardStyle === 'dz' ? DZ.HOME_COLORS[ps as 0|1|2|3]
+            : boardStyle === 'normal' ? NM.HOME_COLORS[ps as 0|1|2|3]
+            : boardStyle === 'flag' ? FLAG.HOME_COLORS[ps as 0|1|2|3]
+            : E.PLAYER_NEONS[ps],
+        });
+      });
+    };
+
     // ── The commit, split in two halves ──────────────────────────────────────
     // `commitResolvedMove` is everything that must happen the instant the pawn
     // physically finishes its move: the landing-tile effects, the logical state
@@ -7313,6 +7362,9 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
 
     const finishMoveVisuals = () => {
       visualsDone = true;
+      // Spider eat is a pure visual: it observes the final cell and the just-
+      // landed pawn id, and never participates in the commit above.
+      maybePlaySpiderEat();
       // Magic gate teleport — the arrival dressing. The pawn is standing on
       // its destination by now: one flash at the landing cell, the pawn
       // scaling up from nothing, the gate's relocation cascade, and only then
@@ -7704,7 +7756,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     // timer, so the saved snapshot already carries the final state (see
     // saveGameState) for the whole sequence.
     setPieceAnims(initAnims);
-  }, [clearMoveRecoveryTimer, clearGateArrivalTimer, pawnTiming.hopMs, isClassic, unlockMoveInteraction, spawnEscapeMarker, triggerMagicReveal, magicModeOn, magicDiceOn, magicGateOn, magicSwitchOn, runGateArrivalCascade, beginMagicSwitchLanding]); // stable — reads game/isAnimating via refs
+  }, [clearMoveRecoveryTimer, clearGateArrivalTimer, pawnTiming.hopMs, isClassic, unlockMoveInteraction, spawnEscapeMarker, triggerMagicReveal, magicModeOn, magicTools, boardStyle, magicDiceOn, magicGateOn, magicSwitchOn, runGateArrivalCascade, beginMagicSwitchLanding]); // stable — reads game/isAnimating via refs
 
   // ── Piece click ───────────────────────────────────────────────────────────
   // Non-movable pawns no longer swallow the tap — their onClick now calls here
@@ -7774,6 +7826,8 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     if (typeof document === 'undefined') return undefined;
     const onHide = () => {
       setAppHidden(true);
+      spiderEatTokenRef.current += 1;
+      cancelSpiderEat();
       stopVoiceLines();
     };
     const onVisibility = () => {
@@ -7923,6 +7977,9 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   // ── Cleanup ───────────────────────────────────────────────────────────────
   useEffect(() => () => {
     rollSequenceRef.current += 1;
+    spiderEatTokenRef.current += 1;
+    // Screen teardown: stop both the eat and the Spider's inspection scheduler.
+    cancelMagicSpider();
     rollingRef.current = false;
     // Invalidate hop/arrival callbacks before a replacement screen takes over.
     moveSequenceRef.current += 1;
@@ -7954,6 +8011,14 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     clearGateRelocateTimers();
     clearSwitchRelocationVisual();
   }, [clearMoveRecoveryTimer, clearRollTimers, clearGateArrivalTimer, clearGateRelocateTimers, clearSwitchRelocationVisual]);
+
+  // Exit confirmation is a hard visual stop on every theme: a Spider eat must
+  // not keep playing behind the modal or survive a save-and-exit.
+  useEffect(() => {
+    if (!showExitConfirm) return;
+    spiderEatTokenRef.current += 1;
+    cancelSpiderEat();
+  }, [showExitConfirm]);
 
   // ── Neon only: fully pause the board while the exit modal is open ─────────
   // The modal's backdrop is intentionally semi-transparent (the board shows
@@ -8013,6 +8078,8 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   // ── Restart ───────────────────────────────────────────────────────────────
   const handleRestart = useCallback(() => {
     rollSequenceRef.current += 1;
+    spiderEatTokenRef.current += 1;
+    cancelSpiderEat();
     rollingRef.current = false;
     clearRollTimers();
     setRolling(false);
