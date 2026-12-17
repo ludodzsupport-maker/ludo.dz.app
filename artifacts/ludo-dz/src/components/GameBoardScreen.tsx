@@ -3413,6 +3413,11 @@ interface BoardSVGProps {
   // dim resting values so nothing pulses through the modal's semi-transparent
   // backdrop. Always false for Classic and DZ.
   paused?: boolean;
+  // Flag theme only: the paint-splat sound stays silent while the game is
+  // paused — exit-confirmation sheet open or the app backgrounded. The splat
+  // visuals and hop animation are unaffected; this gates audio only. (The
+  // winner case is handled next to FlagSplatLayer, from `game.winner`.)
+  splatSoundMuted?: boolean;
   // Board pawn currently carrying a capture voice line (الأكل primary or its
   // reply), or null while no capture voice is audible. See CaptureSpeakPulseTarget.
   captureSpeakPulse?: CaptureSpeakPulseTarget | null;
@@ -3456,7 +3461,7 @@ const BoardSVG = memo(function BoardSVG({
   hopBursts, onHopBurstDone, onHopStepLand,
   dustPuffs, onDustPuffDone, onDustStep,
   onDzSparkleStep,
-  boardStyle, paused, captureSpeakPulse,
+  boardStyle, paused, splatSoundMuted, captureSpeakPulse,
   escapeMarkers, onEscapeMarkerDone,
   hiddenMagicKind, magicDiceOn, magicGateOn, magicSwitchOn, switchLanding, switchTargets, switchTargetsFading, switchOrbitBackLayerRef,
   onSwitchPawnPhaseController, onSwitchSwapLift, onSwitchMarkerHandoffController,
@@ -5407,7 +5412,12 @@ const BoardSVG = memo(function BoardSVG({
           theme's sibling indexing (it counts from its own <g> to the pawns)
           stays intact. */}
       {switchTargets.length > 0 && <MagicSwitchTargetRings targets={switchTargets} fading={switchTargetsFading} />}
-      {isFlag && <FlagSplatLayer pieceAnims={pieceAnims} />}
+      {isFlag && (
+        <FlagSplatLayer
+          pieceAnims={pieceAnims}
+          soundMuted={!!splatSoundMuted || game.winner !== null}
+        />
+      )}
 
       {/* ── Pieces ── each PawnToken manages its own dual-control animation ── */}
       {renderedPiecePositions.map(({ player, index, xy: [fx, fy], stackScale, showSafeStar }) => {
@@ -8120,6 +8130,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
               onDzSparkleStep={handleDzSparkleStep}
               boardStyle={boardStyle}
               paused={exitPause}
+              splatSoundMuted={appHidden || showExitConfirm}
               captureSpeakPulse={captureSpeakPulse}
               escapeMarkers={escapeMarkers}
               onEscapeMarkerDone={removeEscapeMarker}
