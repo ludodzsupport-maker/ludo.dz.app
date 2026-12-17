@@ -3,21 +3,22 @@
 // This module answers exactly one question, pawn by pawn: "which opponent
 // pawns may the Switch swap with right now?". It is deliberately additive:
 //   • it never mutates game state and never performs a swap (that is Step 4);
-//   • it never changes magic-switch.ts — the Step 2 module keeps its own
-//     getEligibleSwitchTargets / chooseComputerSwitchTarget untouched;
 //   • it returns PAWN-level targets, because the future applySwitchSwap takes
 //     a (targetPlayer, targetIndex) pair, and because a mixed-colour stack
 //     must stay choosable even though chooseComputerSwitchTarget() skips it.
 //
-// Eligibility = the Step 2 groups (different colour, main track only, never a
-// home-lane/base/finished pawn, never a behind-start cell) PLUS an explicit
-// SAFE_SET filter, which is the engine's single source of truth for protected
-// squares. Step 2 can rely on the marker never standing on a safe cell; this
-// module states the rule outright so Step 4 inherits it without inference.
+// Eligibility is the complete rule, and it is decided ONLY by the Step 2 groups
+// in magic-switch.ts (getEligibleSwitchTargets) — every consumer (swap, human
+// highlight, bot, parity audit) reads that one list, so they can never drift:
+//   • the pawn is an opponent of the mover (never the same colour);
+//   • it is on the main track (it has left the yard), and it has NOT entered
+//     its own coloured home lane or finished;
+//   • safe cells, start cells and other players' behind-start cells are all
+//     swappable like any other track cell. The single exception is the mover's
+//     OWN behind-start cell, which the mover can never occupy on its track.
 import {
   MAIN_PATH_SIZE,
   PLAYER_STARTS,
-  SAFE_SET,
   TRACK_SIZE,
   type Piece,
 } from "../ludo-engine";
@@ -55,10 +56,10 @@ export function magicSwitchPawnTrackIndex(piece: Piece): number | null {
  * Every pawn the Switch may legally swap with, ordered deterministically:
  * groups in main-path order, then player index, then pawn index.
  *
- * A pawn is eligible when it is an opponent of the mover, stands on the shared
- * main track (so not in base, not in a home lane, not finished), does not
- * stand on a SAFE_SET square, and is not on any player's behind-start cell
- * (that last one is inherited from magic-switch.ts, which must stay as-is).
+ * A pawn is eligible when it is an opponent of the mover and stands on the
+ * shared main track (so not in base, not in a home lane, not finished). Safe
+ * and start cells are eligible; the only track cell excluded is the mover's own
+ * behind-start cell (see magic-switch.ts).
  */
 export function getEligibleSwitchPawns(
   pieces: readonly Piece[],
@@ -67,11 +68,7 @@ export function getEligibleSwitchPawns(
   const eligible: MagicSwitchEligiblePawn[] = [];
   for (const group of getEligibleSwitchTargets(pieces, moverPlayer)) {
     for (const pawn of group.pawns) {
-      const trackIndex = magicSwitchPawnTrackIndex(pawn);
-      if (trackIndex === null) continue;
-      // SAFE_SET is the engine's protected-square set: a pawn standing on a
-      // safe square can never be captured there, so it is not a fair swap.
-      if (SAFE_SET.has(trackIndex)) continue;
+      if (magicSwitchPawnTrackIndex(pawn) === null) continue;
       eligible.push({
         pid: pawnId(pawn.player, pawn.index),
         player: pawn.player,
@@ -152,9 +149,9 @@ export function pickRandomSwitchPawn(
 
 /**
  * Fixture/regression audit: the highlighted pawn set must equal the Step 2
- * groups flattened and filtered by SAFE_SET. Returns both sorted id lists plus
- * a boolean so a scenario can show PASS/FAIL if a future edit makes the two
- * drift apart.
+ * groups flattened, minus pawns that are off the main track. Returns both
+ * sorted id lists plus a boolean so a scenario can show PASS/FAIL if a future
+ * edit makes the two drift apart.
  */
 export function auditSwitchSelectionParity(
   pieces: readonly Piece[],
@@ -163,8 +160,7 @@ export function auditSwitchSelectionParity(
   const expected: string[] = [];
   for (const group of getEligibleSwitchTargets(pieces, moverPlayer)) {
     for (const pawn of group.pawns) {
-      const trackIndex = magicSwitchPawnTrackIndex(pawn);
-      if (trackIndex === null || SAFE_SET.has(trackIndex)) continue;
+      if (magicSwitchPawnTrackIndex(pawn) === null) continue;
       const id = pawnId(pawn.player, pawn.index);
       if (!expected.includes(id)) expected.push(id);
     }
