@@ -38,6 +38,19 @@ export function magicSwitchBehindStartCells(): readonly MagicSwitchCell[] {
   });
 }
 
+/**
+ * The single main-track cell a Switch swap can never reach for `moverPlayer`:
+ * that player's OWN behind-start cell. It is the square the mover would have to
+ * stand on at relPos TRACK_SIZE (its home-lane entry), so it is not on the
+ * mover's track. Returns its cell key, or null for an out-of-range player.
+ * Other players' behind-start cells are ordinary main-track cells and stay
+ * swappable.
+ */
+export function magicSwitchMoverBlockedKey(moverPlayer: number): string | null {
+  const cell = magicSwitchBehindStartCells()[moverPlayer];
+  return cell ? magicGateCellKey(cell) : null;
+}
+
 /** Legal Switch cells: gate-eligible cells minus every player's behind-start cell. */
 export function magicSwitchEligibleCells(): readonly MagicSwitchCell[] {
   const behind = new Set(magicSwitchBehindStartCells().map(magicGateCellKey));
@@ -88,9 +101,7 @@ export function getEligibleSwitchTargets(
   pieces: readonly Piece[],
   moverPlayer: number,
 ): MagicSwitchTargetGroup[] {
-  const moverBehindCells = new Set(
-    magicSwitchBehindStartCells().map(magicGateCellKey),
-  );
+  const moverBlockedKey = magicSwitchMoverBlockedKey(moverPlayer);
   const byCell = new Map<
     string,
     { cell: MagicSwitchCell; pathIndex: number; pawns: Piece[] }
@@ -107,7 +118,7 @@ export function getEligibleSwitchTargets(
     if (!cell) continue;
 
     const key = magicGateCellKey(cell);
-    if (moverBehindCells.has(key)) continue;
+    if (key === moverBlockedKey) continue;
     const pathIndex = MAIN_PATH.findIndex(
       ([row, column]) => row === cell[0] && column === cell[1],
     );
@@ -177,10 +188,7 @@ export function applySwitchSwap(
   const targetCell = getGridPos(target.player, target.relPos);
   if (!moverCell || !targetCell) return null;
 
-  const moverBehindCells = new Set(
-    magicSwitchBehindStartCells().map(magicGateCellKey),
-  );
-  if (moverBehindCells.has(magicGateCellKey(targetCell))) return null;
+  if (magicGateCellKey(targetCell) === magicSwitchMoverBlockedKey(moverPlayer)) return null;
 
   const moverDestination = magicSwitchRelPosAtCell(mover.player, targetCell);
   const targetDestination = magicSwitchRelPosAtCell(target.player, moverCell);
@@ -258,12 +266,10 @@ export function chooseComputerSwitchTarget(
 ): Piece | null {
   if (mover.relPos < 0 || mover.relPos >= TRACK_SIZE) return null;
 
-  const moverBehindCells = new Set(
-    magicSwitchBehindStartCells().map(magicGateCellKey),
-  );
+  const moverBlockedKey = magicSwitchMoverBlockedKey(mover.player);
   let best: { pawn: Piece; gain: number } | null = null;
   for (const group of groups) {
-    if (moverBehindCells.has(magicGateCellKey(group.cell))) continue;
+    if (magicGateCellKey(group.cell) === moverBlockedKey) continue;
     const moverProgressAtTarget = magicSwitchRelPosAtCell(
       mover.player,
       group.cell,
