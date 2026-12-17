@@ -51,7 +51,7 @@ import {
 } from '../lib/magic/magic-switch-selection';
 import { createMagicDicePlacements } from '../lib/magic/magic-dice';
 import { didMoveEndOnSwitchCell, pickMagicSwitchPlacement } from '../lib/magic/magic-switch';
-import { createMagicGatePlacementSafe, MAGIC_GATE_INITIAL_CELL } from '../lib/magic/magic-gate';
+import { createMagicGatePlacementSafe, MAGIC_GATE_INITIAL_CELL, relocateMagicGate } from '../lib/magic/magic-gate';
 import { resolveMagicTools, type MagicToolFlags } from '../lib/magic/magic-tools';
 import { applyMagicGatePostMove, applyMagicPostMove, applyRedBackwardMove, computeRedBackwardTarget, resolveMagicForcedMove } from '../lib/magic/magic-post-move';
 import type { GameConfig } from './GameConfigOverlay';
@@ -3264,7 +3264,7 @@ type MagicSwitchSwapLift = (
  * and does not overlap a pawn or another enabled item; the existing "never on
  * a pawn or another item" rules run in the same gate -> dice -> switch order.
  */
-function setupMagicTools(game: E.GameState, tools: MagicToolFlags): E.GameState {
+function setupMagicTools(game: E.GameState, tools: MagicToolFlags, newMatch = false): E.GameState {
   // Occupied track cells (pawns). Placement/repair must never overlap them.
   const occupiedPawnCells: [number, number][] = [];
   for (const p of game.pieces) {
@@ -3280,7 +3280,10 @@ function setupMagicTools(game: E.GameState, tools: MagicToolFlags): E.GameState 
   let magicGate: E.GameState['magicGate'];
   if (tools.gate) {
     const savedDice = tools.dice ? game.magicDice ?? [] : [];
-    magicGate = game.magicGate ?? createMagicGatePlacementSafe(game.pieces, savedDice);
+    // A new gate has no previous cell to exclude from relocation candidates.
+    magicGate = game.magicGate ?? (newMatch
+      ? relocateMagicGate({ cell: [-1, -1] }, game.pieces, null, savedDice)
+      : createMagicGatePlacementSafe(game.pieces, savedDice));
     const gateKey = cellKey(magicGate.cell);
     const onPawn = pawnKeys.has(gateKey);
     const onDie = savedDice.some(d => cellKey(d.cell) === gateKey);
@@ -5773,7 +5776,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       ? E.normalizeGameState(initialSnapshot.game, playerSlots)
       : E.createGame(config.players, config.rule === 'quick' ? 2 : 4, playerSlots);
     if (!config.magicMode) return normalized;
-    return setupMagicTools(normalized, magicTools);
+    return setupMagicTools(normalized, magicTools, !initialSnapshot?.game);
   }, [initialSnapshot, config.players, config.rule, config.magicMode, magicTools, playerSlots]);
   const [game, setGame]             = useState<E.GameState>(() => initialGame);
   const [rolling, setRolling]       = useState(false);
@@ -7910,7 +7913,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     setGateArrival(null);
     setGatePhase('idle');
     const freshGame = E.createGame(config.players, config.rule === 'quick' ? 2 : 4, playerSlots);
-    const newGame = config.magicMode ? setupMagicTools(freshGame, magicTools) : freshGame;
+    const newGame = config.magicMode ? setupMagicTools(freshGame, magicTools, true) : freshGame;
     setGame(newGame);
     dangerPiecesRef.current = getDangerSet(newGame.pieces, newGame.playerSlots);
     threatPairsRef.current = E.detectThreats(newGame.pieces);
