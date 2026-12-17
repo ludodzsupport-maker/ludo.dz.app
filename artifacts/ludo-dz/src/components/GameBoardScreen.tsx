@@ -84,6 +84,8 @@ import {
   playDzPawnMove,
   playDzWelcomeJingle,
   playIconTap,
+  playMagicGateSwallow,
+  playMagicGateTeleport,
   playNeonClick,
   playNavBack,
   playNeonDiceRoll,
@@ -93,6 +95,7 @@ import {
   playNormalDiceRoll,
   playNormalPawnMove,
   playPrimaryAction,
+  preloadMagicGateSfx,
   resumeBgmForMenu,
 } from '../lib/sound-manager';
 import { playVoiceLine, stopVoiceLines, subscribeSpeaking } from '../lib/voice-line-manager';
@@ -6419,6 +6422,15 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   // is byte-for-byte what it was before tool selection existed.
   const magicDiceOn = magicTools.dice;
   const magicGateOn = magicTools.gate;
+  // Gate teleport cues are fetched + decoded only while the gate tool is on.
+  useEffect(() => {
+    if (magicGateOn) preloadMagicGateSfx();
+  }, [magicGateOn]);
+  // The gate cues stay silent while the board is paused (exit sheet, app in the
+  // background) — the same contract as the Flag splat's soundMuted. Read through
+  // a ref so the move callbacks always see the current value.
+  const gateSoundMutedRef = useRef(false);
+  gateSoundMutedRef.current = showExitConfirm || appHidden;
   const magicSwitchOn = magicTools.switch;
   const magicSwitchDebugEnabled = MAGIC_SWITCH_TIMING_ENABLED && magicSwitchDebugGeometry;
   // Fixture-only slow-motion multiplier is sanitized above and hard-coded to
@@ -7165,6 +7177,9 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     // interrupted/missed callback can never replay a stage twice.
     let resolvedCommitted = false;
     let visualsDone = false;
+    // Gate cues: each plays at most once per teleport, however the callbacks fire.
+    let swallowCuePlayed = false;
+    let arrivalCuePlayed = false;
 
     // ── The commit, split in two halves ──────────────────────────────────────
     // `commitResolvedMove` is everything that must happen the instant the pawn
@@ -7218,6 +7233,10 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
         gateAwaitingArrivalRef.current = false;
         setGateSwallow(null);
         setGateArrival({ ...arrival, id: Date.now() });
+        if (!arrivalCuePlayed) {
+          arrivalCuePlayed = true;
+          if (!gateSoundMutedRef.current && !nextState.winner) playMagicGateTeleport();
+        }
         // Always restart the relocation cascade from the arriving end: on a
         // normal run this continues the fade-out begun at the gate, and on a
         // re-commit (exit modal closed mid-teleport) it is what brings a
@@ -7565,6 +7584,10 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
         gateAwaitingArrivalRef.current = true;
         setGatePhase('out');
         setGateSwallow({ x: gateReturnToX, y: gateReturnToY, id: Date.now() });
+        if (!swallowCuePlayed) {
+          swallowCuePlayed = true;
+          if (!gateSoundMutedRef.current && !nextState.winner) playMagicGateSwallow();
+        }
         setPieceAnims(prev => ({
           ...prev,
           // Drop any stale arrival flag HERE (never from the normal init path,
