@@ -1,5 +1,5 @@
-import { useId, useState } from "react";
-import { motion, AnimatePresence, type MotionProps } from "framer-motion";
+import { useId, useRef, useState } from "react";
+import { motion, AnimatePresence, useReducedMotion, type MotionProps } from "framer-motion";
 import { RotateCcw, X, Check } from "lucide-react";
 import { playIconTap, playNavBack, playSelection, playStartPress, playToggleClick } from "../lib/sound-manager";
 import { supportsDvh } from "../lib/utils";
@@ -580,6 +580,14 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
   const [teamAttack,   setTeamAttack]   = useState(false);
   const [turnPass,     setTurnPass]     = useState(true);
   const [magicMode, setMagicMode] = useState(false);
+  const [magicCardGrouped, setMagicCardGrouped] = useState(false);
+  const [magicDialogOffset, setMagicDialogOffset] = useState(0);
+  const [magicDialogMaxHeight, setMagicDialogMaxHeight] = useState<number | null>(null);
+  const settingsOverlayRef = useRef<HTMLDivElement | null>(null);
+  const settingsPanelRef = useRef<HTMLDivElement | null>(null);
+  const magicDialogBaseHeightRef = useRef<number | null>(null);
+  const magicDialogBaseTopRef = useRef<number | null>(null);
+  const reduceMagicMotion = useReducedMotion() ?? false;
   // Per-tool Magic Mode switches. Default: all three tools active the moment
   // Magic Mode is turned on (same as before tool selection existed). The last
   // active switch cannot be turned off while Magic Mode is on — the player
@@ -608,7 +616,29 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
   // active (identical to how Magic Mode behaved before tool selection).
   const toggleMagicMode = (next: boolean) => {
     setMagicMode(next);
-    if (next) setMagicTools(ALL_MAGIC_TOOLS);
+    if (next) {
+      const panel = settingsPanelRef.current;
+      const overlay = settingsOverlayRef.current;
+      if (panel && overlay) {
+        if (!panel.querySelector(".gco-magic-tool-list")) {
+          const panelRect = panel.getBoundingClientRect();
+          magicDialogBaseHeightRef.current = panelRect.height;
+          magicDialogBaseTopRef.current = panelRect.top;
+        }
+        const baseHeight = magicDialogBaseHeightRef.current ?? panel.getBoundingClientRect().height;
+        const baseTop = magicDialogBaseTopRef.current ?? panel.getBoundingClientRect().top;
+        // Keep the header anchored while the centered dialog grows. If the new
+        // card would run past the viewport, cap the panel so its body can scroll.
+        const maxHeight = Math.max(0, Math.min(overlay.clientHeight, window.innerHeight - baseTop));
+        setMagicDialogMaxHeight(maxHeight);
+        const availableGrowth = Math.max(0, Math.min(175, maxHeight - baseHeight));
+        setMagicDialogOffset(availableGrowth / 2);
+      }
+      setMagicTools(ALL_MAGIC_TOOLS);
+      setMagicCardGrouped(true);
+    } else {
+      setMagicDialogOffset(0);
+    }
   };
   // Magic Mode start payload: the selection is only sent while Magic Mode is
   // on, and only when a tool was actually switched off (an all-active match
@@ -828,7 +858,18 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
               return (
                 <motion.button
                   key={r.id}
-                  onClick={() => { playSelection(); setRule(r.id); if (r.id === "teamup") setShowSettings(true); }}
+                  onClick={() => {
+                    playSelection();
+                    setRule(r.id);
+                    if (r.id === "teamup") {
+                      setMagicDialogOffset(0);
+                      setMagicDialogMaxHeight(null);
+                      setMagicCardGrouped(magicMode);
+                      magicDialogBaseHeightRef.current = null;
+                      magicDialogBaseTopRef.current = null;
+                      setShowSettings(true);
+                    }
+                  }}
                   whileHover={{ scale: 1.04, y: -3 }}
                   whileTap={{ scale: 0.96 }}
                   className="flex-1 relative rounded-2xl overflow-hidden flex flex-col items-center pt-4 pb-3 px-2 gap-0"
@@ -1200,6 +1241,7 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
         <AnimatePresence>
           {showSettings && (
             <motion.div
+              ref={settingsOverlayRef}
               className="absolute inset-0 z-50 flex items-center px-5"
               style={{ background: "rgba(4,6,20,0.72)", backdropFilter: "blur(6px)", borderRadius: "28px 28px 0 0" }}
               initial={{ opacity: 0 }}
@@ -1209,11 +1251,20 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
               onClick={() => { playNavBack(); setShowSettings(false); }}
             >
               <motion.div
+                className="w-full"
+                initial={false}
+                animate={{ y: magicDialogOffset }}
+                transition={reduceMagicMotion
+                  ? { duration: 0 }
+                  : { duration: 0.3, ease: [0.4, 0, 0.2, 1] }}
+              >
+              <motion.div
+                ref={settingsPanelRef}
                 className="w-full rounded-3xl overflow-hidden flex flex-col"
                 style={{
                   background: "linear-gradient(145deg,#12082c 0%,#200010 100%)",
                   boxShadow: "0 24px 64px rgba(0,0,0,0.80), 0 0 0 1px rgba(255,255,255,0.09)",
-                  maxHeight: "100%",
+                  maxHeight: magicDialogMaxHeight ?? "100%",
                 }}
                 initial={{ opacity: 0, scale: 0.93, y: 18 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -1308,9 +1359,10 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
                   {/* Magic Mode — when enabled, this row heads the single grouped tool card. */}
                   <div
                     className="gco-magic-tools-group"
-                    style={magicMode ? {
+                    style={magicCardGrouped ? {
                       display: "flex",
                       flexDirection: "column",
+                      flexShrink: 0,
                       overflow: "hidden",
                       borderRadius: "16px",
                       background: "linear-gradient(145deg,#1c0008 0%,#2a0012 100%)",
@@ -1318,12 +1370,12 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
                     } : { display: "contents" }}
                   >
                     <motion.div
-                      className={`flex items-center gap-3.5 px-4 py-3.5${magicMode ? " gco-magic-card-header" : " rounded-2xl"}`}
+                      className={`flex items-center gap-3.5 px-4 py-3.5${magicCardGrouped ? " gco-magic-card-header" : " rounded-2xl"}`}
                       style={{
-                        background: magicMode ? "transparent" : "linear-gradient(145deg,#1c0008 0%,#2a0012 100%)",
-                        border: magicMode ? undefined : "1px solid rgba(255,255,255,0.08)",
+                        background: magicCardGrouped ? "transparent" : "linear-gradient(145deg,#1c0008 0%,#2a0012 100%)",
+                        border: magicCardGrouped ? undefined : "1px solid rgba(255,255,255,0.08)",
                         boxShadow: "none",
-                        transition: magicMode ? "none" : "border-color 0.22s, box-shadow 0.22s",
+                        transition: magicCardGrouped ? "none" : "border-color 0.22s, box-shadow 0.22s",
                       }}
                       whileTap={{ scale: 0.987 }}
                       onClick={() => { const next = !magicMode; playToggleClick(next); toggleMagicMode(next); }}
@@ -1343,8 +1395,28 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
                       <ConfigToggle value={magicMode} onChange={toggleMagicMode} neon={RULES[2].neon}/>
                     </motion.div>
 
-                    {magicMode && (
-                      <div className="gco-magic-tool-list">
+                    <AnimatePresence
+                      initial={false}
+                      onExitComplete={() => {
+                        if (!magicMode) {
+                          setMagicCardGrouped(false);
+                          setMagicDialogMaxHeight(null);
+                          magicDialogBaseHeightRef.current = null;
+                          magicDialogBaseTopRef.current = null;
+                        }
+                      }}
+                    >
+                      {magicMode && (
+                        <motion.div
+                          className="gco-magic-tool-list"
+                          initial={{ height: 0 }}
+                          animate={{ height: "auto" }}
+                          exit={{ height: 0 }}
+                          transition={reduceMagicMotion
+                            ? { duration: 0 }
+                            : { duration: 0.3, ease: [0.4, 0, 0.2, 1] }}
+                          style={{ overflow: "hidden" }}
+                        >
                         {([
                           { key: "dice",   label: t.magicDice,   icon: <MagicDiceIcon/> },
                           { key: "gate",   label: t.magicGate,   icon: <MagicGateIcon/> },
@@ -1397,11 +1469,13 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
                             </motion.div>
                           );
                         })}
-                      </div>
-                    )}
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
                   </div>
 
                 </div>
+              </motion.div>
               </motion.div>
             </motion.div>
           )}
