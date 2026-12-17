@@ -1200,8 +1200,8 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
         <AnimatePresence>
           {showSettings && (
             <motion.div
-              className="absolute inset-0 z-50 flex items-center px-5"
-              style={{ background: "rgba(4,6,20,0.72)", backdropFilter: "blur(6px)", borderRadius: "28px 28px 0 0" }}
+              className="absolute inset-0 z-50 grid items-start px-5"
+              style={{ gridTemplateRows: "max(0px, calc(50% - 150px)) minmax(0, 1fr)", background: "rgba(4,6,20,0.72)", backdropFilter: "blur(6px)", borderRadius: "28px 28px 0 0" }}
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
@@ -1213,6 +1213,7 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
                 style={{
                   background: "linear-gradient(145deg,#12082c 0%,#200010 100%)",
                   boxShadow: "0 24px 64px rgba(0,0,0,0.80), 0 0 0 1px rgba(255,255,255,0.09)",
+                  gridRow: 2,
                   maxHeight: "100%",
                 }}
                 initial={{ opacity: 0, scale: 0.93, y: 18 }}
@@ -1248,7 +1249,7 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
 
                   {/* Team Attack */}
                   <motion.div
-                    className="flex items-center gap-3.5 px-4 py-3.5 rounded-2xl"
+                    className="flex flex-shrink-0 items-center gap-3.5 px-4 py-3.5 rounded-2xl"
                     style={{
                       background: "linear-gradient(145deg,#1c0008 0%,#2a0012 100%)",
                       border: `1px solid ${teamAttack ? `${RULES[2].neon}50` : "rgba(255,255,255,0.08)"}`,
@@ -1277,7 +1278,7 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
 
                   {/* Turn Pass */}
                   <motion.div
-                    className="flex items-center gap-3.5 px-4 py-3.5 rounded-2xl"
+                    className="flex flex-shrink-0 items-center gap-3.5 px-4 py-3.5 rounded-2xl"
                     style={{
                       background: "linear-gradient(145deg,#1c0008 0%,#2a0012 100%)",
                       border: `1px solid ${turnPass ? `${RULES[2].neon}50` : "rgba(255,255,255,0.08)"}`,
@@ -1308,24 +1309,18 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
                   {/* Magic Mode — when enabled, this row heads the single grouped tool card. */}
                   <div
                     className="gco-magic-tools-group"
-                    style={magicMode ? {
+                    style={{
                       display: "flex",
                       flexDirection: "column",
+                      flexShrink: 0,
                       overflow: "hidden",
                       borderRadius: "16px",
                       background: "linear-gradient(145deg,#1c0008 0%,#2a0012 100%)",
-                      border: `1px solid ${RULES[2].neon}45`,
-                    } : { display: "contents" }}
+                      border: `1px solid ${magicMode ? `${RULES[2].neon}45` : "rgba(255,255,255,0.08)"}`,
+                    }}
                   >
                     <motion.div
-                      className={`flex items-center gap-3.5 px-4 py-3.5${magicMode ? " gco-magic-card-header" : " rounded-2xl"}`}
-                      style={{
-                        background: magicMode ? "transparent" : "linear-gradient(145deg,#1c0008 0%,#2a0012 100%)",
-                        border: magicMode ? undefined : "1px solid rgba(255,255,255,0.08)",
-                        boxShadow: "none",
-                        transition: magicMode ? "none" : "border-color 0.22s, box-shadow 0.22s",
-                      }}
-                      whileTap={{ scale: 0.987 }}
+                      className={`gco-magic-card-header flex items-center gap-3.5 px-4 py-3.5${magicMode ? " is-open" : ""}`}
                       onClick={() => { const next = !magicMode; playToggleClick(next); toggleMagicMode(next); }}
                     >
                       <div
@@ -1343,7 +1338,7 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
                       <ConfigToggle value={magicMode} onChange={toggleMagicMode} neon={RULES[2].neon}/>
                     </motion.div>
 
-                    {magicMode && (
+                    <div className={`gco-magic-tool-fold${magicMode ? " is-open" : ""}`} inert={!magicMode}>
                       <div className="gco-magic-tool-list">
                         {([
                           { key: "dice",   label: t.magicDice,   icon: <MagicDiceIcon/> },
@@ -1398,7 +1393,7 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
                           );
                         })}
                       </div>
-                    )}
+                    </div>
                   </div>
 
                 </div>

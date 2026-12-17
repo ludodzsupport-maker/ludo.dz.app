@@ -181,22 +181,44 @@
   }
 }
 
-/* The Magic Mode sub-options are one quiet, accent-bound card. These rules are
-   activated only while Magic Mode is on; display: contents keeps the off row's
-   existing layout and paint unchanged. */
+/* The header keeps its dimensions while the contained list unfolds below it. */
 .gco-magic-card-header {
-  border: 0;
-  border-block-end: 1px solid rgba(255, 40, 85, 0.24);
+  position: relative;
   border-radius: 15px 15px 0 0;
 }
 
+.gco-magic-card-header.is-open::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 1px;
+  background: rgba(255, 40, 85, 0.24);
+  pointer-events: none;
+}
+
+.gco-magic-tool-fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gco-magic-tool-fold.is-open {
+  grid-template-rows: 1fr;
+}
+
 .gco-magic-tool-list {
+  min-height: 0;
+  max-height: min(232px, 30dvh);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   display: flex;
   flex-direction: column;
 }
 
 .gco-magic-tool-row {
   position: relative;
+  flex-shrink: 0;
   display: grid;
   grid-template-columns: 36px minmax(0, 1fr) 46px;
   align-items: center;
