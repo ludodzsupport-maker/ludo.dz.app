@@ -1,0 +1,62 @@
+{
+  "title": "Magic Mode gate teleport: swallow + arrival",
+  "outputFiles": [
+    "artifacts/ludo-dz/public/sounds/magic-gate-swallow.wav",
+    "artifacts/ludo-dz/public/sounds/magic-gate-teleport.wav"
+  ],
+  "shippedFormat": "RIFF/WAVE, PCM 16-bit, mono, 22050 Hz",
+  "measuredFiles": {
+    "magic-gate-swallow.wav": {
+      "bytes": 14156,
+      "durationSeconds": 0.32,
+      "peakDbfs": -3.0,
+      "truePeakDbfs": -2.44,
+      "clippedSamples": 0,
+      "activeRmsDbfs": -16.9,
+      "spectralCentroidHz": 2311,
+      "energyAbove8kHzPercent": 1.56,
+      "upperMidsEnergy2to6kHzPercent": 39.1,
+      "longestHeldPitchMs": { "autocorr": 32.5, "spectral": 35.0 },
+      "edges": { "firstSample": 0, "lastSample": 0, "maxStepFirst3msDbfs": -6.6, "maxStepLast3msDbfs": -58.5 }
+    },
+    "magic-gate-teleport.wav": {
+      "bytes": 19448,
+      "durationSeconds": 0.44,
+      "peakDbfs": -3.0,
+      "truePeakDbfs": -2.84,
+      "clippedSamples": 0,
+      "activeRmsDbfs": -15.9,
+      "spectralCentroidHz": 2536,
+      "energyAbove8kHzPercent": 0.34,
+      "upperMidsEnergy2to6kHzPercent": 58.3,
+      "longestHeldPitchMs": { "autocorr": 0.0, "spectral": 47.5 },
+      "edges": { "firstSample": 0, "lastSample": 0, "maxStepFirst3msDbfs": -13.7, "maxStepLast3msDbfs": -38.4 }
+    }
+  },
+  "comparison": {
+    "note": "rejected v1/v2 were NOT in the repo or its git history; the stand-ins below are reconstructions from the written descriptions (tools outside the repo), for numeric baseline only",
+    "rejectedV1SustainedFifthStandIn": { "centroidHz": 625, "energyAbove8kHzPercent": 0.0, "longestHeldPitchMs": 450 },
+    "rejectedV2FilteredNoiseStandIn": { "centroidHz": 2136, "energyAbove8kHzPercent": 5.12, "upperMidsEnergy2to6kHzPercent": 23.9 },
+    "existingEffects": {
+      "pop-d.wav": { "centroidHz": 371, "activeRmsDbfs": -10.0, "longestHeldPitchMs": 45.0 },
+      "pop-z.wav": { "centroidHz": 324, "activeRmsDbfs": -15.3, "longestHeldPitchMs": 237.5 },
+      "flag-paint-splat.wav": { "centroidHz": 987, "activeRmsDbfs": -19.8, "longestHeldPitchMs": 30.0 }
+    }
+  },
+  "design": {
+    "shared": "inharmonic FM ratio sqrt(2), 47 Hz wobble on the FM index, no noise, no sustained notes",
+    "swallow": "exponential FM zap 3400 -> 190 Hz over 0.32 s, index 6 decaying, 0.618 ring-mod buzz, 1.2 ms attack, thunk 118 -> 40 Hz at 0.245 s (level 0.2)",
+    "teleport": "FM zip 600 -> 4400 Hz (u^0.55), 7.5 Hz flanger on zip+sparkles, three bell grains (1.59x partial) that chirp upward, blip 2500 -> 1450 Hz at 0.355 s"
+  },
+  "inEngine": {
+    "levelConstants": { "MAGIC_GATE_SWALLOW_LEVEL": 0.4, "MAGIC_GATE_TELEPORT_LEVEL": 0.4 },
+    "expectedPeakDbfs": -11.0,
+    "method": "arithmetic only (file peak -3 dBFS + 20*log10(0.4)); not measured in a browser"
+  },
+  "headlessVerification": {
+    "typecheck": "pass",
+    "build": "pass (both WAVs present in build output)",
+    "lazyLoad": "not verified: a headless run did not reach the board with Magic Mode on, so no fetch was observed",
+    "triggerTiming": "not verified in a browser: no gate teleport was produced in a headless game"
+  }
+}
