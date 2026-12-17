@@ -185,6 +185,7 @@ export function isSoundEnabled(): boolean {
  */
 export function setSoundEnabled(enabled: boolean): void {
   soundEnabled = enabled;
+  if (!enabled) stopMagicGateSounds();
   if (typeof window === "undefined") return;
   try {
     window.localStorage.setItem(STORAGE_KEY, enabled ? "1" : "0");
@@ -2860,3 +2861,174 @@ export function releaseBubblePops(): void {
     delete bubblePopLoads[letter];
   }
 }
+
+// ── Magic Mode Teleport gate cues ─────────────────────────────────────────────
+// Two sample-exact, offline-rendered mono WAVs (44.1 kHz, 16-bit PCM, peak
+// −3 dBFS, same format as flag-paint-splat.wav and pop-d/z.wav):
+//   - magic-gate-swallow.wav  (300 ms): dark inward suction pull, main collapse
+//     at 230 ms (matching SWALLOW_MS / .pawn-tp-swallow) with a soft 70 ms
+//     bridging tail.
+//   - magic-gate-teleport.wav (480 ms): matching cosmic whoosh/shimmer resolving
+//     with a soft arrival (matching GateArrivalFX 460 ms / .pawn-tp-arrive 330 ms).
+//
+// Replacing either sound needs no code change — overwrite the file under
+// `artifacts/ludo-dz/public/sounds/` keeping the same name (or update the path
+// below). Regenerate with `node tools/audio/magic-gate-teleport/generate.mjs`.
+type MagicGateSoundKind = "swallow" | "teleport";
+
+const MAGIC_GATE_SOUND_FILES: Record<MagicGateSoundKind, string> = {
+  swallow: "sounds/magic-gate-swallow.wav",
+  teleport: "sounds/magic-gate-teleport.wav",
+};
+
+// Relative playback gain applied on top of the −3 dBFS normalised WAV files.
+// Adjust these two constants to rebalance the gate sounds against hops,
+// captures, and voice commentary (voice ducking applies automatically through
+// the shared `getSfxDestination` bus).
+const MAGIC_GATE_SOUND_LEVELS: Record<MagicGateSoundKind, number> = {
+  swallow: 0.38,
+  teleport: 0.42,
+};
+
+// Crossfade the swallow's soft bridging tail out as teleport starts so the two
+// files weld into one continuous event with no click or low-end overlap.
+const MAGIC_GATE_HANDOFF_FADE_SEC = 0.045;
+// Short click-free ramp used when cancelling an active gate cue (pause/hide/win/restart).
+const MAGIC_GATE_STOP_FADE_SEC = 0.018;
+// Drop a deferred cue if a suspended AudioContext only unlocked long after the
+// visual trigger (prevents a stale teleport sound playing seconds late).
+const MAGIC_GATE_MAX_STALE_MS = 120;
+
+const magicGateBuffers: Partial<Record<MagicGateSoundKind, AudioBuffer>> = {};
+const magicGateLoads: Partial<Record<MagicGateSoundKind, Promise<AudioBuffer | null>>> = {};
+const magicGateVoices: Partial<Record<MagicGateSoundKind, { source: AudioBufferSourceNode; gain: GainNode }>> = {};
+let magicGateStopGeneration = 0;
+
+function loadMagicGateBuffer(kind: MagicGateSoundKind, context: AudioContext): Promise<AudioBuffer | null> {
+  const cached = magicGateBuffers[kind];
+  if (cached) return Promise.resolve(cached);
+  const inFlight = magicGateLoads[kind];
+  if (inFlight) return inFlight;
+
+  const base = typeof import.meta !== "undefined" && import.meta.env?.BASE_URL ? import.meta.env.BASE_URL : "/";
+  const promise = fetch(`${base}${MAGIC_GATE_SOUND_FILES[kind]}`)
+    .then((response) => {
+      if (!response.ok) throw new Error(`magic gate ${kind} fetch failed: ${response.status}`);
+      return response.arrayBuffer();
+    })
+    .then((data) => context.decodeAudioData(data))
+    .then((buffer) => {
+      magicGateBuffers[kind] = buffer;
+      return buffer;
+    })
+    .catch(() => {
+      // Missing/undecodable audio fails silently; clear the slot so a later
+      // match can retry without sticking.
+      delete magicGateLoads[kind];
+      return null;
+    });
+
+  magicGateLoads[kind] = promise;
+  return promise;
+}
+
+function fadeOutMagicGateVoice(kind: MagicGateSoundKind, context: AudioContext | null, fadeSec: number): void {
+  const voice = magicGateVoices[kind];
+  if (!voice) return;
+  delete magicGateVoices[kind];
+  try {
+    if (context && context.state === "running" && fadeSec > 0) {
+      const now = context.currentTime;
+      const current = Math.max(0.0001, voice.gain.gain.value);
+      voice.gain.gain.cancelScheduledValues(now);
+      voice.gain.gain.setValueAtTime(current, now);
+      voice.gain.gain.linearRampToValueAtTime(0.0001, now + fadeSec);
+      voice.source.stop(now + fadeSec);
+    } else {
+      voice.source.stop();
+      voice.source.disconnect();
+      voice.gain.disconnect();
+    }
+  } catch {
+    try { voice.source.disconnect(); } catch { /* already disconnected */ }
+    try { voice.gain.disconnect(); } catch { /* already disconnected */ }
+  }
+}
+
+function playMagicGateSound(kind: MagicGateSoundKind): void {
+  if (!soundEnabled) return;
+  const generation = magicGateStopGeneration;
+  const requestedAt = typeof performance === "undefined" ? Date.now() : performance.now();
+
+  playSynthCue((context, now) => {
+    if (!soundEnabled || generation !== magicGateStopGeneration) return;
+    const elapsedMs = (typeof performance === "undefined" ? Date.now() : performance.now()) - requestedAt;
+    if (elapsedMs > MAGIC_GATE_MAX_STALE_MS) return;
+
+    const buffer = magicGateBuffers[kind];
+    if (!buffer) {
+      // Not decoded yet — trigger a background load for the next gate event
+      // without delaying the animation.
+      void loadMagicGateBuffer(kind, context);
+      return;
+    }
+
+    fadeOutMagicGateVoice(kind, context, MAGIC_GATE_STOP_FADE_SEC);
+    if (kind === "teleport") {
+      fadeOutMagicGateVoice("swallow", context, MAGIC_GATE_HANDOFF_FADE_SEC);
+    }
+
+    const level = MAGIC_GATE_SOUND_LEVELS[kind];
+    const gain = context.createGain();
+    gain.gain.value = level;
+    gain.gain.setValueAtTime(level, now);
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    source.connect(gain).connect(getSfxDestination(context));
+    source.onended = () => {
+      if (magicGateVoices[kind]?.source === source) delete magicGateVoices[kind];
+      try { source.disconnect(); } catch { /* already disconnected */ }
+      try { gain.disconnect(); } catch { /* already disconnected */ }
+    };
+    magicGateVoices[kind] = { source, gain };
+    source.start(now);
+  });
+}
+
+/**
+ * Fetches and decodes both Teleport gate cues once. Called only when
+ * `GameBoardScreen` mounts with Magic Mode active and the gate tool enabled —
+ * never at app start, never on non-Magic matches, and never from setup previews.
+ * Fire-and-forget: never awaited, never throws.
+ */
+export function preloadMagicGateSounds(): void {
+  if (magicGateBuffers.swallow && magicGateBuffers.teleport) return;
+  const context = getSynthAudioContext();
+  if (!context) return;
+  void loadMagicGateBuffer("swallow", context);
+  void loadMagicGateBuffer("teleport", context);
+}
+
+/** Plays the Teleport gate's dark swallow/pull cue once via the shared SFX bus. */
+export function playMagicGateSwallow(): void {
+  playMagicGateSound("swallow");
+}
+
+/** Plays the Teleport gate's cosmic teleport/arrival cue and crossfades any swallow tail. */
+export function playMagicGateTeleport(): void {
+  playMagicGateSound("teleport");
+}
+
+/**
+ * Soft-stops any currently playing Teleport gate cue and invalidates any
+ * pending deferred start. Called on pause, app hide, victory, restart, mute,
+ * and board unmount. Safe O(1) no-op when no gate sound is active.
+ */
+export function stopMagicGateSounds(): void {
+  magicGateStopGeneration += 1;
+  if (!magicGateVoices.swallow && !magicGateVoices.teleport) return;
+  const context = synthAudioContext;
+  fadeOutMagicGateVoice("swallow", context, MAGIC_GATE_STOP_FADE_SEC);
+  fadeOutMagicGateVoice("teleport", context, MAGIC_GATE_STOP_FADE_SEC);
+}
+

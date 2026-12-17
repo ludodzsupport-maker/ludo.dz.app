@@ -1,0 +1,93 @@
+{
+  "generatedAt": "2026-12-17",
+  "generator": "tools/audio/magic-gate-teleport/generate.mjs",
+  "outputs": {
+    "swallow": "artifacts/ludo-dz/public/sounds/magic-gate-swallow.wav",
+    "teleport": "artifacts/ludo-dz/public/sounds/magic-gate-teleport.wav"
+  },
+  "format": {
+    "container": "WAV (RIFF/WAVE)",
+    "encoding": "16-bit signed PCM",
+    "channels": 1,
+    "sampleRate": 44100,
+    "normalisedPeakDbfs": -3.0
+  },
+  "seeds": {
+    "swallow": 202612171,
+    "teleport": 202612172
+  },
+  "hashesMd5": {
+    "swallow": "b04b4d96c91ec3f2cc86e0c228f59864",
+    "teleport": "d556d142a20691b2612f5b12bea49d73"
+  },
+  "design": {
+    "harmonicFamily": "D open fifth / add9 (D2 73.42, D3 146.83, A3 220, D4 293.66, A4 440, D5 587.33, E5 659.25, A5 880, D6 1174.66 Hz)",
+    "swallow": "300 ms reverse-swell gravity-well plunge (260->96->84 Hz core + darkening octave + fifth, 146.8->73.4 Hz sub, closing dual-bandpass + lowpass pink-noise vortex with subtle 13->29 Hz spiral AM, falling D5/A5 whisper). HPF 72 Hz, LPF 2300 Hz, 11 ms fade-in, 24 ms fade-out. Main pinch lands at 232 ms (SWALLOW_MS = 230 ms) with a soft 230-300 ms bridging tail.",
+    "teleport": "480 ms cosmic continuation: upward warp release (146.8->440 Hz + octave-down + fifth), opening/exhaling dual-bandpass pink-noise whoosh, velvety detuned pure-sine shimmer halo (<= 1319 Hz), and cushioned A3->D3 arrival resolve + soft lowpass landing puff. HPF 76 Hz, LPF 2900 Hz, 8 ms fade-in, 42 ms fade-out.",
+    "handoff": "Two separate files triggered from onLastHop (t=0) and finishMoveVisuals (t=SWALLOW_MS=230 ms). sound-manager.ts crossfades swallow's remaining tail down over 45 ms when teleport starts."
+  },
+  "measuredFiles": {
+    "swallow": {
+      "bytes": 26504,
+      "durationSeconds": 0.3,
+      "peakDbfs": -3.0,
+      "approxTruePeakDbfs": -3.0,
+      "rmsDbfs": -15.63,
+      "dcOffset": 0,
+      "leadingSilenceSeconds": 0.0005,
+      "spectralCentroidHz": 399,
+      "energyBelow60HzPercent": 0.18,
+      "energyAbove4kHzPercent": 0.01,
+      "energyAbove6kHzPercent": 0
+    },
+    "teleport": {
+      "bytes": 42380,
+      "durationSeconds": 0.48,
+      "peakDbfs": -3.0,
+      "approxTruePeakDbfs": -3.0,
+      "rmsDbfs": -18.09,
+      "dcOffset": 0,
+      "leadingSilenceSeconds": 0.0005,
+      "spectralCentroidHz": 629,
+      "energyBelow60HzPercent": 0.03,
+      "energyAbove4kHzPercent": 0.08,
+      "energyAbove6kHzPercent": 0.01
+    }
+  },
+  "inEngineLevels": {
+    "note": "Measured in headless Chromium OfflineAudioContext via real sound-manager.ts exports with SFX_DUCK_LEVEL = 0.28 for ducked runs.",
+    "gainInCode": {
+      "swallow": 0.38,
+      "teleport": 0.42
+    },
+    "handoffFadeSeconds": 0.045,
+    "stopFadeSeconds": 0.018,
+    "swallowPeakDbfs": -11.4,
+    "swallowMax25msRmsDbfs": -19.79,
+    "teleportPeakDbfs": -10.54,
+    "teleportMax25msRmsDbfs": -18.85,
+    "combined230msPeakDbfs": -10.54,
+    "combined230msMaxSampleDeltaAtSeam": 0.00194,
+    "duckedSwallowPeakDbfs": -22.46,
+    "duckedTeleportPeakDbfs": -21.59,
+    "stoppedAt100msTailRmsDbfs": -240,
+    "mutedPeakDbfs": -240,
+    "stacks": {
+      "dzHopPlusSwallowPeakDbfs": -7.64,
+      "flagHopPlusSplatPlusSwallowPeakDbfs": -8.44,
+      "classicHopPlusSwallowPeakDbfs": -10.31,
+      "neonHopPlusSwallowPeakDbfs": -11.4
+    },
+    "references": {
+      "neonHopPeakDbfs": -26.02,
+      "neonDicePeakDbfs": -17.73,
+      "neonWelcomePeakDbfs": -13.07,
+      "flagSplatPeakDbfs": -11.62,
+      "classicHopPeakDbfs": -10.6,
+      "normalHopPeakDbfs": -10.18,
+      "normalCapturePeakDbfs": -8.49,
+      "classicCapturePeakDbfs": -8.13,
+      "dzHopPeakDbfs": -7.77
+    }
+  }
+}

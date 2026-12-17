@@ -84,6 +84,8 @@ import {
   playDzPawnMove,
   playDzWelcomeJingle,
   playIconTap,
+  playMagicGateSwallow,
+  playMagicGateTeleport,
   playNeonClick,
   playNavBack,
   playNeonDiceRoll,
@@ -93,7 +95,9 @@ import {
   playNormalDiceRoll,
   playNormalPawnMove,
   playPrimaryAction,
+  preloadMagicGateSounds,
   resumeBgmForMenu,
+  stopMagicGateSounds,
 } from '../lib/sound-manager';
 import { playVoiceLine, stopVoiceLines, subscribeSpeaking } from '../lib/voice-line-manager';
 import type { SpeakingKind, SpeakingState } from '../lib/voice-line-manager';
@@ -6427,6 +6431,17 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     if (!magicSwitchOn) return;
     void preloadMagicSwitchLandingFX().catch(() => {});
   }, [magicSwitchOn]);
+  // Lazy-load the Teleport gate's two WAV cues only when a match actually runs
+  // with Magic Mode on and the gate tool enabled (never from setup previews or
+  // non-Magic matches). Preloading here keeps the very first trigger instant.
+  useEffect(() => {
+    if (!magicGateOn) return;
+    preloadMagicGateSounds();
+  }, [magicGateOn]);
+  useEffect(() => {
+    if (!magicGateOn) return;
+    if (appHidden || showExitConfirm) stopMagicGateSounds();
+  }, [magicGateOn, appHidden, showExitConfirm]);
   const magicRevealController = useMagicDieReveal({
     magicMode: magicDiceOn,
     placements: game.magicDice,
@@ -6438,8 +6453,12 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   // without needing to be recreated on every render.
   const gameRef        = useRef(game);
   const isAnimatingRef = useRef(isAnimating);
+  const appHiddenRef = useRef(appHidden);
+  const showExitConfirmRef = useRef(showExitConfirm);
   gameRef.current        = game;
   isAnimatingRef.current = isAnimating;
+  appHiddenRef.current   = appHidden;
+  showExitConfirmRef.current = showExitConfirm;
   // isHumanTurn is derived further down; this ref lets the stable selection
   // callback read it without being recreated (it must stay identity-stable for
   // the FX run it is handed to).
@@ -7165,6 +7184,15 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     // interrupted/missed callback can never replay a stage twice.
     let resolvedCommitted = false;
     let visualsDone = false;
+    let swallowSoundPlayed = false;
+    let teleportSoundPlayed = false;
+    const canPlayMagicGateSound = () =>
+      magicGateOn
+      && !appHiddenRef.current
+      && !showExitConfirmRef.current
+      && (typeof document === 'undefined' || document.visibilityState !== 'hidden')
+      && gameRef.current.winner === null
+      && nextState.winner === null;
 
     // ── The commit, split in two halves ──────────────────────────────────────
     // `commitResolvedMove` is everything that must happen the instant the pawn
@@ -7206,6 +7234,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     };
 
     const finishMoveVisuals = () => {
+      const alreadyDone = visualsDone;
       visualsDone = true;
       // Magic gate teleport — the arrival dressing. The pawn is standing on
       // its destination by now: one flash at the landing cell, the pawn
@@ -7213,6 +7242,10 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       // the captured victim's defeat arc (which therefore never starts before
       // the pawn has arrived).
       if (teleported) {
+        if (!alreadyDone && !teleportSoundPlayed) {
+          teleportSoundPlayed = true;
+          if (canPlayMagicGateSound()) playMagicGateTeleport();
+        }
         const arrival = { x: arrivalX, y: arrivalY };
         gateFxRef.current = true;
         gateAwaitingArrivalRef.current = false;
@@ -7552,6 +7585,10 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       commitResolvedMove();
 
       if (teleported) {
+        if (!swallowSoundPlayed && !visualsDone) {
+          swallowSoundPlayed = true;
+          if (canPlayMagicGateSound()) playMagicGateSwallow();
+        }
         // The pawn has landed ON the gate: it implodes into the spiral (the
         // gate's own swallow light, fired here because the pawn is only now
         // physically on the cell), and the arrival half is applied one beat
@@ -7654,7 +7691,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     // A magic gate teleport has no stage to resume: the saved state already
     // holds the pawn's and the gate's final cells, so the board simply opens
     // with both in place — nothing is re-rolled, nothing is lost.
-    return () => { stopVoiceLines(); resumeBgmForMenu(); };
+    return () => { stopVoiceLines(); stopMagicGateSounds(); resumeBgmForMenu(); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Background pause listener (T1-01) ─────────────────────────────────────
@@ -7667,8 +7704,10 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   useEffect(() => {
     if (typeof document === 'undefined') return undefined;
     const onHide = () => {
+      appHiddenRef.current = true;
       setAppHidden(true);
       stopVoiceLines();
+      stopMagicGateSounds();
     };
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') onHide();
@@ -7690,6 +7729,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   // ── Win haptic — fires exactly once, the moment game.winner is first set ─
   useEffect(() => {
     if (game.winner === null) return;
+    stopMagicGateSounds();
     vibrateCaptureOrWin();
   }, [game.winner]);
 
@@ -7927,6 +7967,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     setHomeFinishVFX(null);
     clearGateArrivalTimer();
     clearGateRelocateTimers();
+    stopMagicGateSounds();
     gateFxRef.current = false;
     gateAwaitingArrivalRef.current = false;
     setGateSwallow(null);

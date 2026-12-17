@@ -47,3 +47,36 @@ It plays once per paint splat the Flag board leaves on a tile (see
 and muted while the game is paused or won. Replacing it needs no code change:
 overwrite the one file. To retune or re-render it, see
 `tools/audio/flag-paint-splat/README.md`.
+
+## Magic Mode Teleport gate
+
+`public/sounds/magic-gate-swallow.wav` and `public/sounds/magic-gate-teleport.wav`
+are original sounds synthesised offline for this project on 2026-12-17 with a
+dependency-free Node script (`tools/audio/magic-gate-teleport/generate.mjs`; no
+third-party recordings or samples). Both are mono, 44.1 kHz, 16-bit PCM WAV,
+sample-exact from sample 0, normalised to -3 dBFS peak — the same convention as
+the splash pops and Flag paint splat above.
+
+- `magic-gate-swallow.wav` (300 ms, 26 KB) — deep, dark, smooth inward "black
+  hole swallowing" pull: reverse-swell descending core (260→96→84 Hz with warm
+  octave and fifth), restrained D3→D2 sub floor, closing dual-bandpass +
+  low-pass pink-noise vortex with subtle accelerating spiral modulation, and a
+  soft falling D5/A5 whisper (72 Hz high-pass, 2.3 kHz low-pass). Main pinch
+  lands at ~230 ms (`SWALLOW_MS`) with a soft bridging tail to 300 ms.
+- `magic-gate-teleport.wav` (480 ms, 42 KB) — cosmic/space continuation in the
+  same D open-fifth/add9 world: upward warp release (146.8→440 Hz), smooth
+  opening/exhaling pink-noise whoosh, velvety detuned pure-sine shimmer halo
+  (all partials ≤ 1.32 kHz), and a cushioned A3→D3 arrival resolve (76 Hz
+  high-pass, 2.9 kHz low-pass).
+
+Both files are lazy-loaded only when `GameBoardScreen` starts a Magic Mode match
+with the Teleport gate tool enabled, play identically across all five themes
+(`swallow` on `onLastHop`, `teleport` on `finishMoveVisuals` ~230 ms later,
+crossfading any remaining swallow tail out over 45 ms), route through the shared
+SFX bus (inheriting the "Sound Effects" setting and automatic voice commentary
+ducking), and are suppressed/stopped on pause, app hide, victory, restart, mute,
+and board unmount. Replacing either sound needs no code change: overwrite the
+matching `.wav` file in `public/sounds/`. Relative playback levels live in
+`MAGIC_GATE_SOUND_LEVELS` in `src/lib/sound-manager.ts`. See
+`tools/audio/magic-gate-teleport/README.md`.
+
