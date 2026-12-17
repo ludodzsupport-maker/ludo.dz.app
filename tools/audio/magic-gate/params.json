@@ -1,0 +1,111 @@
+{
+  "title": "Magic Mode gate teleport pair (swallow + teleport)",
+  "outputFiles": [
+    "artifacts/ludo-dz/public/sounds/magic-gate-swallow.wav",
+    "artifacts/ludo-dz/public/sounds/magic-gate-teleport.wav"
+  ],
+  "shippedFormat": "RIFF/WAVE, PCM 16-bit, mono, 44100 Hz",
+  "seed": 20261217,
+  "durationsSeconds": {
+    "swallow": 0.3,
+    "teleport": 0.45
+  },
+  "bytes": {
+    "swallow": 26504,
+    "teleport": 39734
+  },
+  "design": {
+    "swallow": "filtered-noise suction: band-pass noise 3400→220 Hz (Q 1.1) + top-air band 6800→700 Hz, both descending log-linear, with a 150→46 Hz gliding low thump at 232 ms (60 ms life, no held pitch)",
+    "teleport": "filtered-noise zip: band-pass noise 700→5800 Hz (Q 1.2) + sheen 2800→8800 Hz, five narrow-band noise shimmer grains at 4.2–6.0 kHz, and a soft arrival pop at 330 ms (noise puff + 340→165 Hz gliding tone)",
+    "master": "6 kHz low-pass + 35 Hz DC-block, 4 ms fade-in / 8 ms fade-out, peak normalised to -3 dBFS",
+    "deliberatelyAbsent": "no sustained oscillator, no chord, no fifth, no drone, no brass/pad timbre; the only pitched material is the two short glides above (both < 80 ms, always moving)"
+  },
+  "measuredFile": {
+    "method": "tools/audio/magic-gate/measure.mjs (dependency-free FFT analysis of the 16-bit PCM)",
+    "swallow": {
+      "peakDbfs": -3.0,
+      "approxTruePeakDbfs": -3.0,
+      "rmsDbfs": -18.81,
+      "dcOffset": 0.000041,
+      "spectralCentroidHz": 1996,
+      "energyAbove6kHzPercent": 2.17,
+      "bandEnergyPercent": {
+        "0-200Hz": 9.7,
+        "200-500Hz": 3.5,
+        "500-1000Hz": 12.5,
+        "1000-2000Hz": 35.6,
+        "2000-4000Hz": 28.6,
+        "4000-6000Hz": 8.1,
+        "6000-10000Hz": 2.1,
+        "10000-22050Hz": 0.1
+      }
+    },
+    "teleport": {
+      "peakDbfs": -3.0,
+      "approxTruePeakDbfs": -3.0,
+      "rmsDbfs": -18.89,
+      "dcOffset": -0.000019,
+      "spectralCentroidHz": 2118,
+      "energyAbove6kHzPercent": 2.79,
+      "bandEnergyPercent": {
+        "0-200Hz": 1.0,
+        "200-500Hz": 10.2,
+        "500-1000Hz": 14.4,
+        "1000-2000Hz": 34.2,
+        "2000-4000Hz": 26.8,
+        "4000-6000Hz": 10.5,
+        "6000-10000Hz": 2.7,
+        "10000-22050Hz": 0.1
+      }
+    }
+  },
+  "noHeldToneProof": {
+    "method": "STFT 2048-sample Hann window, 256-sample hop (5.8 ms); spectral flatness, dominant-peak stability, YIN-style autocorrelation pitch, and a 2f/3f harmonic-series check per frame",
+    "swallow": {
+      "longestStableSpectralPeakMs": 17.4,
+      "longestStableAutocorrelationPitchMs": null,
+      "longestHarmonicSeriesRunMs": 17.4,
+      "spectralFlatnessMedian": 0.395,
+      "spectralFlatnessMin": 0.02
+    },
+    "teleport": {
+      "longestStableSpectralPeakMs": 34.8,
+      "longestStableAutocorrelationPitchMs": 17.4,
+      "longestHarmonicSeriesRunMs": 23.2,
+      "spectralFlatnessMedian": 0.555,
+      "spectralFlatnessMin": 0.385
+    },
+    "requirement": "no stable harmonic peak/pitch held longer than ~50 ms"
+  },
+  "seam": {
+    "delaySec": 0.23,
+    "mixPeakDbfs": -1.41,
+    "mixPeakInGameDbfs": -9.97,
+    "maxSampleStepDbfsRelPeak": -8.57,
+    "maxSampleStepAtMs": 27,
+    "note": "the largest sample-to-sample step is the swallow's crisp onset at 27 ms, not the seam; the 200→225 ms transition is a normal attack, and the swallow's low thump (232 ms) overlaps the teleport's onset"
+  },
+  "measuredInEngine": {
+    "method": "headless Chromium OfflineAudioContext rendering the real exported cue functions through sound-manager.ts's shared SFX bus",
+    "swallowPeakDbfs": -12.37,
+    "swallowRmsDbfs": -33.41,
+    "teleportPeakDbfs": -11.4,
+    "teleportRmsDbfs": -30.76,
+    "pairOverlapPeakDbfs": -9.97,
+    "referenceCuesPeakDbfs": {
+      "classic-pawn-move": -10.65,
+      "dz-pawn-move": -7.5,
+      "normal-pawn-move": -10.14,
+      "classic-capture": -8.5,
+      "normal-capture": -8.69,
+      "flag-paint-splat": -12.28,
+      "classic-dice-roll": -5.67
+    },
+    "sfxOff": "silence (peak -240 dBFS) for both cues",
+    "ducked": "swallow peak -13.51 dBFS with setSfxDucking(true)"
+  },
+  "runtime": {
+    "preload": "GameBoardScreen useEffect on magicGateOn (Magic Mode on + gate tool enabled) -> preloadMagicGateSounds(); never at app start, never with Magic Mode off",
+    "playback": "decoded AudioBuffer -> AudioBufferSourceNode -> shared sfxMasterGain (getSfxDestination); respects the Sound Effects toggle, voice-line ducking and master level; one swallow and one teleport per gate trigger (per-move guards)"
+  }
+}

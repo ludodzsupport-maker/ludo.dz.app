@@ -1946,6 +1946,115 @@ export function playFlagPaintSplat(): void {
   });
 }
 
+// ─── Magic Mode gate teleport cues (file-based, Magic Mode + gate only) ─────
+// The Magic Mode gate teleport is one continuous event in two file-based
+// halves, rendered offline by `tools/audio/magic-gate/generate.mjs`:
+//   • magic-gate-swallow.wav — the suction into the gate (~0.30 s)
+//   • magic-gate-teleport.wav — the bright zip out to the destination (~0.45 s)
+// Both are mono 44.1 kHz 16-bit PCM, peak −3 dBFS, built from filtered noise
+// (no sustained tones), so they can be swapped for any other short WAV/MP3/OGG
+// by overwriting the files — no code change needed.
+//
+// Like the paint splat, playback goes through the shared SFX bus
+// (`getSfxDestination`), so the "Sound Effects" toggle, voice-line ducking and
+// master level apply automatically. The buffers are fetched/decoded only while
+// a Magic Mode match has the gate tool enabled (`preloadMagicGateSounds`, called
+// from GameBoardScreen), never at app start and never with Magic Mode off.
+const MAGIC_GATE_SWALLOW_URL = "sounds/magic-gate-swallow.wav";
+const MAGIC_GATE_TELEPORT_URL = "sounds/magic-gate-teleport.wav";
+
+// In-game levels (linear gain on the shared SFX bus). The files peak at
+// −3 dBFS, so 0.34 ≈ −12.4 dBFS and 0.38 ≈ −11.4 dBFS — comparable to the
+// board's hop/capture cues: clearly audible, never the loudest thing on the
+// board. Change these two numbers to retune the pair.
+export const MAGIC_GATE_SWALLOW_LEVEL = 0.34;
+export const MAGIC_GATE_TELEPORT_LEVEL = 0.38;
+
+type OneShotSlot = {
+  buffer: AudioBuffer | null;
+  promise: Promise<AudioBuffer | null> | null;
+};
+const magicGateSwallowSlot: OneShotSlot = { buffer: null, promise: null };
+const magicGateTeleportSlot: OneShotSlot = { buffer: null, promise: null };
+
+function loadOneShotBuffer(context: AudioContext, url: string, slot: OneShotSlot): Promise<AudioBuffer | null> {
+  if (slot.buffer) return Promise.resolve(slot.buffer);
+  if (slot.promise) return slot.promise;
+  const base = typeof import.meta !== "undefined" && import.meta.env?.BASE_URL ? import.meta.env.BASE_URL : "/";
+  slot.promise = fetch(`${base}${url}`)
+    .then((response) => {
+      if (!response.ok) throw new Error(`gate cue fetch failed: ${response.status}`);
+      return response.arrayBuffer();
+    })
+    .then((data) => context.decodeAudioData(data))
+    .then((buffer) => {
+      slot.buffer = buffer;
+      return buffer;
+    })
+    .catch(() => {
+      // A missing/undecodable asset is silent, never an error the player sees.
+      // Clear the promise so a later game can retry instead of staying stuck.
+      slot.promise = null;
+      return null;
+    });
+  return slot.promise;
+}
+
+/**
+ * Fetches + decodes both gate cues once. Called from GameBoardScreen only while
+ * a Magic Mode match has the gate tool enabled, never at app start and never
+ * with Magic Mode off, so no other game pays for it. Fire-and-forget.
+ */
+export function preloadMagicGateSounds(): void {
+  const context = getSynthAudioContext();
+  if (!context) return;
+  void loadOneShotBuffer(context, MAGIC_GATE_SWALLOW_URL, magicGateSwallowSlot);
+  void loadOneShotBuffer(context, MAGIC_GATE_TELEPORT_URL, magicGateTeleportSlot);
+}
+
+function playGateCue(slot: OneShotSlot, url: string, level: number): void {
+  playSynthCue((context, now) => {
+    const buffer = slot.buffer;
+    if (!buffer) {
+      // Not decoded yet (e.g. the very first teleport of a match) — retry the
+      // load for next time rather than delaying this one.
+      void loadOneShotBuffer(context, url, slot);
+      return;
+    }
+    const gain = context.createGain();
+    gain.gain.setValueAtTime(level, now);
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    source.connect(gain).connect(getSfxDestination(context));
+    source.onended = () => {
+      try { source.disconnect(); } catch { /* already disconnected */ }
+      try { gain.disconnect(); } catch { /* already disconnected */ }
+    };
+    source.start(now);
+  });
+}
+
+/**
+ * Plays the gate's swallow half — the suction into the black-hole gate. Called
+ * from GameBoardScreen the instant the pawn's final hop lands on the gate.
+ * Silent when the "Sound Effects" setting is off or the AudioContext is not
+ * running; the caller additionally suppresses it while paused / won / hidden.
+ */
+export function playMagicGateSwallow(): void {
+  if (!soundEnabled) return;
+  playGateCue(magicGateSwallowSlot, MAGIC_GATE_SWALLOW_URL, MAGIC_GATE_SWALLOW_LEVEL);
+}
+
+/**
+ * Plays the teleport half — the bright zip out to the destination and its soft
+ * arrival pop. Called from GameBoardScreen when the pawn arrives, ~230 ms after
+ * the swallow, following the real animation timeline.
+ */
+export function playMagicGateTeleport(): void {
+  if (!soundEnabled) return;
+  playGateCue(magicGateTeleportSlot, MAGIC_GATE_TELEPORT_URL, MAGIC_GATE_TELEPORT_LEVEL);
+}
+
 function getAudio(name: UiSoundName): HTMLAudioElement | null {
   if (typeof Audio === "undefined") return null;
   let audio = audioCache.get(name);

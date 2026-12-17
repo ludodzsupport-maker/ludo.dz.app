@@ -47,3 +47,27 @@ It plays once per paint splat the Flag board leaves on a tile (see
 and muted while the game is paused or won. Replacing it needs no code change:
 overwrite the one file. To retune or re-render it, see
 `tools/audio/flag-paint-splat/README.md`.
+
+## Magic Mode gate teleport pair
+
+`public/sounds/magic-gate-swallow.wav` and `public/sounds/magic-gate-teleport.wav`
+are original sounds synthesised offline for this project on 2026-12-17 with a
+small dependency-free Node script (`tools/audio/magic-gate/generate.mjs`; no
+third-party recordings or samples). Both are mono, 44.1 kHz, 16-bit PCM WAV,
+with 4 ms fade-in / 8 ms fade-out, no leading silence and a peak of −3 dBFS —
+the same convention as the cues above.
+
+- `magic-gate-swallow.wav` (300 ms, 26 KB) — "sucked into the black-hole gate":
+  a band of noise sweeping 3400 → 220 Hz plus a top-air band 6800 → 700 Hz
+  (both descending, Q 1.1) with a crisp 8 ms attack, and a very short 60 ms low
+  thump gliding 150 → 46 Hz at 232 ms. No sustained tone, no brass timbre.
+- `magic-gate-teleport.wav` (450 ms, 38 KB) — "bright sci-fi zip out, with a
+  glassy shimmer and a soft arrival pop": a noise band sweeping 700 → 5800 Hz
+  (Q 1.2), a sheen band 2800 → 8800 Hz, five narrow-band noise shimmer grains at
+  4.2–6.0 kHz, and a 330 ms arrival pop (noise puff + a 340 → 165 Hz glide).
+
+The swallow fires when the pawn's final hop lands on the gate and the teleport
+230 ms later on the arrival beat; both go through the shared SFX bus, so the
+"Sound Effects" setting, voice-line ducking and the master level apply. See
+`tools/audio/magic-gate/README.md` for the measurements and how to re-render or
+replace the pair.

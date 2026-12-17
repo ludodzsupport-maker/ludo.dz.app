@@ -84,6 +84,8 @@ import {
   playDzPawnMove,
   playDzWelcomeJingle,
   playIconTap,
+  playMagicGateSwallow,
+  playMagicGateTeleport,
   playNeonClick,
   playNavBack,
   playNeonDiceRoll,
@@ -93,6 +95,7 @@ import {
   playNormalDiceRoll,
   playNormalPawnMove,
   playPrimaryAction,
+  preloadMagicGateSounds,
   resumeBgmForMenu,
 } from '../lib/sound-manager';
 import { playVoiceLine, stopVoiceLines, subscribeSpeaking } from '../lib/voice-line-manager';
@@ -6407,6 +6410,12 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   // already begun but the game state is still the pre-move one.
   const gateFxRef = useRef(false);
   const gateAwaitingArrivalRef = useRef(false);
+  // Magic gate audio mute — the gate cues stay silent while the board is paused
+  // (exit-confirm sheet open), the app is backgrounded, or the match is already
+  // won. Kept in a ref so the stable triggerMove closure always reads the latest
+  // value without being recreated (same pattern as the other board refs).
+  const gateSoundMutedRef = useRef(appHidden || showExitConfirm || game.winner !== null);
+  gateSoundMutedRef.current = appHidden || showExitConfirm || game.winner !== null;
 
   // ── Magic Mode: magic die reveal (animation only, step 3) ─────────────────
   // Entirely owned by the isolated magic module. With magicMode OFF the hook's
@@ -6427,6 +6436,13 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     if (!magicSwitchOn) return;
     void preloadMagicSwitchLandingFX().catch(() => {});
   }, [magicSwitchOn]);
+  // Magic gate audio: fetch/decode the two short cues only while a Magic Mode
+  // match has the gate tool enabled. Nothing is loaded with Magic Mode off, or
+  // with the gate tool disabled, so no other game pays for it.
+  useEffect(() => {
+    if (!magicGateOn) return;
+    preloadMagicGateSounds();
+  }, [magicGateOn]);
   const magicRevealController = useMagicDieReveal({
     magicMode: magicDiceOn,
     placements: game.magicDice,
@@ -7165,6 +7181,11 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     // interrupted/missed callback can never replay a stage twice.
     let resolvedCommitted = false;
     let visualsDone = false;
+    // One swallow sound and one teleport sound per gate trigger, no matter which
+    // commit/recovery path dresses the arrival (normal timer, exit-modal
+    // resume, or the self-heal timer).
+    let gateSwallowSoundPlayed = false;
+    let gateArrivalSoundPlayed = false;
 
     // ── The commit, split in two halves ──────────────────────────────────────
     // `commitResolvedMove` is everything that must happen the instant the pawn
@@ -7218,6 +7239,14 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
         gateAwaitingArrivalRef.current = false;
         setGateSwallow(null);
         setGateArrival({ ...arrival, id: Date.now() });
+        // Teleport cue: fires here, on the real arrival beat (~230 ms after the
+        // swallow), exactly once per gate trigger. Silent while paused / won /
+        // hidden, and through playSynthCue it respects the SFX toggle, voice
+        // ducking and the shared master level.
+        if (!gateArrivalSoundPlayed) {
+          gateArrivalSoundPlayed = true;
+          if (magicGateOn && !gateSoundMutedRef.current) playMagicGateTeleport();
+        }
         // Always restart the relocation cascade from the arriving end: on a
         // normal run this continues the fade-out begun at the gate, and on a
         // re-commit (exit modal closed mid-teleport) it is what brings a
@@ -7565,6 +7594,13 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
         gateAwaitingArrivalRef.current = true;
         setGatePhase('out');
         setGateSwallow({ x: gateReturnToX, y: gateReturnToY, id: Date.now() });
+        // Swallow cue: fires the instant the pawn's final hop lands on the
+        // gate, exactly once per gate trigger. Silent while paused / won /
+        // hidden; playSynthCue handles the SFX toggle, ducking and master level.
+        if (!gateSwallowSoundPlayed) {
+          gateSwallowSoundPlayed = true;
+          if (magicGateOn && !gateSoundMutedRef.current) playMagicGateSwallow();
+        }
         setPieceAnims(prev => ({
           ...prev,
           // Drop any stale arrival flag HERE (never from the normal init path,
