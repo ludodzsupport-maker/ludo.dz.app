@@ -185,6 +185,7 @@ export function isSoundEnabled(): boolean {
  */
 export function setSoundEnabled(enabled: boolean): void {
   soundEnabled = enabled;
+  if (!enabled) stopMagicSwitchFloat();
   if (typeof window === "undefined") return;
   try {
     window.localStorage.setItem(STORAGE_KEY, enabled ? "1" : "0");
@@ -1990,7 +1991,7 @@ const magicGateTeleportCue: MagicGateCue = {
   url: MAGIC_GATE_TELEPORT_URL, level: MAGIC_GATE_TELEPORT_LEVEL, buffer: null, loading: null, voice: null,
 };
 
-function loadMagicGateCue(cue: MagicGateCue, context: AudioContext): Promise<AudioBuffer | null> {
+function loadMagicGateCue(cue: Pick<MagicGateCue, "url" | "buffer" | "loading">, context: AudioContext): Promise<AudioBuffer | null> {
   if (cue.buffer) return Promise.resolve(cue.buffer);
   if (cue.loading) return cue.loading;
 
@@ -2084,6 +2085,89 @@ export function playMagicGateSwallow(): void {
  */
 export function playMagicGateTeleport(): void {
   playMagicGateCue(magicGateTeleportCue);
+}
+
+// Switch cues share the gate's bundled WAV cache and the same ducked SFX bus.
+const MAGIC_SWITCH_FLOAT_LEVEL = 0.16;
+const MAGIC_SWITCH_EXCHANGE_LEVEL = 0.36;
+const MAGIC_SWITCH_FLOAT_FADE_IN_SEC = 0.045;
+const MAGIC_SWITCH_FLOAT_FADE_OUT_SEC = 0.025;
+const magicSwitchFloatCue: Pick<MagicGateCue, "url" | "buffer" | "loading"> = {
+  url: "sounds/magic-switch-float-loop.wav", buffer: null, loading: null,
+};
+const magicSwitchExchangeCue: MagicGateCue = {
+  url: "sounds/magic-switch-exchange.wav", level: MAGIC_SWITCH_EXCHANGE_LEVEL,
+  buffer: null, loading: null, voice: null,
+};
+let switchFloatRequested = false;
+let switchFloatTicket = 0;
+let switchFloatVoice: { source: AudioBufferSourceNode; gain: GainNode; started: number; stopping: boolean } | null = null;
+
+export function preloadMagicSwitchSfx(): void {
+  if (magicSwitchFloatCue.buffer && magicSwitchExchangeCue.buffer) return;
+  const context = getSynthAudioContext();
+  if (!context) return;
+  void loadMagicGateCue(magicSwitchFloatCue, context);
+  void loadMagicGateCue(magicSwitchExchangeCue, context);
+}
+
+export function startMagicSwitchFloat(): void {
+  if (!soundEnabled || switchFloatRequested || switchFloatVoice || !magicSwitchFloatCue.buffer) return;
+  switchFloatRequested = true;
+  const ticket = ++switchFloatTicket;
+  playSynthCue((context, now) => {
+    // A deferred AudioContext resume must not resurrect a cancelled float.
+    if (ticket !== switchFloatTicket || !soundEnabled || document.visibilityState === "hidden") return;
+    const gain = context.createGain();
+    const source = context.createBufferSource();
+    source.buffer = magicSwitchFloatCue.buffer;
+    source.loop = true;
+    gain.gain.setValueAtTime(0, now);
+    gain.gain.linearRampToValueAtTime(MAGIC_SWITCH_FLOAT_LEVEL, now + MAGIC_SWITCH_FLOAT_FADE_IN_SEC);
+    source.connect(gain).connect(getSfxDestination(context));
+    const voice = { source, gain, started: now, stopping: false };
+    source.onended = () => {
+      source.disconnect();
+      gain.disconnect();
+      if (switchFloatVoice === voice) switchFloatVoice = null;
+    };
+    source.start(now);
+    switchFloatVoice = voice;
+  });
+}
+
+export function stopMagicSwitchFloat(): void {
+  if (switchFloatRequested) {
+    switchFloatRequested = false;
+    ++switchFloatTicket;
+  }
+  const voice = switchFloatVoice;
+  if (!voice) return;
+  const { source, gain, started } = voice;
+  const context = source.context;
+  if (context.state !== "running") {
+    // No running audio clock to carry a fade. Disconnect so it cannot resume.
+    source.disconnect();
+    gain.disconnect();
+    source.onended = null;
+    switchFloatVoice = null;
+    if (context.state !== "closed") source.stop();
+    return;
+  }
+  if (voice.stopping) return;
+  voice.stopping = true;
+  const now = context.currentTime;
+  const level = MAGIC_SWITCH_FLOAT_LEVEL * Math.min(1, (now - started) / MAGIC_SWITCH_FLOAT_FADE_IN_SEC);
+  gain.gain.cancelScheduledValues(now);
+  gain.gain.setValueAtTime(level, now);
+  gain.gain.linearRampToValueAtTime(0, now + MAGIC_SWITCH_FLOAT_FADE_OUT_SEC);
+  source.stop(now + MAGIC_SWITCH_FLOAT_FADE_OUT_SEC);
+}
+
+export function playMagicSwitchExchange(): void {
+  // Never queue the flash cue behind a decode or an autoplay resume.
+  if (!magicSwitchExchangeCue.buffer || synthAudioContext?.state !== "running") return;
+  playMagicGateCue(magicSwitchExchangeCue);
 }
 
 function getAudio(name: UiSoundName): HTMLAudioElement | null {
