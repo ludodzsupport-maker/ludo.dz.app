@@ -2633,12 +2633,10 @@ const PawnToken = memo(function PawnToken({
               Neon    — HUD target-lock brackets that snap inward around the hex
                 and then breathe once per 2.2s at 3.5%: acquisition, not glow.
             All three are stroke-only geometry with transform-only motion. */}
-        <AnimatePresence>
           {ready && (
             <motion.g key="ready-socket" pointerEvents="none" aria-hidden
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
               transition={READY_RING_IN}>
               {isClassic ? (
                 <g>
@@ -2670,7 +2668,6 @@ const PawnToken = memo(function PawnToken({
               )}
             </motion.g>
           )}
-        </AnimatePresence>
 
         {/* ── "Ready lift" part 1: the elevation ──────────────────────────────
             Wraps only the piece body, so the ground shadow and the socket ring
@@ -3393,6 +3390,7 @@ interface CaptureSpeakPulseTarget {
 // ─── BoardSVG — pure game board ───────────────────────────────────────────────
 interface BoardSVGProps {
   game: E.GameState;
+  isAnimating: boolean;
   onPieceClick: (pid: string) => void;
   springCfg: { stiffness: number; damping: number; mass: number };
   hopMs: number;
@@ -3462,7 +3460,7 @@ interface BoardSVGProps {
 }
 
 const BoardSVG = memo(function BoardSVG({
-  game, onPieceClick, springCfg, hopMs,
+  game, isAnimating, onPieceClick, springCfg, hopMs,
   pieceAnims, shockwave, onShockwaveDone,
   homeImpact, homeFinishVFX, onHomeFinishDone,
   hopBursts, onHopBurstDone, onHopStepLand,
@@ -3580,8 +3578,9 @@ const BoardSVG = memo(function BoardSVG({
   // (see the "Ready lift" indicator in PawnToken), so they no longer paint the
   // per-cell wash; keeping this empty for them also keeps the blurred
   // `tile-glow` rects and their raster cost out of those three themes.
+  const showMovableTiles = (isNormal || isFlag) && !isAnimating;
   const movableHighlights = useMemo(() => {
-    if (!isNormal && !isFlag) return [];
+    if (!showMovableTiles) return [];
     if (game.phase !== 'selecting' || !game.movable.length) return [];
     return game.movable.flatMap(pid => {
       const [ps, is] = pid.split(':').map(Number);
@@ -3591,7 +3590,7 @@ const BoardSVG = memo(function BoardSVG({
       if (!gp) return [];
       return [{ col: gp[1], row: gp[0], neon: isFlag ? FLAG.HOME_COLORS[piece.player as 0|1|2|3] : E.PLAYER_NEONS[piece.player] }];
     });
-  }, [game.movable, game.phase, pieces, isNormal, isFlag]);
+  }, [game.movable, game.phase, pieces, isFlag, showMovableTiles]);
 
   const boardStatic = useMemo(() => (
     <>
@@ -5443,7 +5442,7 @@ const BoardSVG = memo(function BoardSVG({
             hopSteps={anim.steps}
             hopMs={hopMs}
             springCfg={springCfg}
-            isMovable={game.movable.includes(pid)}
+            isMovable={!isAnimating && game.movable.includes(pid)}
             onPieceClick={onPieceClick}
             onLastHopLand={anim.onLastHop}
             onDefeatArrived={anim.onArrival}
@@ -8175,6 +8174,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
           }}>
             <BoardSVG
               game={game}
+              isAnimating={isAnimating}
               onPieceClick={handlePieceClick}
               springCfg={springCfg}
               hopMs={pawnTiming.hopMs}
