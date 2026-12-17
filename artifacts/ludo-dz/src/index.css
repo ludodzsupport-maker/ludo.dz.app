@@ -181,18 +181,65 @@
   }
 }
 
-/* The Magic Mode sub-options are one quiet, accent-bound card. These rules are
-   activated only while Magic Mode is on; display: contents keeps the off row's
-   existing layout and paint unchanged. */
+/* The Magic Mode sub-options are one quiet, accent-bound card. The group stays
+   mounted so the header never changes layout mode; only the bounded reveal
+   track opens below it. The grid track clips the list without JS-driven height
+   updates or per-frame style work. */
+.gco-magic-tools-group {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.gco-magic-tools-group.is-open {
+  border-radius: 16px;
+  background: linear-gradient(145deg,#1c0008 0%,#2a0012 100%);
+  border: 1px solid rgba(255, 40, 85, 0.27);
+}
+
 .gco-magic-card-header {
   border: 0;
   border-block-end: 1px solid rgba(255, 40, 85, 0.24);
   border-radius: 15px 15px 0 0;
 }
 
+.gco-magic-tools-reveal {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 260ms cubic-bezier(0.22, 0.72, 0.18, 1), opacity 180ms ease-out;
+}
+
+.gco-magic-tools-reveal.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.gco-magic-tools-clip {
+  min-height: 0;
+  overflow: hidden;
+}
+
 .gco-magic-tool-list {
   display: flex;
   flex-direction: column;
+  max-height: min(32vh, 240px);
+  overflow-y: auto;
+  overscroll-behavior-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+}
+
+@supports (height: 100dvh) {
+  .gco-magic-tool-list {
+    max-height: min(32dvh, 240px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gco-magic-tools-reveal {
+    transition-duration: 0.01ms;
+  }
 }
 
 .gco-magic-tool-row {
