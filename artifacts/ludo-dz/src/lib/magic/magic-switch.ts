@@ -1,9 +1,11 @@
 import {
+  FINISHED_POS,
   MAIN_PATH,
   MAIN_PATH_SIZE,
   PLAYER_STARTS,
   TRACK_SIZE,
   getGridPos,
+  type GameState,
   type Piece,
 } from "../ludo-engine";
 import { magicGateCellKey, magicGateEligibleCells } from "./magic-gate";
@@ -219,6 +221,30 @@ export function pickMagicSwitchPlacement(
     : 0;
   const cell = candidates[Math.floor(bounded * candidates.length)];
   return { cell: [cell[0], cell[1]] };
+}
+
+/**
+ * Pick the Switch tile's new cell once a swap has exchanged the two pawns.
+ * `state` must be the post-swap state, so every pawn cell it lists already
+ * covers BOTH swapping pawns' old and new cells. The cell is drawn by
+ * `pickMagicSwitchPlacement` (eligible main-track cells only, never the tile's
+ * previous cell) and must also avoid the teleport gate and every magic die.
+ * Returns null when no legal cell exists; the caller then keeps the tile as is.
+ */
+export function relocateMagicSwitchAfterSwap(
+  state: Pick<GameState, "pieces" | "magicGate" | "magicDice">,
+  previousCell: MagicSwitchCell,
+  random: MagicSwitchRandomSource = Math.random,
+): MagicSwitchPlacement | null {
+  const blocked: MagicSwitchCell[] = [];
+  for (const piece of state.pieces) {
+    if (piece.relPos < 0 || piece.relPos >= FINISHED_POS) continue;
+    const cell = getGridPos(piece.player, piece.relPos);
+    if (cell) blocked.push(cell);
+  }
+  if (state.magicGate) blocked.push(state.magicGate.cell);
+  for (const die of state.magicDice ?? []) blocked.push(die.cell);
+  return pickMagicSwitchPlacement(random, blocked, previousCell);
 }
 
 /**

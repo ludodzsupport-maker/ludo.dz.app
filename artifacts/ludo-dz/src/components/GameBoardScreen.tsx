@@ -50,7 +50,7 @@ import {
   pickRandomSwitchPawn,
 } from '../lib/magic/magic-switch-selection';
 import { createMagicDicePlacements } from '../lib/magic/magic-dice';
-import { didMoveEndOnSwitchCell, pickMagicSwitchPlacement } from '../lib/magic/magic-switch';
+import { didMoveEndOnSwitchCell, pickMagicSwitchPlacement, relocateMagicSwitchAfterSwap } from '../lib/magic/magic-switch';
 import { createMagicGatePlacementSafe, MAGIC_GATE_INITIAL_CELL, relocateMagicGate } from '../lib/magic/magic-gate';
 import { resolveMagicTools, type MagicToolFlags } from '../lib/magic/magic-tools';
 import { applyMagicGatePostMove, applyMagicPostMove, applyRedBackwardMove, computeRedBackwardTarget, resolveMagicForcedMove } from '../lib/magic/magic-post-move';
@@ -6195,9 +6195,19 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       emitMagicSwitchTiming('swap-unresolved', runId, { mover: run.moverPid, target: run.targetPid });
       return;
     }
-    // THE single commit of the swap.
-    setGame(resolution.state);
-    gameRef.current = resolution.state;
+    // THE single commit of the swap. The Switch tile relocates in this same
+    // commit (never a second one), chosen from the post-swap pieces so that
+    // both swapped pawns' old and new cells are excluded. No legal cell (not
+    // reachable on a real board) keeps the tile where it is.
+    const previousSwitch = resolution.state.magicSwitch;
+    const relocatedSwitch = previousSwitch
+      ? relocateMagicSwitchAfterSwap(resolution.state, previousSwitch.cell)
+      : null;
+    const committed = relocatedSwitch
+      ? { ...resolution.state, magicSwitch: relocatedSwitch }
+      : resolution.state;
+    setGame(committed);
+    gameRef.current = committed;
     emitMagicSwitchTiming('swap-commit', runId, {
       mover: run.moverPid,
       target: run.targetPid,
