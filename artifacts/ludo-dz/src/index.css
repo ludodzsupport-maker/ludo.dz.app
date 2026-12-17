@@ -181,9 +181,10 @@
   }
 }
 
-/* The Magic Mode sub-options are one quiet, accent-bound card. These rules are
-   activated only while Magic Mode is on; display: contents keeps the off row's
-   existing layout and paint unchanged. */
+/* The Magic Mode sub-options are one quiet, accent-bound card. The header rule
+   activates only while Magic Mode is on (the grouped card's inner divider); the
+   card wrapper itself is a constant flex box in both states — only its border
+   colour cross-fades — so toggling never changes the wrapper's structure. */
 .gco-magic-card-header {
   border: 0;
   border-block-end: 1px solid rgba(255, 40, 85, 0.24);
@@ -193,6 +194,9 @@
 .gco-magic-tool-list {
   display: flex;
   flex-direction: column;
+  /* Clips the rows while the list's height is mid-animation; at rest (fully
+     open) the content exactly fills the box, so this paints nothing extra. */
+  overflow: hidden;
 }
 
 .gco-magic-tool-row {
