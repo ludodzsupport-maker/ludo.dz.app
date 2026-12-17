@@ -1801,6 +1801,151 @@ export function playNormalDiceRoll(rollDurationMs: number): void {
   playClassicDiceRoll(rollDurationMs);
 }
 
+// ─── Flag theme paint splat ─────────────────────────────────────────────────
+// The Flag board leaves a paint splat on every tile a hopping pawn physically
+// lands on (see `components/flag/FlagSplatLayer.tsx`). This is the one cue that
+// is a *bundled recording* rather than live synthesis, on purpose: the brief
+// asks for a file the user can swap for their own take later, so the sound is
+// an offline-rendered WAV (`public/sounds/flag-paint-splat.wav`, mono, 44.1 kHz,
+// 16-bit, 300 ms, peak −3 dBFS — the same convention as pop-d.wav/pop-z.wav)
+// and nothing in the app depends on how it was made. Replacing it needs no code
+// change at all: overwrite that one file.
+//
+// Playback goes through the existing synth-SFX machinery: decoded once into an
+// AudioBuffer (no per-splat fetch/decode, so it starts on the same audio-clock
+// instant as the splat's pop-in), then every voice runs into
+// `getSfxDestination` — the same shared SFX bus every other cue uses, so the
+// "Sound Effects" toggle (`soundEnabled`, checked by `playSynthCue`), the
+// voice-line ducking ramp, and the master level all apply automatically.
+//
+// Nothing here is loaded at app start: the buffer is preloaded by
+// FlagSplatLayer on mount, i.e. only once a Flag game is on screen, so other
+// themes pay nothing (no fetch, no decode, no AudioBuffer in memory).
+const FLAG_PAINT_SPLAT_URL = "sounds/flag-paint-splat.wav";
+
+// Level of one splat relative to the −3 dBFS file: 0.36 ≈ −12 dBFS peak, which
+// sits just under the Flag hop's own "boing" (its body runs at amp 0.30 on the
+// same bus) — clearly audible, never the loudest thing on the board.
+const FLAG_SPLAT_LEVEL = 0.36;
+// Two splats can overlap (a splat lasts 300 ms, the fastest hop is 90 ms, so at
+// most ~3 land inside one tail). Cap the pool at 2 voices and hand the oldest
+// off with a short ramp instead of stopping it dead: a rapid dash reads as a
+// continuous wet flurry, never as stacking/noise, and never clicks.
+const FLAG_SPLAT_MAX_VOICES = 2;
+const FLAG_SPLAT_HANDOFF_FADE_SEC = 0.045;
+// Guards against a table-jump (e.g. the tab being restored mid-move) firing
+// several landings within one frame: those still draw their splats, but only
+// the first of an audio-frame burst sounds.
+const FLAG_SPLAT_MIN_INTERVAL_MS = 55;
+// A very light per-splat variation so a long run of splats doesn't read as one
+// sample stamped out mechanically. Both draws are cheap and local.
+const FLAG_SPLAT_RATE_JITTER = 0.03; // ±3 % playback rate
+const FLAG_SPLAT_GAIN_JITTER = 0.05; // ±5 % level
+
+let flagSplatBuffer: AudioBuffer | null = null;
+let flagSplatLoadPromise: Promise<AudioBuffer | null> | null = null;
+let lastFlagSplatAt = 0;
+const flagSplatVoices: Array<{ source: AudioBufferSourceNode; gain: GainNode }> = [];
+
+function loadFlagSplatBuffer(context: AudioContext): Promise<AudioBuffer | null> {
+  if (flagSplatBuffer) return Promise.resolve(flagSplatBuffer);
+  if (flagSplatLoadPromise) return flagSplatLoadPromise;
+
+  const base = typeof import.meta !== "undefined" && import.meta.env?.BASE_URL ? import.meta.env.BASE_URL : "/";
+  flagSplatLoadPromise = fetch(`${base}${FLAG_PAINT_SPLAT_URL}`)
+    .then((response) => {
+      if (!response.ok) throw new Error(`paint splat fetch failed: ${response.status}`);
+      return response.arrayBuffer();
+    })
+    .then((data) => context.decodeAudioData(data))
+    .then((buffer) => {
+      flagSplatBuffer = buffer;
+      return buffer;
+    })
+    .catch(() => {
+      // A missing/undecodable asset is silent, never an error the player sees.
+      // Clear the promise so a later game can retry instead of staying stuck.
+      flagSplatLoadPromise = null;
+      return null;
+    });
+
+  return flagSplatLoadPromise;
+}
+
+/**
+ * Fetches + decodes the paint-splat cue once. Called on FlagSplatLayer mount
+ * (Flag theme only), never at app start, so no other theme pays for it and the
+ * very first splat of a game has no fetch/decode to wait for. Fire-and-forget:
+ * never awaited, never throws.
+ */
+export function preloadFlagPaintSplat(): void {
+  if (flagSplatBuffer) return;
+  const context = getSynthAudioContext();
+  if (!context) return;
+  void loadFlagSplatBuffer(context);
+}
+
+/**
+ * Plays the Flag theme's paint-splat cue — the wet "plap + squelch" of paint
+ * hitting the floor. Called from FlagSplatLayer at the exact moment a splat is
+ * spawned (once per splat), and nowhere else.
+ *
+ * Silent (no error, no retry, no console output) when the "Sound Effects"
+ * setting is off, when the AudioContext isn't unlocked/running, or when the
+ * buffer hasn't been decoded yet — a missing cue must never delay the visual.
+ * The caller additionally suppresses it while the game is paused or already
+ * won (see FlagSplatLayer's `soundMuted`).
+ */
+export function playFlagPaintSplat(): void {
+  if (!soundEnabled) return;
+  const nowMs = typeof performance === "undefined" ? Date.now() : performance.now();
+  if (nowMs - lastFlagSplatAt < FLAG_SPLAT_MIN_INTERVAL_MS) return;
+  lastFlagSplatAt = nowMs;
+
+  const rate = 1 + (Math.random() * 2 - 1) * FLAG_SPLAT_RATE_JITTER;
+  const gainValue = FLAG_SPLAT_LEVEL * (1 + (Math.random() * 2 - 1) * FLAG_SPLAT_GAIN_JITTER);
+
+  playSynthCue((context, now) => {
+    const buffer = flagSplatBuffer;
+    if (!buffer) {
+      // Not decoded yet (e.g. a splat in the first frame of a Flag game) — retry
+      // the load for next time rather than delaying this one.
+      void loadFlagSplatBuffer(context);
+      return;
+    }
+
+    // Retire the oldest voice first so overlapping splats can never stack.
+    while (flagSplatVoices.length >= FLAG_SPLAT_MAX_VOICES) {
+      const oldest = flagSplatVoices.shift();
+      if (!oldest) break;
+      try {
+        const current = oldest.gain.gain.value;
+        oldest.gain.gain.cancelScheduledValues(now);
+        oldest.gain.gain.setValueAtTime(current, now);
+        oldest.gain.gain.linearRampToValueAtTime(0.0001, now + FLAG_SPLAT_HANDOFF_FADE_SEC);
+        oldest.source.stop(now + FLAG_SPLAT_HANDOFF_FADE_SEC);
+      } catch {
+        // A voice that can't be faded is already gone.
+      }
+    }
+
+    const gain = context.createGain();
+    gain.gain.setValueAtTime(gainValue, now);
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    source.playbackRate.setValueAtTime(rate, now);
+    source.connect(gain).connect(getSfxDestination(context));
+    source.onended = () => {
+      const idx = flagSplatVoices.findIndex((v) => v.source === source);
+      if (idx !== -1) flagSplatVoices.splice(idx, 1);
+      try { source.disconnect(); } catch { /* already disconnected */ }
+      try { gain.disconnect(); } catch { /* already disconnected */ }
+    };
+    flagSplatVoices.push({ source, gain });
+    source.start(now);
+  });
+}
+
 function getAudio(name: UiSoundName): HTMLAudioElement | null {
   if (typeof Audio === "undefined") return null;
   let audio = audioCache.get(name);

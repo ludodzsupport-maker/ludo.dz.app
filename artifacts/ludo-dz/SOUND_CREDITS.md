@@ -26,3 +26,24 @@ The category-to-file mapping is centrally maintained in `src/lib/sound-manager.t
 The background music is MP3; these cues use WAV because the available MP3 encoder writes no gapless (LAME) header, so every MP3 decode here gains ~25 ms of leading silence — which would break "sound starts at sample 0". WAV keeps both files under 40 KB and sample-exact.
 
 `pop-d` fires from the D's inflate `animationstart` at 55 % of the background music's level; `pop-z` fires at that animation's peak (start + the 30 % keyframe of its 650 ms run) at 70 %, fading any still-sounding `pop-d` out over 80 ms first. See `src/lib/sound-manager.ts` and `src/components/SplashScreen.tsx`.
+
+## Flag theme paint splat
+
+`public/sounds/flag-paint-splat.wav` is an original sound synthesised offline
+for this project on 2026-12-17 with a small dependency-free Node script
+(`tools/audio/flag-paint-splat/generate.mjs`; no third-party recordings or
+samples). It is mono, 44.1 kHz, 16-bit PCM WAV, 300 ms, 26 KB, with 5 ms
+fade-in/out, no leading silence and a peak of -3 dBFS — the same convention as
+the splash pops above.
+
+- `flag-paint-splat.wav` (300 ms, 26 KB) — "paint splat on the floor": a soft
+  wet impact (swept low-pass noise + a round 300→170 Hz thump + a 780→330 Hz mid
+  plap + a 1.5→0.62 kHz noise slap band), a quick squishy squelch (Q 3 band-pass
+  sweeping 500→1550→620 Hz with a light 27 Hz wobble plus a 235→340→190 Hz
+  gloop), and a tiny wet tail with three droplet plips (700/900/1150 Hz).
+
+It plays once per paint splat the Flag board leaves on a tile (see
+`src/components/flag/FlagSplatLayer.tsx`), gated by the "Sound Effects" setting
+and muted while the game is paused or won. Replacing it needs no code change:
+overwrite the one file. To retune or re-render it, see
+`tools/audio/flag-paint-splat/README.md`.

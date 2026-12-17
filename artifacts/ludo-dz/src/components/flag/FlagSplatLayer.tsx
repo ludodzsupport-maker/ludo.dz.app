@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { useReducedMotion } from 'framer-motion';
 import * as FLAG from '../../lib/board-theme-flag';
+import { playFlagPaintSplat, preloadFlagPaintSplat } from '../../lib/sound-manager';
 
 // ─── FlagSplatLayer — Flag-theme-only transient paint-splat trail ────────────
 // Renders a quick pop-in / fade-out paint mark in the moving pawn's player
@@ -13,6 +14,11 @@ import * as FLAG from '../../lib/board-theme-flag';
 // • Observes the active pawn's SVG transform directly via MutationObserver —
 //   zero per-frame timers, zero JS loops, frame-accurate at any refresh rate.
 // • Respects prefers-reduced-motion (renders nothing, runs no animations).
+// • Each spawned splat also plays the Flag theme's paint-splat cue
+//   (`playFlagPaintSplat` in sound-manager.ts) at the exact moment it appears,
+//   once per splat — never on lift-off. The audio is gated by the game's
+//   existing "Sound Effects" setting inside sound-manager, and by the
+//   `soundMuted` prop here (set while the game is paused or already won).
 
 const MAX_SPLATS = 6;
 const LAND_EPSILON = 0.06;
@@ -90,10 +96,18 @@ interface SplatSlot {
 
 export interface FlagSplatLayerProps {
   pieceAnims: Record<string, SplatPieceAnim>;
+  /**
+   * Suppresses the paint-splat sound only — the visuals are untouched. Set by
+   * GameBoardScreen while the game is paused (exit-confirmation sheet open, app
+   * backgrounded) or already won. Read through a ref, so flipping it never
+   * re-creates the landing observer.
+   */
+  soundMuted?: boolean;
 }
 
 export const FlagSplatLayer = memo(function FlagSplatLayer({
   pieceAnims,
+  soundMuted = false,
 }: FlagSplatLayerProps) {
   const reducedMotion = useReducedMotion();
   const [pool, setPool] = useState<Array<SplatSlot | null>>(
@@ -106,6 +120,11 @@ export const FlagSplatLayer = memo(function FlagSplatLayer({
   const lastStepsRef = useRef<SplatStep[] | null>(null);
   const observerRef = useRef<MutationObserver | null>(null);
   const cleanupTimersRef = useRef<Set<number>>(new Set());
+  // Latest mute flag, read at spawn time. A ref keeps `spawnSplat` (and the
+  // landing observer it is passed to) stable across mute changes, so pausing
+  // can never reset the in-flight hop tracking.
+  const soundMutedRef = useRef(soundMuted);
+  soundMutedRef.current = soundMuted;
 
   const clearSlot = useCallback((slotIdx: number, seq: number) => {
     setPool((prev) => {
@@ -131,6 +150,9 @@ export const FlagSplatLayer = memo(function FlagSplatLayer({
         next[slotIdx] = { seq, x, y, color, variant };
         return next;
       });
+
+      // One splat ⇒ one splash of sound, at the instant the mark appears.
+      if (!soundMutedRef.current) playFlagPaintSplat();
 
       const cleanupId = window.setTimeout(() => {
         cleanupTimersRef.current.delete(cleanupId);
@@ -219,6 +241,14 @@ export const FlagSplatLayer = memo(function FlagSplatLayer({
     },
     [],
   );
+
+  // Flag theme only (this layer mounts only for `boardStyle === 'flag'`):
+  // fetch + decode the splat cue once, on board entry, so the first splat of
+  // the game starts instantly instead of waiting on I/O. Skipped under reduced
+  // motion — no splat is ever drawn there, so no splat sound is ever due.
+  useEffect(() => {
+    if (!reducedMotion) preloadFlagPaintSplat();
+  }, [reducedMotion]);
 
   if (reducedMotion) return null;
 

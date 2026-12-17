@@ -1,0 +1,51 @@
+{
+  "title": "Flag theme paint splat",
+  "outputFile": "artifacts/ludo-dz/public/sounds/flag-paint-splat.wav",
+  "shippedFormat": "RIFF/WAVE, PCM 16-bit, mono, 44100 Hz",
+  "seed": 20261217,
+  "durationSeconds": 0.3,
+  "bytes": 26504,
+  "sha256": null,
+  "md5": "d7d741e8d0b9d08048cea49fbd4d2a69",
+  "design": {
+    "impact": "swept low-pass noise + 300→170 Hz thump + 780→330 Hz mid plap + 1500→620 Hz noise slap band (phone-speaker band)",
+    "squelch": "Q3 band-pass sweeping 500→1550→620 Hz, 27 Hz amplitude wobble, gloop sine 235→340→190 Hz",
+    "tail": "settling noise wash + 3 droplet plips at 700/900/1150 Hz",
+    "master": "5.2 kHz low-pass, 5 ms fade-in, 6 ms fade-out, peak normalised to -3 dBFS"
+  },
+  "measuredFile": {
+    "peakDbfs": -3.0,
+    "approxTruePeakDbfs": -3.0,
+    "rmsDbfs": -20.29,
+    "dcOffset": -0.000021,
+    "leadingSilenceSeconds": 0.0004,
+    "spectralCentroidHz": 769,
+    "energyAbove6kHzPercent": 0.11,
+    "bandEnergyPercent": {
+      "0-200Hz": 0.8,
+      "200-500Hz": 55.2,
+      "500-1000Hz": 13.5,
+      "1000-2000Hz": 24.8,
+      "2000-4000Hz": 5.0,
+      "4000-6000Hz": 0.6,
+      "6000-10000Hz": 0.1,
+      "10000-22050Hz": 0.0
+    },
+    "method": "tools/audio/flag-paint-splat/measure.mjs (dependency-free FFT analysis of the 16-bit PCM)"
+  },
+  "measuredInEngine": {
+    "method": "headless Chromium OfflineAudioContext rendering the real exported cue functions through sound-manager.ts's shared SFX bus (peak per 1 s render, no clipping)",
+    "splatGainInCode": 0.36,
+    "splatPeakDbfs": -11.41,
+    "splatRmsDbfs": -33.0,
+    "twoOverlappingSplatsPeakDbfs": -10.71,
+    "splatPlusFlagHopPeakDbfs": -7.61,
+    "flagHopBoingPeakDbfs": -10.27,
+    "classicHopPeakDbfs": -11.28,
+    "dzHopPeakDbfs": -8.07
+  },
+  "runtime": {
+    "preload": "on FlagSplatLayer mount (Flag theme only): fetch ~2–5 ms + decodeAudioData ~0.6–1.0 ms measured in headless Chromium on this sandbox; nothing is fetched at app start or in other themes",
+    "playback": "decoded AudioBuffer → AudioBufferSourceNode → shared sfxMasterGain (getSfxDestination), max 2 voices, 45 ms handoff fade, 55 ms minimum interval, ±3 % rate and ±5 % gain variation"
+  }
+}
