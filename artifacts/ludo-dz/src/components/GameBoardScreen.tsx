@@ -4,7 +4,7 @@
 // • Middle lane only colored; outer strips neutral
 // • Continuous animation-speed sliders (dice roll + pawn movement)
 
-import { memo, lazy, Suspense, useState, useEffect, useRef, useCallback, useMemo, useSyncExternalStore } from 'react';
+import { memo, lazy, Suspense, useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo, useSyncExternalStore } from 'react';
 import { motion, AnimatePresence, useAnimationControls, useReducedMotion, type Transition } from 'framer-motion';
 import { ArrowLeft, Bot, Save, Settings, Trash2, X } from 'lucide-react';
 import { GamePiece } from './GamePiece';
@@ -96,6 +96,10 @@ import {
   playNormalPawnMove,
   playPrimaryAction,
   preloadMagicGateSfx,
+  preloadMagicSwitchSfx,
+  startMagicSwitchFloat,
+  stopMagicSwitchFloat,
+  playMagicSwitchExchange,
   resumeBgmForMenu,
 } from '../lib/sound-manager';
 import { playVoiceLine, stopVoiceLines, subscribeSpeaking } from '../lib/voice-line-manager';
@@ -5931,6 +5935,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   }, []);
   const onSwitchEffectController = useCallback((handle: MagicSwitchLandingFXHandle | null) => {
     switchEffectControllerRef.current = handle;
+    if (!handle && activeSwitchLandingRef.current) stopMagicSwitchFloat();
     if (!handle) return;
     const pending = pendingSwitchEffectStartRef.current;
     if (pending) {
@@ -5951,6 +5956,14 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     if (!active) return;
     const renderCountBeforePhase = magicSwitchTestRenderCountRef.current;
     switchPawnPhaseControllersRef.current.get(active.pid)?.(phase, profile, timeScale);
+    if (phase === 'enter' && switchSoundAllowedRef.current && document.visibilityState !== 'hidden') {
+      const [player, index] = active.pid.split(':').map(Number);
+      const latest = gameRef.current;
+      if (latest.winner === null && latest.pieces.some(p => p.player === player && p.index === index)
+        && getEligibleSwitchPawns(latest.pieces, player).length > 0) {
+        startMagicSwitchFloat();
+      }
+    }
     if (MAGIC_SWITCH_TIMING_ENABLED && phase !== 'idle') {
       // The pawn's phase handler is reached through a ref, not parent state.
       // Two-frame test-only sampling separates a child Motion/paint update from
@@ -5984,6 +5997,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     // Cancel the previous run while its owner is still current so that its idle
     // phase restores the correct pawn before the next landing takes ownership.
     if (active && active.id !== id) {
+      stopMagicSwitchFloat();
       if (handle) handle.cancel();
       else {
         activeSwitchLandingRef.current = null;
@@ -6042,6 +6056,10 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   const [switchSwapActive, setSwitchSwapActive] = useState(false);
   const switchSwapActiveRef = useRef(false);
   const switchSwapFxRef = useRef<MagicSwitchSwapFXHandle | null>(null);
+  const onSwitchSwapFx = useCallback((handle: MagicSwitchSwapFXHandle | null) => {
+    switchSwapFxRef.current = handle;
+    if (!handle) stopMagicSwitchFloat();
+  }, []);
   const switchSwapRunRef = useRef<{ id: number; moverPid: string; targetPid: string; dice: number } | null>(null);
   const pendingSwapKickRef = useRef<number | null>(null);
   /** The roll that produced the landing currently in flight (0 when unknown). */
@@ -6198,6 +6216,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   const commitMagicSwitchSwap = useCallback((runId: number) => {
     const run = switchSwapRunRef.current;
     if (!run || run.id !== runId) return;
+    stopMagicSwitchFloat();
     const resolution = resolveMagicSwitchSwap(
       gameRef.current,
       run.moverPid,
@@ -6221,6 +6240,9 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       : resolution.state;
     setGame(committed);
     gameRef.current = committed;
+    if (switchSoundAllowedRef.current && committed.winner === null && document.visibilityState !== 'hidden') {
+      playMagicSwitchExchange();
+    }
     emitMagicSwitchTiming('swap-commit', runId, {
       mover: run.moverPid,
       target: run.targetPid,
@@ -6251,7 +6273,10 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
 
   const finishMagicSwitchSwap = useCallback((runId: number) => {
     const run = switchSwapRunRef.current;
-    if (run && run.id === runId) switchSwapRunRef.current = null;
+    if (run && run.id === runId) {
+      stopMagicSwitchFloat();
+      switchSwapRunRef.current = null;
+    }
     // Clearing these is what releases the mover lock and drops the faded
     // rings; it runs on every exit path (natural end, cancel, supersede,
     // unmount).
@@ -6271,6 +6296,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     const mover = latest.pieces.find(p => p.player === moverPlayer && p.index === moverIndex);
     const target = latest.pieces.find(p => p.player === targetPlayer && p.index === targetIndex);
     if (!mover || !target) {
+      stopMagicSwitchFloat();
       emitMagicSwitchTiming('swap-skipped', landingId, { reason: 'pawn-missing' });
       return;
     }
@@ -6347,6 +6373,8 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
         chosen,
         switchLandingDiceRef.current,
       );
+    } else if (!activeSwitchLandingRef.current) {
+      stopMagicSwitchFloat();
     }
   }, []);
 
@@ -6432,11 +6460,20 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   const gateSoundMutedRef = useRef(false);
   gateSoundMutedRef.current = showExitConfirm || appHidden;
   const magicSwitchOn = magicTools.switch;
+  const switchSoundAllowed = magicSwitchOn && !!game.magicSwitch && !showExitConfirm && !showSettings && !appHidden && game.winner === null;
+  const switchSoundAllowedRef = useRef(switchSoundAllowed);
+  switchSoundAllowedRef.current = switchSoundAllowed;
+  useLayoutEffect(() => {
+    // Pause/mute stays silent for the rest of the float; never recreate the loop
+    // mid-choice when the modal closes.
+    return switchSoundAllowed ? stopMagicSwitchFloat : undefined;
+  }, [switchSoundAllowed]);
   const magicSwitchDebugEnabled = MAGIC_SWITCH_TIMING_ENABLED && magicSwitchDebugGeometry;
   // Fixture-only slow-motion multiplier is sanitized above and hard-coded to
   // normal speed in every non-fixture build.
   useEffect(() => {
     if (!magicSwitchOn) return;
+    preloadMagicSwitchSfx();
     void preloadMagicSwitchLandingFX().catch(() => {});
   }, [magicSwitchOn]);
   const magicRevealController = useMagicDieReveal({
@@ -7690,6 +7727,8 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   useEffect(() => {
     if (typeof document === 'undefined') return undefined;
     const onHide = () => {
+      switchSoundAllowedRef.current = false;
+      stopMagicSwitchFloat();
       setAppHidden(true);
       stopVoiceLines();
     };
@@ -7939,6 +7978,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     unlockMoveInteraction();
     pendingSwitchArrivalRef.current = null;
     pendingSwitchEffectStartRef.current = null;
+    stopMagicSwitchFloat();
     abortMagicSwitchSelection();
     selectionChosenRef.current = null;
     switchEffectControllerRef.current?.cancel();
@@ -8230,7 +8270,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
               {switchSwapActive && (
                 <Suspense fallback={null}>
                   <MagicSwitchSwapFX
-                    ref={switchSwapFxRef}
+                    ref={onSwitchSwapFx}
                     liftPawn={liftPawnForSwap}
                     onExchange={commitMagicSwitchSwap}
                     onDone={finishMagicSwitchSwap}
