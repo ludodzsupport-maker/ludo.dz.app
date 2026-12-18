@@ -537,6 +537,23 @@ function DieFace({
   const opacity = dim ? 0.82 : 1;
   const ctrl    = useAnimationControls();
   const half    = size / 2;
+  // Neon die = a small block of tinted glass. Everything that makes it read as
+  // glass is *painted once* into the faces and never animated: a specular bloom
+  // lit from the upper left, a coloured core that glows through the body, a
+  // light-to-dark body gradient (top lit, bottom in shadow), an inner white rim
+  // and a soft floor shadow. The tumble only moves/rotates that painted surface,
+  // so the richer look costs no per-frame work (the rotating parent is one
+  // composited layer and the six faces are rasterised once).
+  const glass     = !classic && !dz && !normal && !flag;
+  const glassBg   = [
+    'radial-gradient(ellipse 76% 56% at 26% 16%, rgba(255,255,255,0.34) 0%, rgba(255,255,255,0.08) 40%, rgba(255,255,255,0) 68%)',
+    `radial-gradient(circle at 50% 68%, ${neon}55 0%, ${neon}1a 46%, rgba(0,0,0,0) 74%)`,
+    'linear-gradient(146deg, rgba(255,255,255,0.14) 0%, rgba(0,0,0,0.02) 32%, rgba(0,0,0,0.24) 62%, rgba(0,0,0,0.42) 100%)',
+    `linear-gradient(180deg, ${col}e6 0%, ${col}b8 52%, ${col}99 100%)`,
+  ].join(', ');
+  const glassShadow = 'inset 0 0 0 1px rgba(255,255,255,0.22), inset 0 1.5px 2px rgba(255,255,255,0.28), '
+    + 'inset 0 6px 9px rgba(255,255,255,0.05), inset 0 -8px 12px rgba(0,0,0,0.50), '
+    + `0 0 9px ${neon}40, 0 3px 8px rgba(0,0,0,0.45)`;
   // Mount pose = current face. framer reads `initial` only at mount, and the
   // safety-stop's first ctrl.set() creates its motion values without
   // scheduling a paint — so a die mounted on a value other than 1 (e.g. a
@@ -595,6 +612,16 @@ function DieFace({
 
   return (
     <div style={{ width: size, height: size, position: 'relative', opacity }}>
+      {glass && (
+        // Static halo so the block reads as lit glass rather than a sticker.
+        // No filter, no animation: one extra gradient, painted once.
+        <div aria-hidden style={{
+          position: 'absolute', inset: -size * 0.22,
+          borderRadius: '50%',
+          background: `radial-gradient(circle, ${neon}30 0%, ${neon}14 46%, rgba(0,0,0,0) 72%)`,
+          pointerEvents: 'none',
+        }}/>
+      )}
       <motion.div
         animate={ctrl}
         initial={{ rotateX: rx0, rotateY: ry0, rotateZ: 0, scale: 1 }}
@@ -622,25 +649,47 @@ function DieFace({
                 ? '#FFFFFF'
                 : flag
                 ? FLAG.DICE_PANEL
-                : `radial-gradient(circle at 36% 28%, rgba(255,255,255,0.26), ${neon}28 42%, ${col}cc)`,
+                : glassBg,
               border: `${Math.max(1, Math.round(size * 0.038))}px solid ${classic ? '#a87820' : dz ? DZ.BORDER_GOLD : normal ? NM.DICE_INK : flag ? FLAG.DICE_INK : neon}`,
               borderRadius: `${size * 0.14}px`,
               overflow: 'hidden',
+              ...(glass ? { boxShadow: glassShadow } : null),
             }}>
               <svg width={size} height={size} viewBox="-3 -3 6 6"
                 style={{ display: 'block', position: 'absolute', top: 0, left: 0 }}>
-                {/* Glass sheen — neon only */}
-                {!classic && !dz && !normal && !flag && (
-                  <rect x="-2.6" y="-2.7" width="2.1" height="0.76" rx="0.30"
-                    fill="white" opacity="0.20"/>
+                {/* Glass sheen — neon only. A bright streak near the top-left
+                    edge plus a thin reflection along the bottom edge, which is
+                    what sells the thickness of the block. */}
+                {glass && (
+                  <>
+                    <rect x="-2.6" y="-2.7" width="2.1" height="0.76" rx="0.30"
+                      fill="white" opacity="0.30"/>
+                    <rect x="-2.62" y="-2.68" width="2.12" height="0.24" rx="0.12"
+                      fill="white" opacity="0.42"/>
+                    <rect x="-2.5" y="2.42" width="3.2" height="0.16" rx="0.08"
+                      fill="white" opacity="0.16"/>
+                  </>
                 )}
                 {/* Dots — classic: dark on cream; DZ: deep green on cream with fine gold ring (zellige tile edge) */}
                 {d.map(([dx, dy], i) => (
-                  <circle key={i} cx={dx} cy={dy} r="0.52"
-                    fill={classic ? '#1e0e00' : dz ? DZ.BORDER_DEEP : normal ? NM.DICE_INK : flag ? FLAG.DICE_INK : neon}
-                    stroke={dz ? DZ.BORDER_GOLD : 'none'}
-                    strokeWidth={dz ? '0.14' : '0'}
-                    strokeOpacity={dz ? 0.72 : 0}/>
+                  <g key={i}>
+                    <circle cx={dx} cy={dy} r="0.52"
+                      fill={classic ? '#1e0e00' : dz ? DZ.BORDER_DEEP : normal ? NM.DICE_INK : flag ? FLAG.DICE_INK : neon}
+                      stroke={dz ? DZ.BORDER_GOLD : 'none'}
+                      strokeWidth={dz ? '0.14' : '0'}
+                      strokeOpacity={dz ? 0.72 : 0}/>
+                    {/* Pips sit *in* the glass: a specular dot and a dark lip
+                        give each one a rounded, embedded look (Neon only). */}
+                    {glass && (
+                      <>
+                        <ellipse cx={dx - 0.15} cy={dy - 0.17} rx="0.19" ry="0.13"
+                          fill="white" opacity="0.5"/>
+                        <path d={`M ${dx - 0.30},${dy + 0.34} A 0.52,0.52 0 0 0 ${dx + 0.30},${dy + 0.34}`}
+                          fill="none" stroke="black" strokeOpacity="0.30" strokeWidth="0.10"
+                          strokeLinecap="round"/>
+                      </>
+                    )}
+                  </g>
                 ))}
               </svg>
             </div>
@@ -3459,6 +3508,239 @@ interface BoardSVGProps {
   gatePhase: GatePhase;
 }
 
+// ─── Neon breathing outline — its own compositor layer ───────────────────────
+// The Neon board's border is one full-board rounded rect whose stroke colour,
+// opacity and width breathe on a 2.4 s loop. While it lived inside the board
+// SVG, every pulse frame dirtied that SVG's paint layer, so the whole board
+// (tiles, gradients, filters, pawns) was re-rasterised forever — even at rest.
+// It now lives here, in a dedicated overlay promoted with `will-change`, so one
+// pulse frame repaints a single rounded rect instead of the board.
+//
+// Nothing visible changed: same geometry (x/y 0.05, 14.90 square, rx 0.20 in the
+// same 0 0 15 15 viewBox), same colours, same keyframes, same 2.4 s loop, the
+// same 14 px rounded clip as the felt beneath it (identical box, identical
+// radius), and the same freeze — `paused` is the Neon exit-modal pause
+// (GameBoardScreen's `exitPause`), the only state that ever stopped this pulse.
+// The one measurable side effect is sub-pixel: the board SVG's own content is
+// now rasterised on a ~0.2 device-px different grid (this rect no longer widens
+// that SVG's paint bounds). No layout, colour, size or timing differs.
+//
+// Layering: it sits directly above the felt SVG and below every layer that was
+// already above the board (the magic overlays are later siblings with z-index 2,
+// the switch target buttons are painted above the felt). It paints only in the
+// outermost ~0.11 board units, where no pawn, dice panel, magic item or effect
+// is ever drawn, and it is pointer-events: none, so no tap can land on it.
+const NeonBoardOutline = memo(function NeonBoardOutline({ neon, paused }: {
+  neon: string;   // the active player's neon — the ring's stroke
+  paused: boolean; // Neon exit-modal stillness (SETTLE_TRANSITION)
+}) {
+  return (
+    <div
+      aria-hidden="true"
+      style={{
+        position: 'absolute',
+        inset: 0,
+        borderRadius: 14,   // same rounded clip as the felt it sits on
+        overflow: 'hidden',
+        pointerEvents: 'none',
+        willChange: 'transform', // own compositor layer: never dirties the board
+      }}>
+      <svg
+        viewBox="0 0 15 15"
+        style={{ width: '100%', height: '100%', display: 'block' }}>
+        <motion.rect x="0.05" y="0.05" width="14.90" height="14.90"
+          fill="none" rx="0.20"
+          animate={paused
+            ? { stroke: neon, strokeOpacity: 0.40, strokeWidth: 0.08 }
+            : {
+                stroke: neon,
+                strokeOpacity: [0.40, 0.78, 0.40],
+                strokeWidth:   [0.08, 0.12, 0.08],
+              }}
+          transition={paused ? SETTLE_TRANSITION : { duration: 2.4, repeat: Infinity, ease: 'easeInOut' }}
+        />
+      </svg>
+    </div>
+  );
+});
+
+// ─── Neon idle pulses — own compositor layer, CSS-driven ─────────────────────
+// Everything on the Neon board that breathes forever — the four exit-square
+// portals (frame + double chevron), the four safe-star markers and the current
+// player's home-bay reticle + scan sweep — used to be `motion.*` SVG nodes
+// inside the board SVG. At 390 px the board is only 3×3 device tiles, so a
+// single full-frame attribute write re-rasterised *every* tile: the whole board
+// (gradients, filters, patterns) was repainted ~20 times per frame, forever,
+// even at rest. Those pulses now live here, in one promoted layer whose whole
+// content is a handful of tiny shapes, driven by CSS keyframes instead of
+// framer's per-frame JS — zero attribute writes, zero JS per frame.
+//
+// Everything else is the original, value for value: same geometry, colours,
+// durations (1.7 s chevrons, 1.9 s exit frame / safe ring, 1.8 s star, 2.2 s
+// halo, 1.15 s reticle brackets, 2.8 s sweep + 1 s hold), same per-cell delays
+// (seed = (r*15+c)*0.06 s), same ease-in-out curve, and the same `paused`
+// freeze values the exit-modal settle used to hold. The glow filter is a local
+// copy of `#star-glow` with identical parameters (ids must be unique, and a
+// filter defined in this SVG keeps the blur inside this layer).
+const NEON_PULSE_CSS = `
+@keyframes neonPulseExitFrame { 0%, 100% { stroke-opacity: .45 } 50% { stroke-opacity: 1 } }
+@keyframes neonPulseChevron   { 0%, 100% { stroke-opacity: .28 } 50% { stroke-opacity: .55 } }
+@keyframes neonPulseChevronB  { 0%, 100% { stroke-opacity: .65 } 50% { stroke-opacity: 1 } }
+@keyframes neonPulseHalo      { 0%, 100% { opacity: .08 } 50% { opacity: .22 } }
+@keyframes neonPulseStar      { 0%, 100% { opacity: .78; transform: scale(.93) } 50% { opacity: 1; transform: scale(1.02) } }
+@keyframes neonPulseRing      { 0%, 100% { stroke-opacity: .32 } 50% { stroke-opacity: .82 } }
+@keyframes neonPulseBracket   { 0%, 100% { stroke-opacity: .70 } 50% { stroke-opacity: 1 } }
+@keyframes neonPulseSweep     { 0% { transform: translateY(0px) } 73.68% { transform: translateY(5.68px) } 100% { transform: translateY(5.68px) } }
+`;
+
+// Safe-star cells (engine's protected squares that are not also a start square),
+// with the original per-cell phase delay. Module scope: computed once.
+const NEON_SAFE_CELLS: readonly { r: number; c: number; seed: number }[] = (() => {
+  const out: { r: number; c: number; seed: number }[] = [];
+  E.SAFE_SET.forEach((pathPos) => {
+    if ((E.PLAYER_STARTS as readonly number[]).includes(pathPos)) return;
+    const cell = E.MAIN_PATH[pathPos];
+    if (!cell) return;
+    const [r, c] = cell;
+    out.push({ r, c, seed: (r * 15 + c) * 0.06 });
+  });
+  return out;
+})();
+
+const NeonBoardPulse = memo(function NeonBoardPulse({
+  game, occupancy, paused,
+}: {
+  game: E.GameState;
+  occupancy: ReadonlyMap<string, number>;
+  paused: boolean;
+}) {
+  // CSS `animation` shorthand (name duration timing delay iteration) — or a flat
+  // resting value while the exit modal is open, exactly what SETTLE_TRANSITION
+  // used to settle to.
+  const loop = (name: string, dur: string, delay?: number) =>
+    paused
+      ? undefined
+      : { animation: `${name} ${dur} ease-in-out ${delay ? `${delay}s ` : ''}infinite` };
+
+  const bayPlayer = game.activePlayer;
+  const bayLive = game.phase !== 'done';
+  const [bzr, bzc] = ([[0, 0], [0, 9], [9, 9], [9, 0]][bayPlayer] ?? [0, 0]) as [number, number];
+  const bNeon = E.PLAYER_NEONS[bayPlayer] ?? E.PLAYER_NEONS[0];
+  const bcx = bzc + 3, bcy = bzr + 3;
+  const arm = 0.36, gap = 0.13;
+  const brackets: [number, number, number, number, number, number][] = [
+    [bcx - arm, bcy - gap, bcx - arm, bcy - arm, bcx - gap, bcy - arm],
+    [bcx + arm, bcy - gap, bcx + arm, bcy - arm, bcx + gap, bcy - arm],
+    [bcx - arm, bcy + gap, bcx - arm, bcy + arm, bcx - gap, bcy + arm],
+    [bcx + arm, bcy + gap, bcx + arm, bcy + arm, bcx + gap, bcy + arm],
+  ];
+
+  return (
+    <div
+      aria-hidden="true"
+      style={{
+        position: 'absolute', inset: 0,
+        pointerEvents: 'none',
+        willChange: 'transform', // own layer: the pulse never touches the art
+      }}>
+      <style>{NEON_PULSE_CSS}</style>
+      <svg viewBox="0 0 15 15" style={{ width: '100%', height: '100%', display: 'block' }}>
+        <defs>
+          <filter id="neon-pulse-glow" x="-60%" y="-60%" width="220%" height="220%">
+            <feGaussianBlur stdDeviation="0.11" result="b"/>
+            <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+        </defs>
+
+        {/* Exit squares — house frame + double chevron pointing out of home. */}
+        {E.PLAYER_STARTS.map((start, i) => {
+          const cell = E.MAIN_PATH[start];
+          if (!cell) return null;
+          const [r, c] = cell;
+          const neon = E.PLAYER_NEONS[i];
+          const rot = [0, 90, 180, 270][i] ?? 0;
+          const exitActive = game.playerSlots.includes(i);
+          return (
+            <g key={`neon-exit-${i}`}>
+              {exitActive && (
+                <rect x={c + 0.035} y={r + 0.035} width="0.93" height="0.93" rx="0.06"
+                  fill="none" stroke={neon} strokeWidth="0.055"
+                  style={paused ? { strokeOpacity: 0.45 } : loop('neonPulseExitFrame', '1.9s')}
+                />
+              )}
+              <g transform={`rotate(${rot}, ${c + 0.5}, ${r + 0.5})`}>
+                <path d={`M ${c + 0.28},${r + 0.26} L ${c + 0.48},${r + 0.50} L ${c + 0.28},${r + 0.74}`}
+                  fill="none" stroke={neon} strokeWidth="0.060"
+                  strokeLinecap="round" strokeLinejoin="round"
+                  filter="url(#neon-pulse-glow)"
+                  style={paused ? { strokeOpacity: 0.28 } : loop('neonPulseChevron', '1.7s')}
+                />
+                <path d={`M ${c + 0.46},${r + 0.26} L ${c + 0.66},${r + 0.50} L ${c + 0.46},${r + 0.74}`}
+                  fill="none" stroke={neon} strokeWidth="0.060"
+                  strokeLinecap="round" strokeLinejoin="round"
+                  filter="url(#neon-pulse-glow)"
+                  style={paused ? { strokeOpacity: 0.65 } : loop('neonPulseChevronB', '1.7s')}
+                />
+              </g>
+            </g>
+          );
+        })}
+
+        {/* Safe-star cells — halo + star (hidden for a lone occupant, who carries
+            its own badge), plus the occupancy halo ring. */}
+        {NEON_SAFE_CELLS.map(({ r, c, seed }) => {
+          const occ = occupancy.get(`${r},${c}`) ?? 0;
+          return (
+            <g key={`neon-star-${r}-${c}`} transform={`translate(${c},${r})`} filter="url(#neon-pulse-glow)">
+              {occ !== 1 && (
+                <>
+                  <circle cx="0.5" cy="0.5" r="0.28" fill="white" fillOpacity="0.10"
+                    style={paused ? { opacity: 0.08 } : loop('neonPulseHalo', '2.2s', seed)}/>
+                  <polygon
+                    points="0.500,0.200 0.571,0.403 0.785,0.407 0.614,0.537 0.676,0.743 0.500,0.620 0.324,0.743 0.386,0.537 0.215,0.407 0.429,0.403"
+                    fill="white" fillOpacity="0.92"
+                    style={{
+                      transformOrigin: '0.5px 0.5px',
+                      ...(paused
+                        ? { opacity: 0.78, transform: 'scale(0.93)' }
+                        : loop('neonPulseStar', '1.8s', seed)),
+                    }}/>
+                  <circle cx="0.5" cy="0.5" r="0.055" fill="white" fillOpacity="0.95"/>
+                </>
+              )}
+              {occ > 0 && (
+                <rect x="0.045" y="0.045" width="0.91" height="0.91" rx="0.09"
+                  fill="none" stroke="#ffffff" strokeWidth="0.052"
+                  style={paused ? { strokeOpacity: 0.32 } : loop('neonPulseRing', '1.9s', seed)}/>
+              )}
+            </g>
+          );
+        })}
+
+        {/* Current player's home bay — reticle brackets + scan sweep. */}
+        {bayLive && (
+          <>
+            {brackets.map(([x1, y1, x2, y2, x3, y3], i) => (
+              <polyline key={`neon-bracket-${i}`}
+                points={`${x1},${y1} ${x2},${y2} ${x3},${y3}`}
+                fill="none" stroke={bNeon}
+                strokeWidth="0.056" strokeLinecap="square" strokeLinejoin="miter"
+                style={paused ? { strokeOpacity: 0.70 } : loop('neonPulseBracket', '1.15s')}
+              />
+            ))}
+            <rect x={bzc} y={bzr + 0.07} width="6" height="0.18"
+              fill={bNeon} fillOpacity="0.10"
+              style={paused
+                ? undefined
+                : { animation: 'neonPulseSweep 3.8s linear infinite' }}
+            />
+          </>
+        )}
+      </svg>
+    </div>
+  );
+});
+
 const BoardSVG = memo(function BoardSVG({
   game, isAnimating, onPieceClick, springCfg, hopMs,
   pieceAnims, shockwave, onShockwaveDone,
@@ -3478,6 +3760,8 @@ const BoardSVG = memo(function BoardSVG({
   const isDz        = boardStyle === 'dz';
   const isNormal    = boardStyle === 'normal';
   const isFlag      = boardStyle === 'flag';
+  // Neon is the theme that is none of the painted ones.
+  const isNeon      = !isClassic && !isDz && !isNormal && !isFlag;
   // Neon exit-modal pause — always false for Classic/DZ (see BoardSVGProps).
   const isPaused = paused === true;
   // Classic palette: uses module-level CL_SOLID / CL_LIGHT / CL_BORDER / CL_ARROW
@@ -4505,15 +4789,10 @@ const BoardSVG = memo(function BoardSVG({
               );
             })}
 
-            {/* 6 · Scan sweep (active player) */}
-            {isCurrent && (
-              <motion.rect
-                x={zc} width="6" height="0.18"
-                fill={neon} fillOpacity="0.10"
-                animate={isPaused ? { y: zr + 0.07 } : { y: [zr+0.07, zr+5.75] }}
-                transition={isPaused ? SETTLE_TRANSITION : { duration: 2.8, repeat: Infinity, ease: 'linear', repeatDelay: 1.0 }}
-              />
-            )}
+            {/* 6 · Scan sweep — the active player's sweeping bar lives in
+                  NeonBoardPulse (own layer, CSS keyframes) so it stops
+                  re-rasterising this SVG forever; same x/width/height/fill,
+                  same 2.8 s travel + 1 s hold, same paused rest position. */}
 
             {/* 7 · Hexagonal pawn bays */}
             {E.HOME_BASES[player].map(([br, bc], si) => {
@@ -4583,24 +4862,18 @@ const BoardSVG = memo(function BoardSVG({
                 [cx-arm, cy+gap,  cx-arm, cy+arm,  cx-gap, cy+arm],
                 [cx+arm, cy+gap,  cx+arm, cy+arm,  cx+gap, cy+arm],
               ];
-              return brackets.map(([x1,y1,x2,y2,x3,y3], i) =>
-                isCurrent ? (
-                  <motion.polyline key={i}
-                    points={`${x1},${y1} ${x2},${y2} ${x3},${y3}`}
-                    fill="none" stroke={neon}
-                    strokeWidth="0.056" strokeLinecap="square" strokeLinejoin="miter"
-                    animate={isPaused ? { strokeOpacity: 0.70 } : { strokeOpacity: [0.70, 1.0, 0.70] }}
-                    transition={isPaused ? SETTLE_TRANSITION : { duration: 1.15, repeat: Infinity, ease: 'easeInOut' }}
-                  />
-                ) : (
-                  <polyline key={i}
-                    points={`${x1},${y1} ${x2},${y2} ${x3},${y3}`}
-                    fill="none" stroke={neon}
-                    strokeWidth="0.040" strokeLinecap="square" strokeLinejoin="miter"
-                    strokeOpacity={exists ? 0.58 : 0.12}
-                  />
-                )
-              );
+              // The active player's brackets pulse — they are drawn by
+              // NeonBoardPulse instead of here (same geometry, same 1.15 s beat).
+              // Every other player's brackets are static and stay in this SVG.
+              if (isCurrent) return null;
+              return brackets.map(([x1,y1,x2,y2,x3,y3], i) => (
+                <polyline key={i}
+                  points={`${x1},${y1} ${x2},${y2} ${x3},${y3}`}
+                  fill="none" stroke={neon}
+                  strokeWidth="0.040" strokeLinecap="square" strokeLinejoin="miter"
+                  strokeOpacity={exists ? 0.58 : 0.12}
+                />
+              ));
             })()}
 
             {/* 9 · Outer neon border */}
@@ -4667,9 +4940,6 @@ const BoardSVG = memo(function BoardSVG({
         const exitActive = isStart && player >= 0 && game.playerSlots.includes(player);
 
         const exitPlayerIdx = isStart ? (E.PLAYER_STARTS as readonly number[]).indexOf(pathPos as number) : -1;
-        const starNeon = exitPlayerIdx >= 0
-          ? E.PLAYER_NEONS[exitPlayerIdx]
-          : 'rgba(255,255,255,0.82)';
         // Rotation so chevrons point in the exit direction: Red→right, Blue→down, Yellow→left, Green→up
         const exitRotDeg = [0, 90, 180, 270][exitPlayerIdx] ?? 0;
 
@@ -4788,31 +5058,11 @@ const BoardSVG = memo(function BoardSVG({
                       fillOpacity={exitActive ? 0.62 : 0.14}
                       filter={exitActive ? `url(#pglow${player})` : undefined}
                     />
-                    {/* Pulsing house-colour frame — reads instantly as "start here" */}
-                    {exitActive && (
-                      <motion.rect x={c+0.035} y={r+0.035} width="0.93" height="0.93" rx="0.06"
-                        fill="none" stroke={E.PLAYER_NEONS[player]} strokeWidth="0.055"
-                        animate={isPaused ? { strokeOpacity: 0.45 } : { strokeOpacity: [0.45, 1, 0.45] }}
-                        transition={isPaused ? SETTLE_TRANSITION : { duration: 1.9, repeat: Infinity, ease: 'easeInOut' }}
-                      />
-                    )}
-                    {/* Neon direction portal — double-chevron pointing in the exit direction */}
-                    <g transform={`rotate(${exitRotDeg}, ${c+0.5}, ${r+0.5})`}>
-                      <motion.path
-                        d={`M ${c+0.28},${r+0.26} L ${c+0.48},${r+0.50} L ${c+0.28},${r+0.74}`}
-                        fill="none" stroke={starNeon} strokeWidth="0.060" strokeLinecap="round" strokeLinejoin="round"
-                        animate={isPaused ? { strokeOpacity: 0.28 } : { strokeOpacity: [0.28, 0.55, 0.28] }}
-                        transition={isPaused ? SETTLE_TRANSITION : { duration: 1.7, repeat: Infinity, ease: 'easeInOut' }}
-                        filter="url(#star-glow)"
-                      />
-                      <motion.path
-                        d={`M ${c+0.46},${r+0.26} L ${c+0.66},${r+0.50} L ${c+0.46},${r+0.74}`}
-                        fill="none" stroke={starNeon} strokeWidth="0.060" strokeLinecap="round" strokeLinejoin="round"
-                        animate={isPaused ? { strokeOpacity: 0.65 } : { strokeOpacity: [0.65, 1.0, 0.65] }}
-                        transition={isPaused ? SETTLE_TRANSITION : { duration: 1.7, repeat: Infinity, ease: 'easeInOut' }}
-                        filter="url(#star-glow)"
-                      />
-                    </g>
+                    {/* The pulsing house frame and the double-chevron portal are
+                        not drawn here: they breathe forever, so they live in
+                        NeonBoardPulse (own composited layer, CSS-driven) instead
+                        of re-rasterising this SVG every frame. Geometry, colours,
+                        durations and freeze values are unchanged. */}
                   </>
                 )}
               </>
@@ -4959,43 +5209,11 @@ const BoardSVG = memo(function BoardSVG({
                   </g>
                 );
               }
-              return (
-                // NOTE: static translate must live on a plain <g> ancestor — see
-                // the comment above about Framer Motion overriding SVG transform attributes.
-                <g transform={T} filter="url(#star-glow)">
-                  {occCount !== 1 && (
-                    <>
-                      {/* soft ambient halo */}
-                      <motion.circle cx="0.5" cy="0.5" r="0.28"
-                        fill="white" fillOpacity="0.10"
-                        animate={isPaused ? { opacity: 0.08 } : { opacity: [0.08, 0.22, 0.08] }}
-                        transition={isPaused ? SETTLE_TRANSITION : { duration: 2.2, repeat: Infinity, ease: 'easeInOut', delay: seed }}
-                      />
-                      {/* 5-pointed star — R=0.30, r=0.12, tip pointing up */}
-                      <motion.polygon
-                        points="0.500,0.200 0.571,0.403 0.785,0.407 0.614,0.537 0.676,0.743 0.500,0.620 0.324,0.743 0.386,0.537 0.215,0.407 0.429,0.403"
-                        fill="white" fillOpacity="0.92"
-                        animate={isPaused ? { opacity: 0.78, scale: 0.93 } : { opacity: [0.78, 1, 0.78], scale: [0.93, 1.02, 0.93] }}
-                        transition={isPaused ? SETTLE_TRANSITION : { duration: 1.8, repeat: Infinity, ease: 'easeInOut', delay: seed }}
-                        style={{ transformOrigin: '0.5px 0.5px' }}
-                      />
-                      {/* white-hot core */}
-                      <circle cx="0.5" cy="0.5" r="0.055" fill="white" fillOpacity="0.95"/>
-                    </>
-                  )}
-                  {/* Neon Safe-Zone Halo — soft pulsing border frame around the
-                      whole cell, present whenever at least one pawn occupies
-                      it. Neutral white (not player-tinted) since any player's
-                      pawns may share a safe cell. */}
-                  {occCount > 0 && (
-                    <motion.rect x="0.045" y="0.045" width="0.91" height="0.91" rx="0.09"
-                      fill="none" stroke="#ffffff" strokeWidth="0.052"
-                      animate={isPaused ? { strokeOpacity: 0.32 } : { strokeOpacity: [0.32, 0.82, 0.32] }}
-                      transition={isPaused ? SETTLE_TRANSITION : { duration: 1.9, repeat: Infinity, ease: 'easeInOut', delay: seed }}
-                    />
-                  )}
-                </g>
-              );
+              // Neon: the whole safe-star marker — glowing halo, breathing star,
+              // occupancy ring — pulses forever, so it is drawn by NeonBoardPulse
+              // in its own composited layer (same cell, same `seed` delay, same
+              // values) instead of re-rasterising this SVG on every frame.
+              return null;
             })()}
           </g>
         );
@@ -5275,17 +5493,11 @@ const BoardSVG = memo(function BoardSVG({
             fill="none" rx="0.10" stroke={FLAG.BORDER_DEEP} strokeWidth="0.14" strokeOpacity="1"/>
         </>
       ) : (
-        <motion.rect x="0.05" y="0.05" width="14.90" height="14.90"
-          fill="none" rx="0.20"
-          animate={isPaused
-            ? { stroke: activeNeon, strokeOpacity: 0.40, strokeWidth: 0.08 }
-            : {
-                stroke: activeNeon,
-                strokeOpacity: [0.40, 0.78, 0.40],
-                strokeWidth:   [0.08, 0.12, 0.08],
-              }}
-          transition={isPaused ? SETTLE_TRANSITION : { duration: 2.4, repeat: Infinity, ease: 'easeInOut' }}
-        />
+        /* Neon: the breathing outline is not drawn here — it lives in its own
+           compositor layer (NeonBoardOutline) so its pulse cannot invalidate
+           this SVG's raster. See that component for the unchanged geometry and
+           animation values. */
+        null
       )}
 
     </>
@@ -5298,11 +5510,11 @@ const BoardSVG = memo(function BoardSVG({
   // When a piece moves, `pieces` is a new array, so the memo re-runs as it must.
   ), [activeNeon, boardStyle, game.pieces, game.playerSlots, game.activePlayer, game.phase, homeImpact, isClassic, isDz, isNormal, isFlag, movableHighlights, animatingHomeSlots, safeCellOccupancy, isPaused, hiddenMagicKind, game.magicDice]);
 
-  return (
-    <svg viewBox="0 0 15 15"
-      style={{ width: '100%', height: '100%', display: 'block' }}
-      xmlns="http://www.w3.org/2000/svg">
-      {boardStatic}
+  // ── Everything above the board art: magic markers, FX and the pawns ───────
+  // Kept in one fragment so both render paths draw exactly the same tree in
+  // exactly the same order (z-order is unchanged, value for value).
+  const piecesAndFx = (
+    <>
 
       {/* Behind all tools and pawns; the nested SVG clips to its cell. */}
       {magicSwitchOn && game.magicSwitch && (
@@ -5470,6 +5682,46 @@ const BoardSVG = memo(function BoardSVG({
           />
         );
       })}
+    </>
+  );
+
+  // ── Neon: two promoted layers + a quiet idle pulse layer ──────────────────
+  // The Neon board is the one theme that breathes: its outline pulses, its
+  // portals and safe stars pulse, and its current-bay reticle pulses. All of
+  // those used to be framer-motion SVG nodes *inside the board SVG*, which meant
+  // every frame rewrote attributes in that SVG and forced the software renderer
+  // to re-rasterise the board — at 390 px the whole board is only 3×3 tiles, so
+  // a star pulsing at one corner repainted the gradients, filters and patterns of
+  // every tile, and whatever else shared those tiles (the magic-die markers)
+  // came along with it. Splitting the tree into three promoted layers fixes
+  // both ends of that: the art is rastered once and never touched again, the
+  // idle pulses live in a layer of their own (CSS keyframes, no JS), and pawns
+  // move inside a layer that holds nothing but pawns, FX and small markers.
+  if (isNeon) {
+    const layerSvg: React.CSSProperties = {
+      position: 'absolute', inset: 0,
+      width: '100%', height: '100%', display: 'block',
+      willChange: 'transform', // own compositor layer — never re-rasters the art
+    };
+    return (
+      <div style={{ position: 'relative', width: '100%', height: '100%' }}>
+        <svg viewBox="0 0 15 15" style={layerSvg} xmlns="http://www.w3.org/2000/svg">
+          {boardStatic}
+        </svg>
+        <NeonBoardPulse game={game} occupancy={safeCellOccupancy} paused={isPaused} />
+        <svg viewBox="0 0 15 15" style={layerSvg} xmlns="http://www.w3.org/2000/svg">
+          {piecesAndFx}
+        </svg>
+      </div>
+    );
+  }
+
+  return (
+    <svg viewBox="0 0 15 15"
+      style={{ width: '100%', height: '100%', display: 'block' }}
+      xmlns="http://www.w3.org/2000/svg">
+      {boardStatic}
+      {piecesAndFx}
     </svg>
   );
 });
@@ -8214,6 +8466,12 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
               onGateArrivalDone={clearGateArrival}
               gatePhase={gatePhase}
             />
+
+            {/* Neon breathing outline — drawn in its own compositor layer above
+                the board SVG (see NeonBoardOutline) so the pulse stops
+                re-rasterising the board. Other themes keep their static border
+                inside the SVG, so nothing is mounted for them. */}
+            {isNeon && <NeonBoardOutline neon={activeNeon} paused={exitPause} />}
 
             {/* Step 3 tap layer: one generous, non-overlapping HTML button per
                 eligible pawn, for a HUMAN choice only (a computer landing picks
