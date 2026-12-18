@@ -7,7 +7,6 @@ export const MAGIC_SPIDER_TEMP_CELL = [6, 11] as const;
 
 const UPPER_LEGS = [
   { d: 'M37 44 L28 33 L18 31 L5 11', joints: [[28, 33], [18, 31]] },
-  { d: 'M39 43 L26 38 L11 35 L3 39', joints: [[26, 38], [11, 35]] },
   { d: 'M41 43 L34 30 L28 15 L38 4', joints: [[34, 30], [28, 15]] },
   { d: 'M44 44 L50 31 L66 24 L95 14', joints: [[50, 31], [66, 24]] },
 ] as const;
@@ -35,8 +34,8 @@ function LegSet({ mirrorY = false }: { mirrorY?: boolean }) {
 
 /**
  * Flat top-view spider in a 100 × 100 box, based on the supplied reference:
- * two distinct graphite body sections, eight long jointed legs, and restrained
- * pale carapace/eye details. No filters, gradients or animation.
+ * two distinct graphite body sections, six long jointed legs (three per side),
+ * and restrained pale carapace/eye details. No filters, gradients or animation.
  */
 export const MagicSpider = memo(function MagicSpider() {
   return (
