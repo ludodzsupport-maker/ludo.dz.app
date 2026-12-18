@@ -19,6 +19,7 @@ import { FlagBaseGround, FlagEmblemPlate } from './flag/FlagBase';
 import { FlagSplatLayer } from './flag/FlagSplatLayer';
 import { MagicDiceLayer } from './magic/MagicDiceLayer';
 import { MagicGate } from './magic/MagicGate';
+import { MagicSpiderMarker } from './magic/MagicSpider';
 import { GateArrivalFX, GateSwallowFX } from './magic/MagicTeleportFX';
 import { MagicDieRevealOverlay } from './magic/MagicDieRevealOverlay';
 import { useMagicDieReveal } from './magic/useMagicDieReveal';
@@ -3670,6 +3671,8 @@ interface BoardSVGProps {
   // Magic Mode: the marker kind hidden while a die reveal plays over it. Null
   // in normal games, so nothing about BoardSVG changes with magicMode OFF.
   hiddenMagicKind?: 'normal' | 'red' | null;
+  /** Match-level visual gate for the temporary Spider decoration. */
+  magicMode: boolean;
   /** Per-tool switches (all derived from the match config; false when Magic Mode is off). */
   magicDiceOn: boolean;
   magicGateOn: boolean;
@@ -3982,7 +3985,7 @@ const BoardSVG = memo(function BoardSVG({
   onDzSparkleStep,
   boardStyle, paused, splatSoundMuted, captureSpeakPulse,
   escapeMarkers, onEscapeMarkerDone,
-  hiddenMagicKind, magicDiceOn, magicGateOn, magicSwitchOn, switchLanding, switchTargets, switchTargetsFading, switchOrbitBackLayerRef,
+  hiddenMagicKind, magicMode, magicDiceOn, magicGateOn, magicSwitchOn, switchLanding, switchTargets, switchTargetsFading, switchOrbitBackLayerRef,
   onSwitchPawnPhaseController, onSwitchSwapLift, onSwitchMarkerHandoffController,
   gateSwallow, gateArrival, onGateSwallowDone, onGateArrivalDone, gatePhase,
 }: BoardSVGProps) {
@@ -5759,6 +5762,10 @@ const BoardSVG = memo(function BoardSVG({
   // every hop frame and on every ready-lift — the residual marker flicker).
   const preMarkerFx = (
     <>
+
+      {/* Temporary visual-only Spider: below every existing tool and pawn,
+          pointer-transparent, and completely unmounted when Magic Mode is off. */}
+      {magicMode && <MagicSpiderMarker />}
 
       {/* Behind all tools and pawns; the nested SVG clips to its cell. */}
       {magicSwitchOn && game.magicSwitch && (
@@ -8727,6 +8734,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
               escapeMarkers={escapeMarkers}
               onEscapeMarkerDone={removeEscapeMarker}
               hiddenMagicKind={magicRevealController.active?.kind ?? null}
+              magicMode={config.magicMode === true}
               magicDiceOn={magicDiceOn}
               magicGateOn={magicGateOn}
               magicSwitchOn={magicSwitchOn}
