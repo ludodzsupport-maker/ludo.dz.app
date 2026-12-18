@@ -41,7 +41,7 @@ export interface GameConfig {
   /**
    * Which Magic Mode tools are active for this match (Magic Mode only).
    * Optional: saves written before this field existed omit it and resolve to
-   * all three tools active (see lib/magic/magic-tools).
+   * all four tools active (see lib/magic/magic-tools).
    */
   magicTools?: MagicToolFlags;
 }
@@ -601,7 +601,7 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
   const [magicMode, setMagicMode] = useState(false);
   // Reduced motion: the tool list snaps open/closed instead of animating.
   const reduceMotion = useReducedMotion() ?? false;
-  // Per-tool Magic Mode switches. Default: all three tools active the moment
+  // Per-tool Magic Mode switches. Default: all four tools active the moment
   // Magic Mode is turned on (same as before tool selection existed). The last
   // active switch cannot be turned off while Magic Mode is on — the player
   // turns Magic Mode itself off instead.
@@ -616,16 +616,16 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
 
   const t   = T[lang];
   const dir = lang === "ar" ? "rtl" : "ltr";
-  const activeMagicTools = (magicTools.dice ? 1 : 0) + (magicTools.gate ? 1 : 0) + (magicTools.switch ? 1 : 0);
+  const activeMagicTools = (magicTools.dice ? 1 : 0) + (magicTools.gate ? 1 : 0) + (magicTools.switch ? 1 : 0) + (magicTools.spider ? 1 : 0);
   const toggleMagicTool = (tool: keyof MagicToolFlags) => {
     setMagicTools(prev => {
       // At least one tool must stay active: the last enabled switch is locked.
-      const activeCount = (prev.dice ? 1 : 0) + (prev.gate ? 1 : 0) + (prev.switch ? 1 : 0);
+      const activeCount = (prev.dice ? 1 : 0) + (prev.gate ? 1 : 0) + (prev.switch ? 1 : 0) + (prev.spider ? 1 : 0);
       if (prev[tool] && activeCount <= 1) return prev;
       return { ...prev, [tool]: !prev[tool] };
     });
   };
-  // Turning Magic Mode on always starts from the default: all three tools
+  // Turning Magic Mode on always starts from the default: all four tools
   // active (identical to how Magic Mode behaved before tool selection).
   const toggleMagicMode = (next: boolean) => {
     setMagicMode(next);
@@ -637,7 +637,7 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
   const magicConfig = magicMode
     ? {
         magicMode: true as const,
-        ...(activeMagicTools < 3 ? { magicTools } : {}),
+        ...(activeMagicTools < 4 ? { magicTools } : {}),
       }
     : {};
   const themeColors = themePlayerColors(boardStyle);
@@ -1390,8 +1390,9 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
                             { key: "dice",   label: t.magicDice,   icon: <MagicDiceIcon/> },
                             { key: "gate",   label: t.magicGate,   icon: <MagicGateIcon/> },
                             { key: "switch", label: t.magicSwitch, icon: <MagicSwitchIcon/> },
+                            { key: "spider", label: t.magicSpider, icon: <MagicSpiderIcon/> },
                           ] as const).map(({ key, label, icon }) => {
-                            const on = magicTools[key];
+                            const on = magicTools[key] !== false;
                             const locked = on && activeMagicTools <= 1;
                             return (
                               <motion.div
@@ -1438,35 +1439,6 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
                               </motion.div>
                             );
                           })}
-                          {/* Separate static row: never enters MagicToolFlags or toggle logic. */}
-                          <div role="group" aria-disabled="true" className="gco-magic-tool-row" style={{ cursor: "default" }}>
-                            <div
-                              className="gco-magic-tool-icon flex items-center justify-center flex-shrink-0"
-                              style={{
-                                background: "rgba(0,0,0,0.20)",
-                                border: "1px solid rgba(255,255,255,0.08)",
-                              }}
-                            >
-                              <MagicSpiderIcon/>
-                            </div>
-                            <div className="min-w-0">
-                              <p
-                                className="font-heading font-bold leading-tight"
-                                style={{
-                                  fontSize: "12.5px",
-                                  letterSpacing: "0.03em",
-                                  color: "white",
-                                  overflowWrap: "anywhere",
-                                }}
-                              >{t.magicSpider}</p>
-                            </div>
-                            <ConfigToggle
-                              value={false}
-                              disabled
-                              onChange={() => {}}
-                              neon={RULES[2].neon}
-                            />
-                          </div>
                         </motion.div>
                       )}
                     </AnimatePresence>
