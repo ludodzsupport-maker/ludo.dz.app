@@ -8734,7 +8734,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
               escapeMarkers={escapeMarkers}
               onEscapeMarkerDone={removeEscapeMarker}
               hiddenMagicKind={magicRevealController.active?.kind ?? null}
-              magicMode={config.magicMode === true}
+              magicMode={magicTools.spider === true}
               magicDiceOn={magicDiceOn}
               magicGateOn={magicGateOn}
               magicSwitchOn={magicSwitchOn}
