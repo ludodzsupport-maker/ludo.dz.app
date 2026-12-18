@@ -4,7 +4,7 @@
 // • Middle lane only colored; outer strips neutral
 // • Continuous animation-speed sliders (dice roll + pawn movement)
 
-import { memo, lazy, Suspense, useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo, useSyncExternalStore } from 'react';
+import { memo, lazy, Suspense, useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo, useSyncExternalStore, forwardRef, useImperativeHandle } from 'react';
 import { motion, AnimatePresence, useAnimationControls, useReducedMotion, type Transition } from 'framer-motion';
 import { ArrowLeft, Bot, Save, Settings, Trash2, X } from 'lucide-react';
 import { GamePiece } from './GamePiece';
@@ -861,6 +861,45 @@ const CornerDice = memo(function CornerDice({
         transition: 'border-color 0.4s',
         pointerEvents: 'none',
       }}/>
+      {/* Neon — outer half of the active card's breathing glow (the inner half
+          is two spans inside the card, just below the card's opening tag).
+          Each span carries one FIXED box-shadow state — one endpoint of the
+          old neonPanelGlow loop — and only its opacity animates, so the glow
+          breathes on the compositor. The old loop animated box-shadow on the
+          card itself, and because that card has a backdrop-filter, every frame
+          repainted the card AND the whole root layer behind it (~120 full
+          paints/s while a Neon card glows). Sum of the two crossfading states
+          reproduces the loop's endpoints exactly and the halfway blend within
+          a blur-radius rounding. The spans mirror the card's scale/origin,
+          fade out over 1.8 s ease-in-out on deactivation (restoring the smooth
+          turn-change glow handover), and settle to the resting glow over
+          0.3 s ease-out under the exit modal — the same curves as before. */}
+      {isNeon && (
+        <>
+          <span aria-hidden style={{
+            position: 'absolute', inset: 0, borderRadius: panelRadius,
+            display: 'block', pointerEvents: 'none',
+            boxShadow: `0 0 14px ${col}40`,
+            transform: `scale(${panelScale})`,
+            transformOrigin: panelOrigin,
+            transition: `opacity ${paused ? '0.3s ease-out' : '1.8s ease-in-out'}, transform 0.38s ease-out`,
+            ...(isActive && !paused
+              ? { animation: 'neonPanelGlowA 1.8s ease-in-out infinite' }
+              : { opacity: isActive ? 1 : 0 }),
+          }}/>
+          <span aria-hidden style={{
+            position: 'absolute', inset: 0, borderRadius: panelRadius,
+            display: 'block', pointerEvents: 'none',
+            boxShadow: `0 0 28px ${neon}65`,
+            transform: `scale(${panelScale})`,
+            transformOrigin: panelOrigin,
+            transition: `opacity ${paused ? '0.3s ease-out' : '1.8s ease-in-out'}, transform 0.38s ease-out`,
+            ...(isActive && !paused
+              ? { animation: 'neonPanelGlowB 1.8s ease-in-out infinite' }
+              : { opacity: 0 }),
+          }}/>
+        </>
+      )}
     <motion.div
       onClick={canTap ? () => {
         // handleRoll supplies Neon's, Classic's, and DZ's dedicated dice
@@ -938,15 +977,21 @@ const CornerDice = memo(function CornerDice({
         alignItems: 'center', justifyContent: 'space-evenly',
         padding: isClassic ? '10px 4px 6px' : '6px 4px',
         borderRadius: panelRadius,
-        // Neon glow: base shadow is always the resting value; the CSS keyframe
-        // loop overrides it while active. The CSS transition reproduces the
-        // former framer boxShadow transitions (1.8 s ease-in-out when the panel
-        // deactivates, 0.3 s ease-out when the exit modal settles it).
+        // Neon glow: while active, the card itself carries NO shadow — the
+        // breathing glow is drawn by four overlay spans (two outer siblings in
+        // the wrapper, two inner children; see the Neon fragments around this
+        // motion.div). Each span holds one FIXED box-shadow state and only its
+        // opacity animates, which composites: the old keyframe loop animated
+        // box-shadow directly on this card, and because the card has a
+        // backdrop-filter, every frame of that loop repainted the card AND the
+        // whole root layer behind it (~120 full paints per second while any
+        // Neon card glows, idle or mid-move). Inactive keeps the resting
+        // shadow; deactivation fades it in over 1.8 s via the CSS transition
+        // below, exactly as before.
         ...(isNeon ? {
           boxShadow: isActive
-            ? `0 0 14px ${col}40, inset 0 0 10px ${col}14`
+            ? 'none'
             : `0 2px 12px rgba(0,0,0,0.55), 0 0 8px ${col}28`,
-          animation: isActive && !paused ? 'neonPanelGlow 1.8s ease-in-out infinite' : undefined,
         } : {}),
         // Positioned so the speaking aura (zIndex 0, same wrapper) stays behind
         // the card instead of washing over its face.
@@ -977,10 +1022,15 @@ const CornerDice = memo(function CornerDice({
         backdropFilter: (isClassic || isDz || isNormal || isFlag) ? 'none' : 'blur(10px)',
         WebkitBackdropFilter: (isClassic || isDz || isNormal || isFlag) ? 'none' : 'blur(10px)',
         transition: isNeon
-          // box-shadow CSS transition replaces framer's boxShadow tweens:
-          // 1.8 s ease-in-out when the panel deactivates (as framer had), 0.3 s
-          // ease-out when the exit modal settles the glow to its resting value.
-          ? `background 0.4s, border-color 0.4s, box-shadow ${paused ? '0.3s ease-out' : '1.8s ease-in-out'}`
+          // While active the glow overlays fade on their own (see the spans),
+          // so no box-shadow transition is wanted — activation swaps the
+          // shadow instantly, exactly like the old keyframe loop did. On
+          // deactivation the resting shadow fades in over 1.8 s ease-in-out
+          // (0.3 s ease-out when the exit modal settles the board) — the same
+          // curves the box-shadow transition always used.
+          ? (isActive
+              ? 'background 0.4s, border-color 0.4s'
+              : `background 0.4s, border-color 0.4s, box-shadow ${paused ? '0.3s ease-out' : '1.8s ease-in-out'}`)
           : 'background 0.4s, border-color 0.4s',
         overflow: 'hidden',
         userSelect: 'none',
@@ -992,13 +1042,41 @@ const CornerDice = memo(function CornerDice({
         transformOrigin: panelOrigin,
       }}
     >
+      {/* Neon — inner half of the breathing glow: the inset shadows of the old
+          loop, as two fixed states crossfaded by opacity (composited, see the
+          outer spans' note). Absolutely positioned against the card's padding
+          box, so the inset ring sits exactly where the card's own inset
+          shadow used to start; first children, so the die and texts still
+          paint above the glow as before. */}
+      {isNeon && (
+        <>
+          <span aria-hidden style={{
+            position: 'absolute', inset: 0, borderRadius: panelRadius,
+            display: 'block', pointerEvents: 'none',
+            boxShadow: `inset 0 0 10px ${col}14`,
+            transition: `opacity ${paused ? '0.3s ease-out' : '1.8s ease-in-out'}`,
+            ...(isActive && !paused
+              ? { animation: 'neonPanelGlowA 1.8s ease-in-out infinite' }
+              : { opacity: isActive ? 1 : 0 }),
+          }}/>
+          <span aria-hidden style={{
+            position: 'absolute', inset: 0, borderRadius: panelRadius,
+            display: 'block', pointerEvents: 'none',
+            boxShadow: `inset 0 0 18px ${col}28`,
+            transition: `opacity ${paused ? '0.3s ease-out' : '1.8s ease-in-out'}`,
+            ...(isActive && !paused
+              ? { animation: 'neonPanelGlowB 1.8s ease-in-out infinite' }
+              : { opacity: 0 }),
+          }}/>
+        </>
+      )}
       {/* Neon — keyframes for the active card's breathing glow and dot glow.
           Rendered only by the active, unpaused Neon card, so exactly one copy
           exists and it carries that player's col/neon. Same values, durations
           and ease-in-out curve as the former framer loops (1.8 s card, 1.4 s
           dot). */}
       {isNeon && isActive && !paused && (
-        <style>{`@keyframes neonPanelGlow { 0%, 100% { box-shadow: 0 0 14px ${col}40, inset 0 0 10px ${col}14; } 50% { box-shadow: 0 0 28px ${neon}65, inset 0 0 18px ${col}28; } } @keyframes neonDotGlow { 0%, 100% { box-shadow: 0 0 3px ${neon}80; } 50% { box-shadow: 0 0 10px ${neon}; } }`}</style>
+        <style>{`@keyframes neonPanelGlowA { 0%, 100% { opacity: 1 } 50% { opacity: 0 } } @keyframes neonPanelGlowB { 0%, 100% { opacity: 0 } 50% { opacity: 1 } } @keyframes neonDotGlowA { 0%, 100% { opacity: 1 } 50% { opacity: 0 } } @keyframes neonDotGlowB { 0%, 100% { opacity: 0 } 50% { opacity: 1 } }`}</style>
       )}
       {/* Normal — dusty pink/mauve inner panel. The solid blue card body shows
           through around it as the two-tone "frame". Painted behind the content
@@ -1143,10 +1221,15 @@ const CornerDice = memo(function CornerDice({
           </svg>
         ) : (
           <motion.div
-            // Neon: the active dot's breathing glow is the CSS keyframe
-            // neonDotGlow (same 1.4 s ease-in-out loop, same 3 px → 10 px values)
-            // declared by the active card above; framer keeps no boxShadow work
-            // here. Classic/DZ keep their exact original framer loops.
+            // Neon: the active dot's breathing glow is two stacked overlay
+            // spans (see the Neon branch inside) whose opacity crossfades run
+            // the CSS loops neonDotGlowA/neonDotGlowB declared by the active
+            // card above — the sum of the two fixed box-shadows, each fading
+            // in as the other fades out, reproduces the old 3 px → 10 px
+            // box-shadow breathing (identical at both endpoints and the
+            // halfway blend within a rounding of the interpolated shadow)
+            // while animating only opacity, which composites. Classic/DZ keep
+            // their exact original framer loops.
             animate={(isClassic || isNormal || isFlag || isNeon) ? {} : (isActive
               ? (paused
                   ? { boxShadow: `0 0 3px ${neon}80` }
@@ -1157,13 +1240,40 @@ const CornerDice = memo(function CornerDice({
               width: 6, height: 6, borderRadius: '50%',
               background: isClassic ? clSolid : isNormal ? nmColor : isFlag ? flagColor : col,
               flexShrink: 0,
+              // Neon glow layers need an anchor: absolute, no offsets.
+              position: isNeon ? 'relative' : undefined,
               boxShadow: isClassic ? `0 0 0 1px rgba(160,120,32,0.42)` : isNormal ? `0 0 0 1px rgba(58,58,58,0.28)` : isFlag ? `0 0 0 1px rgba(3,69,37,0.30)`
-                : isNeon ? (isActive ? `0 0 3px ${neon}80` : 'none')
+                : isNeon ? 'none'
                 : undefined,
-              animation: isNeon && isActive && !paused ? 'neonDotGlow 1.4s ease-in-out infinite' : undefined,
               opacity: isActive ? 1 : (isClassic ? 0.60 : isNormal ? 0.70 : isFlag ? 0.70 : 0.50),
             }}
-          />
+          >
+            {/* Neon-only glow overlays — exactly the old breathing's two
+                box-shadow states, crossfaded by opacity so the loop runs on
+                the compositor instead of repainting this layer 60×/s. An
+                outer box-shadow only paints outside the 6×6 box, so the
+                overlays never cover the dot's own face. */}
+            {isNeon && isActive && (
+              <>
+                <span aria-hidden style={{
+                  position: 'absolute', inset: 0, borderRadius: '50%',
+                  display: 'block', pointerEvents: 'none',
+                  boxShadow: `0 0 3px ${neon}80`,
+                  ...(paused
+                    ? { opacity: 1 }
+                    : { animation: 'neonDotGlowA 1.4s ease-in-out infinite' }),
+                }}/>
+                <span aria-hidden style={{
+                  position: 'absolute', inset: 0, borderRadius: '50%',
+                  display: 'block', pointerEvents: 'none',
+                  boxShadow: `0 0 10px ${neon}`,
+                  ...(paused
+                    ? { opacity: 0 }
+                    : { animation: 'neonDotGlowB 1.4s ease-in-out infinite' }),
+                }}/>
+              </>
+            )}
+          </motion.div>
         )}
         <span style={{
           fontFamily: isDz ? 'Cairo, sans-serif' : 'Rajdhani, sans-serif', fontWeight: 700, fontSize: 9,
@@ -3213,6 +3323,57 @@ const HopBurstEffect = memo(function HopBurstEffect({
   );
 }, (prev, next) => prev.x === next.x && prev.y === next.y && prev.neon === next.neon);
 
+// ─── Neon hop-burst layer — self-contained, Neon board only ──────────────────
+// The bursts used to live in GameBoardScreen state: every landed hop step
+// appended an entry and every finished burst removed one, re-rendering the
+// whole screen component (and re-diffing its children) up to twice per step —
+// about ten extra full React commits for a five-step move, interleaved with
+// the hop frames themselves. The list now lives here, where a render is just
+// the burst list, so GameBoardScreen never re-renders for a burst again.
+// spawn() is a ref channel (useImperativeHandle): handleNeonHopLand's call
+// path, its per-step timing and its ordering are unchanged — only who
+// re-renders changed. The ref is attached solely by the Neon board path in
+// BoardSVG below and stays null on every other theme (spawnHopBurst is only
+// ever invoked for Neon, exactly as before).
+//
+// Layer placement: this svg sits between the pre-marker FX layer and the
+// magic-die marker layer — the exact paint position the bursts previously had
+// inside the pre-marker FX svg (above the shockwave/home FX, below the magic
+// markers and the pawns), so z-order is value-for-value identical.
+export type NeonHopBurstLayerHandle = {
+  spawn: (x: number, y: number, neon: string) => void;
+  clear: () => void;
+};
+
+const NeonHopBurstLayer = forwardRef<NeonHopBurstLayerHandle, {}>(
+  function NeonHopBurstLayer(_props, ref) {
+  const [bursts, setBursts] = useState<HopBurstEvent[]>([]);
+  const idRef = useRef(0);
+
+  useImperativeHandle(ref, () => ({
+    spawn: (x: number, y: number, neon: string) => {
+      const id = ++idRef.current;
+      setBursts(prev => [...prev, { x, y, neon, id }]);
+    },
+    // Exit-modal pause path only (see the showExitConfirm effect): same
+    // "drop every live burst" the old setHopBursts([]) call performed.
+    clear: () => setBursts([]),
+  }), []);
+
+  const remove = useCallback((id: number) => {
+    setBursts(prev => prev.filter(b => b.id !== id));
+  }, []);
+
+  return (
+    <svg viewBox="0 0 15 15" xmlns="http://www.w3.org/2000/svg"
+      style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block', willChange: 'transform' }}>
+      {bursts.map(b => (
+        <HopBurstEffect key={b.id} x={b.x} y={b.y} neon={b.neon} onDone={() => remove(b.id)} />
+      ))}
+    </svg>
+  );
+});
+
 // ─── Dust puff — Classic board only ───────────────────────────────────────────
 // A soft, muted dust puff left behind at the cell a pawn just vacated mid-hop.
 // Mirrors HopBurstEffect's per-step lifecycle (fires once per hop of a multi-
@@ -3480,8 +3641,7 @@ interface BoardSVGProps {
   onHomeFinishDone: () => void;
   // Neon-only per-step hop light bursts — list (not a single slot) because a
   // multi-cell move can have several in flight at once. Owned by GameBoardScreen.
-  hopBursts: HopBurstEvent[];
-  onHopBurstDone: (id: number) => void;
+  hopBurstLayerRef: { current: NeonHopBurstLayerHandle | null };
   onHopStepLand: (x: number, y: number, neon: string) => void;
   // Classic-only per-step dust puffs — list because a multi-cell move can have
   // several puffs alive at once. Owned by GameBoardScreen.
@@ -3571,10 +3731,16 @@ interface BoardSVGProps {
 // snap back to invisible every 2.4 s instead of resting at 0.40–0.78 opacity.
 const NEON_OUTLINE_CSS = `
 @keyframes neonOutlineBreath {
-  0%, 100% { stroke-opacity: 0.40; stroke-width: 0.08; }
-  50% { stroke-opacity: 0.78; stroke-width: 0.12; }
+  0%, 100% { opacity: 0.40; stroke-width: 0.08; }
+  50% { opacity: 0.78; stroke-width: 0.12; }
 }
 `;
+// Neon-only perf note: the opacity half of the breath now animates element
+// `opacity` instead of `stroke-opacity` — pixel-identical on a fill="none"
+// rect, and compositor-driven (see the NEON_PULSE_CSS note). The stroke-width
+// half stays a real stroke-width animation: nothing else can reproduce that
+// exact look, and its layer is one hairline rect, so its remaining main-thread
+// repaint is a thin ring instead of the whole board.
 
 const NeonBoardOutline = memo(function NeonBoardOutline({ neon, paused }: {
   neon: string;   // the active player's neon — the ring's stroke
@@ -3601,14 +3767,14 @@ const NeonBoardOutline = memo(function NeonBoardOutline({ neon, paused }: {
           // Base values = the loop's from-state: what shows during the first
           // pending frame before the keyframes start ticking, and what the
           // paused branch rests at (the CSS animation overrides both attrs).
-          strokeOpacity={0.40}
+          opacity={0.40}
           strokeWidth={0.08}
           style={paused
             // Resting values — exactly what SETTLE_TRANSITION settled to.
             ? {
-                strokeOpacity: 0.40,
+                opacity: 0.40,
                 strokeWidth: 0.08,
-                transition: 'stroke 0.3s ease-out, stroke-opacity 0.3s ease-out, stroke-width 0.3s ease-out',
+                transition: 'stroke 0.3s ease-out, opacity 0.3s ease-out, stroke-width 0.3s ease-out',
               }
             : {
                 animation: 'neonOutlineBreath 2.4s ease-in-out infinite',
@@ -3639,15 +3805,25 @@ const NeonBoardOutline = memo(function NeonBoardOutline({ neon, paused }: {
 // copy of `#star-glow` with identical parameters (ids must be unique, and a
 // filter defined in this SVG keeps the blur inside this layer).
 const NEON_PULSE_CSS = `
-@keyframes neonPulseExitFrame { 0%, 100% { stroke-opacity: .45 } 50% { stroke-opacity: 1 } }
-@keyframes neonPulseChevron   { 0%, 100% { stroke-opacity: .28 } 50% { stroke-opacity: .55 } }
-@keyframes neonPulseChevronB  { 0%, 100% { stroke-opacity: .65 } 50% { stroke-opacity: 1 } }
+@keyframes neonPulseExitFrame { 0%, 100% { opacity: .45 } 50% { opacity: 1 } }
+@keyframes neonPulseChevron   { 0%, 100% { opacity: .28 } 50% { opacity: .55 } }
+@keyframes neonPulseChevronB  { 0%, 100% { opacity: .65 } 50% { opacity: 1 } }
 @keyframes neonPulseHalo      { 0%, 100% { opacity: .08 } 50% { opacity: .22 } }
 @keyframes neonPulseStar      { 0%, 100% { opacity: .78; transform: scale(.93) } 50% { opacity: 1; transform: scale(1.02) } }
-@keyframes neonPulseRing      { 0%, 100% { stroke-opacity: .32 } 50% { stroke-opacity: .82 } }
-@keyframes neonPulseBracket   { 0%, 100% { stroke-opacity: .70 } 50% { stroke-opacity: 1 } }
+@keyframes neonPulseRing      { 0%, 100% { opacity: .32 } 50% { opacity: .82 } }
+@keyframes neonPulseBracket   { 0%, 100% { opacity: .70 } 50% { opacity: 1 } }
 @keyframes neonPulseSweep     { 0% { transform: translateY(0px) } 73.68% { transform: translateY(5.68px) } 100% { transform: translateY(5.68px) } }
 `;
+// Neon-only perf note: the loops above animate element `opacity` instead of
+// `stroke-opacity`. For a fill="none" shape the two are pixel-identical
+// (element opacity multiplies the whole stroke render — and a Gaussian blur +
+// SourceGraphic merge is linear, so a filtered stroke scales the same way),
+// but Chromium can run an SVG child's CSS `opacity`/`transform` animation on
+// the compositor, while `stroke-opacity` is main-thread only and repaints the
+// ENTIRE pulse layer (full board, plus its blur filters) every frame. Measured
+// on the trace harness: converting these five loops removes ~60 full-board
+// paints per second at idle and during every hop; values, durations, delays
+// and easing are unchanged.
 
 // Safe-star cells (engine's protected squares that are not also a start square),
 // with the original per-cell phase delay. Module scope: computed once.
@@ -3721,7 +3897,7 @@ const NeonBoardPulse = memo(function NeonBoardPulse({
               {exitActive && (
                 <rect x={c + 0.035} y={r + 0.035} width="0.93" height="0.93" rx="0.06"
                   fill="none" stroke={neon} strokeWidth="0.055"
-                  style={paused ? { strokeOpacity: 0.45 } : loop('neonPulseExitFrame', '1.9s')}
+                  style={paused ? { opacity: 0.45 } : loop('neonPulseExitFrame', '1.9s')}
                 />
               )}
               <g transform={`rotate(${rot}, ${c + 0.5}, ${r + 0.5})`}>
@@ -3729,13 +3905,13 @@ const NeonBoardPulse = memo(function NeonBoardPulse({
                   fill="none" stroke={neon} strokeWidth="0.060"
                   strokeLinecap="round" strokeLinejoin="round"
                   filter="url(#neon-pulse-glow)"
-                  style={paused ? { strokeOpacity: 0.28 } : loop('neonPulseChevron', '1.7s')}
+                  style={paused ? { opacity: 0.28 } : loop('neonPulseChevron', '1.7s')}
                 />
                 <path d={`M ${c + 0.46},${r + 0.26} L ${c + 0.66},${r + 0.50} L ${c + 0.46},${r + 0.74}`}
                   fill="none" stroke={neon} strokeWidth="0.060"
                   strokeLinecap="round" strokeLinejoin="round"
                   filter="url(#neon-pulse-glow)"
-                  style={paused ? { strokeOpacity: 0.65 } : loop('neonPulseChevronB', '1.7s')}
+                  style={paused ? { opacity: 0.65 } : loop('neonPulseChevronB', '1.7s')}
                 />
               </g>
             </g>
@@ -3767,7 +3943,7 @@ const NeonBoardPulse = memo(function NeonBoardPulse({
               {occ > 0 && (
                 <rect x="0.045" y="0.045" width="0.91" height="0.91" rx="0.09"
                   fill="none" stroke="#ffffff" strokeWidth="0.052"
-                  style={paused ? { strokeOpacity: 0.32 } : loop('neonPulseRing', '1.9s', seed)}/>
+                  style={paused ? { opacity: 0.32 } : loop('neonPulseRing', '1.9s', seed)}/>
               )}
             </g>
           );
@@ -3781,7 +3957,7 @@ const NeonBoardPulse = memo(function NeonBoardPulse({
                 points={`${x1},${y1} ${x2},${y2} ${x3},${y3}`}
                 fill="none" stroke={bNeon}
                 strokeWidth="0.056" strokeLinecap="square" strokeLinejoin="miter"
-                style={paused ? { strokeOpacity: 0.70 } : loop('neonPulseBracket', '1.15s')}
+                style={paused ? { opacity: 0.70 } : loop('neonPulseBracket', '1.15s')}
               />
             ))}
             <rect x={bzc} y={bzr + 0.07} width="6" height="0.18"
@@ -3801,7 +3977,7 @@ const BoardSVG = memo(function BoardSVG({
   game, isAnimating, onPieceClick, springCfg, hopMs,
   pieceAnims, shockwave, onShockwaveDone,
   homeImpact, homeFinishVFX, onHomeFinishDone,
-  hopBursts, onHopBurstDone, onHopStepLand,
+  hopBurstLayerRef, onHopStepLand,
   dustPuffs, onDustPuffDone, onDustStep,
   onDzSparkleStep,
   boardStyle, paused, splatSoundMuted, captureSpeakPulse,
@@ -5618,16 +5794,9 @@ const BoardSVG = memo(function BoardSVG({
         />
       )}
 
-      {/* ── Hop-step light bursts — Neon board only, one per landed cell ── */}
-      {hopBursts.map(b => (
-        <HopBurstEffect
-          key={b.id}
-          x={b.x}
-          y={b.y}
-          neon={b.neon}
-          onDone={() => onHopBurstDone(b.id)}
-        />
-      ))}
+      {/* ── Hop-step light bursts — Neon board only, one per landed cell.
+          Rendered by NeonHopBurstLayer (own layer, own state) in the Neon
+          branch below; nothing to render here. ── */}
 
       {/* ── Dust puffs — Classic board only, one per vacated cell ── */}
       {dustPuffs.map(p => (
@@ -5800,6 +5969,10 @@ const BoardSVG = memo(function BoardSVG({
         <svg viewBox="0 0 15 15" style={layerSvg} xmlns="http://www.w3.org/2000/svg">
           {preMarkerFx}
         </svg>
+        {/* Hop-step light bursts — own layer + own state (see NeonHopBurstLayer):
+            same paint position they had inside the pre-marker FX svg, above the
+            shockwave/home FX and below the magic markers and the pawns. */}
+        <NeonHopBurstLayer ref={hopBurstLayerRef} />
         <svg viewBox="0 0 15 15" style={layerSvg} xmlns="http://www.w3.org/2000/svg">
           {magicDiceMarker}
         </svg>
@@ -6726,16 +6899,14 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   const [shockwave,     setShockwave]     = useState<ShockwaveEvent | null>(null);
   const [homeImpact,    setHomeImpact]    = useState<HomeImpactEvent | null>(null);
   const [homeFinishVFX, setHomeFinishVFX] = useState<ShockwaveEvent | null>(null);
-  // Neon-only per-step hop light bursts — a list because a multi-cell move can
-  // have several bursts alive at once (each self-removes via onDone).
-  const [hopBursts,     setHopBursts]     = useState<HopBurstEvent[]>([]);
-  const hopBurstIdRef = useRef(0);
+  // Neon-only per-step hop light bursts. They live inside NeonHopBurstLayer's
+  // own state (spawned through this ref) so a landed hop step no longer
+  // re-renders this screen component — see the component note there. The ref
+  // is attached only by the Neon board path in BoardSVG and stays null on the
+  // other themes, where spawnHopBurst is never called (exactly as before).
+  const hopBurstLayerRef = useRef<NeonHopBurstLayerHandle | null>(null);
   const spawnHopBurst = useCallback((x: number, y: number, neon: string) => {
-    const id = ++hopBurstIdRef.current;
-    setHopBursts(prev => [...prev, { x, y, neon, id }]);
-  }, []);
-  const removeHopBurst = useCallback((id: number) => {
-    setHopBursts(prev => prev.filter(b => b.id !== id));
+    hopBurstLayerRef.current?.spawn(x, y, neon);
   }, []);
   // Classic-only per-step dust puffs — a list because a multi-cell move can
   // have several puffs alive at once (each self-removes via onDone).
@@ -8284,7 +8455,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       setShockwave(null);
       setHomeImpact(null);
       setHomeFinishVFX(null);
-      setHopBursts([]);
+      hopBurstLayerRef.current?.clear();
       // Teleport FX must not run behind the modal: stop the pending arrival and
       // drop the flashes. The gate is left at rest; on close the move is
       // re-applied and the sequence is recovered (see resumePausedMove).
@@ -8530,8 +8701,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
               homeImpact={homeImpact}
               homeFinishVFX={homeFinishVFX}
               onHomeFinishDone={clearHomeFinishVFX}
-              hopBursts={hopBursts}
-              onHopBurstDone={removeHopBurst}
+              hopBurstLayerRef={hopBurstLayerRef}
               onHopStepLand={handleNeonHopLand}
               dustPuffs={dustPuffs}
               onDustPuffDone={removeDustPuff}
