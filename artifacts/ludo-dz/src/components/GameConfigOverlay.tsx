@@ -15,6 +15,7 @@ import { ALL_MAGIC_TOOLS, type MagicToolFlags } from "../lib/magic/magic-tools";
 import type { MagicDiePlacement } from "../lib/magic/magic-dice";
 import { MagicDiceLayer } from "./magic/MagicDiceLayer";
 import { MagicGate } from "./magic/MagicGate";
+import { MagicSpider } from "./magic/MagicSpider";
 import {
   MAGIC_SWITCH_ARROW_BOTTOM,
   MAGIC_SWITCH_ARROW_PALETTE,
@@ -99,6 +100,7 @@ const T = {
     magicDice:      "Dés magiques",
     magicGate:      "Portail de téléportation",
     magicSwitch:    "Échange",
+    magicSpider:    "Araignée",
   },
   ar: {
     configTitle:    "الإعداد",
@@ -140,6 +142,7 @@ const T = {
     magicDice:      "النرد السحري",
     magicGate:      "بوابة الانتقال",
     magicSwitch:    "التبديل",
+    magicSpider:    "العنكبوت",
   },
 } as const;
 
@@ -388,6 +391,15 @@ function MagicSwitchIcon() {
         <path d={MAGIC_SWITCH_ARROW_TOP}/>
         <path d={MAGIC_SWITCH_ARROW_BOTTOM}/>
       </g>
+    </svg>
+  );
+}
+
+// Spider: the exact static board drawing, scaled into the existing icon well.
+function MagicSpiderIcon() {
+  return (
+    <svg viewBox="0 0 100 100" width="26" height="26" aria-hidden="true" style={{ display: "block" }}>
+      <MagicSpider/>
     </svg>
   );
 }
@@ -1426,6 +1438,35 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
                               </motion.div>
                             );
                           })}
+                          {/* Separate static row: never enters MagicToolFlags or toggle logic. */}
+                          <div role="group" aria-disabled="true" className="gco-magic-tool-row" style={{ cursor: "default" }}>
+                            <div
+                              className="gco-magic-tool-icon flex items-center justify-center flex-shrink-0"
+                              style={{
+                                background: "rgba(0,0,0,0.20)",
+                                border: "1px solid rgba(255,255,255,0.08)",
+                              }}
+                            >
+                              <MagicSpiderIcon/>
+                            </div>
+                            <div className="min-w-0">
+                              <p
+                                className="font-heading font-bold leading-tight"
+                                style={{
+                                  fontSize: "12.5px",
+                                  letterSpacing: "0.03em",
+                                  color: "white",
+                                  overflowWrap: "anywhere",
+                                }}
+                              >{t.magicSpider}</p>
+                            </div>
+                            <ConfigToggle
+                              value={false}
+                              disabled
+                              onChange={() => {}}
+                              neon={RULES[2].neon}
+                            />
+                          </div>
                         </motion.div>
                       )}
                     </AnimatePresence>
