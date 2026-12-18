@@ -903,17 +903,12 @@ const CornerDice = memo(function CornerDice({
           ? `0 5px 14px rgba(0,0,0,0.35)`
           : `0 2px 8px rgba(0,0,0,0.22)`,
       } : {
+        // Neon: the breathing glow is a CSS keyframe loop (see neonPanelGlow
+        // below), not framer's per-frame boxShadow writes — the card also has a
+        // backdrop-filter, so every JS write to it re-recorded and re-blurred
+        // the panel ~once per frame forever. framer keeps only scale/opacity.
         scale: panelScale,
         opacity: isActive ? 1 : 0.68,
-        boxShadow: isActive
-          ? (paused
-              ? `0 0 14px ${col}40, inset 0 0 10px ${col}14`
-              : [
-                  `0 0 14px ${col}40, inset 0 0 10px ${col}14`,
-                  `0 0 28px ${neon}65, inset 0 0 18px ${col}28`,
-                  `0 0 14px ${col}40, inset 0 0 10px ${col}14`,
-                ])
-          : `0 2px 12px rgba(0,0,0,0.55), 0 0 8px ${col}28`,
       }}
       transition={paused
         ? {
@@ -936,7 +931,6 @@ const CornerDice = memo(function CornerDice({
           : {
               scale:     { type: 'spring', stiffness: 260, damping: 28 },
               opacity:   { duration: 0.38, ease: 'easeOut' },
-              boxShadow: { duration: 1.8, repeat: isActive ? Infinity : 0, ease: 'easeInOut' },
             }}
       style={{
         width: '100%', height: '100%',
@@ -944,6 +938,16 @@ const CornerDice = memo(function CornerDice({
         alignItems: 'center', justifyContent: 'space-evenly',
         padding: isClassic ? '10px 4px 6px' : '6px 4px',
         borderRadius: panelRadius,
+        // Neon glow: base shadow is always the resting value; the CSS keyframe
+        // loop overrides it while active. The CSS transition reproduces the
+        // former framer boxShadow transitions (1.8 s ease-in-out when the panel
+        // deactivates, 0.3 s ease-out when the exit modal settles it).
+        ...(isNeon ? {
+          boxShadow: isActive
+            ? `0 0 14px ${col}40, inset 0 0 10px ${col}14`
+            : `0 2px 12px rgba(0,0,0,0.55), 0 0 8px ${col}28`,
+          animation: isActive && !paused ? 'neonPanelGlow 1.8s ease-in-out infinite' : undefined,
+        } : {}),
         // Positioned so the speaking aura (zIndex 0, same wrapper) stays behind
         // the card instead of washing over its face.
         position: 'relative', zIndex: 1,
@@ -972,7 +976,12 @@ const CornerDice = memo(function CornerDice({
           : `1.5px solid ${isActive ? neon : col + '55'}`,
         backdropFilter: (isClassic || isDz || isNormal || isFlag) ? 'none' : 'blur(10px)',
         WebkitBackdropFilter: (isClassic || isDz || isNormal || isFlag) ? 'none' : 'blur(10px)',
-        transition: 'background 0.4s, border-color 0.4s',
+        transition: isNeon
+          // box-shadow CSS transition replaces framer's boxShadow tweens:
+          // 1.8 s ease-in-out when the panel deactivates (as framer had), 0.3 s
+          // ease-out when the exit modal settles the glow to its resting value.
+          ? `background 0.4s, border-color 0.4s, box-shadow ${paused ? '0.3s ease-out' : '1.8s ease-in-out'}`
+          : 'background 0.4s, border-color 0.4s',
         overflow: 'hidden',
         userSelect: 'none',
         // Tell mobile browsers this control is a tap, not a gesture candidate.
@@ -983,6 +992,14 @@ const CornerDice = memo(function CornerDice({
         transformOrigin: panelOrigin,
       }}
     >
+      {/* Neon — keyframes for the active card's breathing glow and dot glow.
+          Rendered only by the active, unpaused Neon card, so exactly one copy
+          exists and it carries that player's col/neon. Same values, durations
+          and ease-in-out curve as the former framer loops (1.8 s card, 1.4 s
+          dot). */}
+      {isNeon && isActive && !paused && (
+        <style>{`@keyframes neonPanelGlow { 0%, 100% { box-shadow: 0 0 14px ${col}40, inset 0 0 10px ${col}14; } 50% { box-shadow: 0 0 28px ${neon}65, inset 0 0 18px ${col}28; } } @keyframes neonDotGlow { 0%, 100% { box-shadow: 0 0 3px ${neon}80; } 50% { box-shadow: 0 0 10px ${neon}; } }`}</style>
+      )}
       {/* Normal — dusty pink/mauve inner panel. The solid blue card body shows
           through around it as the two-tone "frame". Painted behind the content
           (negative z-index inside this stacking context) so the die/name sit
@@ -1126,7 +1143,11 @@ const CornerDice = memo(function CornerDice({
           </svg>
         ) : (
           <motion.div
-            animate={(isClassic || isNormal || isFlag) ? {} : (isActive
+            // Neon: the active dot's breathing glow is the CSS keyframe
+            // neonDotGlow (same 1.4 s ease-in-out loop, same 3 px → 10 px values)
+            // declared by the active card above; framer keeps no boxShadow work
+            // here. Classic/DZ keep their exact original framer loops.
+            animate={(isClassic || isNormal || isFlag || isNeon) ? {} : (isActive
               ? (paused
                   ? { boxShadow: `0 0 3px ${neon}80` }
                   : { boxShadow: [`0 0 3px ${neon}80`, `0 0 10px ${neon}`, `0 0 3px ${neon}80`] })
@@ -1136,7 +1157,10 @@ const CornerDice = memo(function CornerDice({
               width: 6, height: 6, borderRadius: '50%',
               background: isClassic ? clSolid : isNormal ? nmColor : isFlag ? flagColor : col,
               flexShrink: 0,
-              boxShadow: isClassic ? `0 0 0 1px rgba(160,120,32,0.42)` : isNormal ? `0 0 0 1px rgba(58,58,58,0.28)` : isFlag ? `0 0 0 1px rgba(3,69,37,0.30)` : undefined,
+              boxShadow: isClassic ? `0 0 0 1px rgba(160,120,32,0.42)` : isNormal ? `0 0 0 1px rgba(58,58,58,0.28)` : isFlag ? `0 0 0 1px rgba(3,69,37,0.30)`
+                : isNeon ? (isActive ? `0 0 3px ${neon}80` : 'none')
+                : undefined,
+              animation: isNeon && isActive && !paused ? 'neonDotGlow 1.4s ease-in-out infinite' : undefined,
               opacity: isActive ? 1 : (isClassic ? 0.60 : isNormal ? 0.70 : isFlag ? 0.70 : 0.50),
             }}
           />
@@ -3125,6 +3149,20 @@ const HomeFinishVFX = memo(function HomeFinishVFX({
 // unlike ShockwaveEffect/HomeFinishVFX above, this is NOT tied to captures or
 // finishing; it is purely a per-step movement flourish, kept short (<=300ms)
 // so back-to-back steps on a long move don't smear together.
+// One-shot burst keyframes — value-for-value copies of the former framer
+// one-shots (initial→animate with easeOut): ring 0.30 s, core 0.20 s, spark
+// 0.15 s, spokes 0.24 s. Scale-from-origin + opacity only, colours never in the
+// keyframes (neon colour stays on the elements' stroke/fill attributes), so one
+// global block serves every burst instance. CSS-driven so each landed hop step
+// costs zero per-frame JS — framer used to rewrite style opacity/scale on all
+// nine burst nodes for the duration of every burst.
+const NEON_BURST_CSS = `
+@keyframes neonBurstRing  { from { transform: scale(1);   opacity: .85; } to { transform: scale(5);   opacity: 0; } }
+@keyframes neonBurstCore  { from { transform: scale(1);   opacity: .9;  } to { transform: scale(2.4); opacity: 0; } }
+@keyframes neonBurstSpark { from { transform: scale(1);   opacity: .85; } to { transform: scale(1.6); opacity: 0; } }
+@keyframes neonBurstSpoke { from { transform: scale(.2);  opacity: .85; } to { transform: scale(1);   opacity: 0; } }
+`;
+
 const HopBurstEffect = memo(function HopBurstEffect({
   x, y, neon, onDone,
 }: { x: number; y: number; neon: string; onDone: () => void }) {
@@ -3135,32 +3173,25 @@ const HopBurstEffect = memo(function HopBurstEffect({
 
   const SPOKES     = 6;
   const SPOKE_LEN  = 0.60;
+  const origin = { transformOrigin: `${x}px ${y}px` } as const;
 
   return (
     <g pointerEvents="none">
+      <style>{NEON_BURST_CSS}</style>
       {/* Crisp expanding ring — the outer edge of the burst */}
-      <motion.circle cx={x} cy={y} r={0.15}
+      <circle cx={x} cy={y} r={0.15}
         fill="none" stroke={neon} strokeWidth={0.075}
-        style={{ transformOrigin: `${x}px ${y}px` }}
-        initial={{ scale: 1, opacity: 0.85 }}
-        animate={{ scale: 5.0, opacity: 0 }}
-        transition={{ duration: 0.30, ease: 'easeOut' }}
+        style={{ ...origin, animation: 'neonBurstRing 0.30s ease-out both' }}
       />
       {/* Hot core flash — bright center that blooms and fades fast */}
-      <motion.circle cx={x} cy={y} r={0.13}
+      <circle cx={x} cy={y} r={0.13}
         fill={neon}
-        style={{ transformOrigin: `${x}px ${y}px` }}
-        initial={{ scale: 1, opacity: 0.9 }}
-        animate={{ scale: 2.4, opacity: 0 }}
-        transition={{ duration: 0.20, ease: 'easeOut' }}
+        style={{ ...origin, animation: 'neonBurstCore 0.20s ease-out both' }}
       />
       {/* White-hot inner spark — sharp punch at the very center */}
-      <motion.circle cx={x} cy={y} r={0.06}
+      <circle cx={x} cy={y} r={0.06}
         fill="white"
-        style={{ transformOrigin: `${x}px ${y}px` }}
-        initial={{ scale: 1, opacity: 0.85 }}
-        animate={{ scale: 1.6, opacity: 0 }}
-        transition={{ duration: 0.15, ease: 'easeOut' }}
+        style={{ ...origin, animation: 'neonBurstSpark 0.15s ease-out both' }}
       />
       {/* Short outward light rays — grow from the core and fade; reads as a
           beam burst rather than flying particles (no positional animation,
@@ -3168,16 +3199,13 @@ const HopBurstEffect = memo(function HopBurstEffect({
       {Array.from({ length: SPOKES }, (_, i) => {
         const angle = (i / SPOKES) * Math.PI * 2;
         return (
-          <motion.line
+          <line
             key={i}
             x1={x} y1={y}
             x2={x + Math.cos(angle) * SPOKE_LEN}
             y2={y + Math.sin(angle) * SPOKE_LEN}
             stroke={neon} strokeWidth={0.045} strokeLinecap="round"
-            style={{ transformOrigin: `${x}px ${y}px` }}
-            initial={{ scale: 0.2, opacity: 0.85 }}
-            animate={{ scale: 1, opacity: 0 }}
-            transition={{ duration: 0.24, ease: 'easeOut' }}
+            style={{ ...origin, animation: 'neonBurstSpoke 0.24s ease-out both' }}
           />
         );
       })}
@@ -3530,6 +3558,24 @@ interface BoardSVGProps {
 // the switch target buttons are painted above the felt). It paints only in the
 // outermost ~0.11 board units, where no pawn, dice panel, magic item or effect
 // is ever drawn, and it is pointer-events: none, so no tap can land on it.
+// Breathing values: exactly the former framer keyframes
+// strokeOpacity [0.40, 0.78, 0.40] + strokeWidth [0.08, 0.12, 0.08],
+// duration 2.4 s, ease-in-out per segment, infinite — but CSS-driven, like the
+// pulse layer below: zero JS per frame (the framer loop used to rewrite three
+// SVG attributes every frame, which re-recorded and re-rasterised this layer's
+// full-board surface ~once per frame at idle). The stroke colour is NOT part of
+// the loop (it never was, by design): it only changes with the active player
+// and tweens via a plain CSS transition. This also repairs a pre-existing
+// framer quirk where `repeat: Infinity` leaked the tween progress into the
+// stroke colour's alpha — the hairline used to ramp from invisible to solid and
+// snap back to invisible every 2.4 s instead of resting at 0.40–0.78 opacity.
+const NEON_OUTLINE_CSS = `
+@keyframes neonOutlineBreath {
+  0%, 100% { stroke-opacity: 0.40; stroke-width: 0.08; }
+  50% { stroke-opacity: 0.78; stroke-width: 0.12; }
+}
+`;
+
 const NeonBoardOutline = memo(function NeonBoardOutline({ neon, paused }: {
   neon: string;   // the active player's neon — the ring's stroke
   paused: boolean; // Neon exit-modal stillness (SETTLE_TRANSITION)
@@ -3545,19 +3591,29 @@ const NeonBoardOutline = memo(function NeonBoardOutline({ neon, paused }: {
         pointerEvents: 'none',
         willChange: 'transform', // own compositor layer: never dirties the board
       }}>
+      <style>{NEON_OUTLINE_CSS}</style>
       <svg
         viewBox="0 0 15 15"
         style={{ width: '100%', height: '100%', display: 'block' }}>
-        <motion.rect x="0.05" y="0.05" width="14.90" height="14.90"
+        <rect x="0.05" y="0.05" width="14.90" height="14.90"
           fill="none" rx="0.20"
-          animate={paused
-            ? { stroke: neon, strokeOpacity: 0.40, strokeWidth: 0.08 }
+          stroke={neon}
+          // Base values = the loop's from-state: what shows during the first
+          // pending frame before the keyframes start ticking, and what the
+          // paused branch rests at (the CSS animation overrides both attrs).
+          strokeOpacity={0.40}
+          strokeWidth={0.08}
+          style={paused
+            // Resting values — exactly what SETTLE_TRANSITION settled to.
+            ? {
+                strokeOpacity: 0.40,
+                strokeWidth: 0.08,
+                transition: 'stroke 0.3s ease-out, stroke-opacity 0.3s ease-out, stroke-width 0.3s ease-out',
+              }
             : {
-                stroke: neon,
-                strokeOpacity: [0.40, 0.78, 0.40],
-                strokeWidth:   [0.08, 0.12, 0.08],
+                animation: 'neonOutlineBreath 2.4s ease-in-out infinite',
+                transition: 'stroke 2.4s ease-in-out',
               }}
-          transition={paused ? SETTLE_TRANSITION : { duration: 2.4, repeat: Infinity, ease: 'easeInOut' }}
         />
       </svg>
     </div>
@@ -5511,9 +5567,21 @@ const BoardSVG = memo(function BoardSVG({
   ), [activeNeon, boardStyle, game.pieces, game.playerSlots, game.activePlayer, game.phase, homeImpact, isClassic, isDz, isNormal, isFlag, movableHighlights, animatingHomeSlots, safeCellOccupancy, isPaused, hiddenMagicKind, game.magicDice]);
 
   // ── Everything above the board art: magic markers, FX and the pawns ───────
-  // Kept in one fragment so both render paths draw exactly the same tree in
-  // exactly the same order (z-order is unchanged, value for value).
-  const piecesAndFx = (
+  // Kept as three ordered fragments so both render paths draw exactly the same
+  // tree in exactly the same order (z-order is unchanged, value for value):
+  //
+  //   preMarkerFx  → magic-switch marker, shockwave, home VFX, hop bursts, dust
+  //   magicDiceMarker → the magic-die board markers (between board and pawns)
+  //   postMarkerFx → gate FX, switch hosts/rings, FlagSplatLayer, the pawns
+  //
+  // Classic/DZ/Normal/Flag render all three inside their single board SVG —
+  // byte-identical DOM order to before (FlagSplatLayer's forward sibling index
+  // onto the pawns is untouched). The Neon board lifts `magicDiceMarker` into
+  // its own promoted layer between the two FX groups: pawn motion re-records
+  // only the pieces layer, so the static markers are never re-rastered with it
+  // (they used to share that layer, which re-captured/re-rasterised them on
+  // every hop frame and on every ready-lift — the residual marker flicker).
+  const preMarkerFx = (
     <>
 
       {/* Behind all tools and pawns; the nested SVG clips to its cell. */}
@@ -5570,21 +5638,27 @@ const BoardSVG = memo(function BoardSVG({
           onDone={() => onDustPuffDone(p.id)}
         />
       ))}
+    </>
+  );
 
-      {/* Magic Mode markers are static SVG shapes between the board and pawns.
-          While a reveal plays, its marker is hidden here (opacity 0) and
-          restored when the reveal finishes — never removed from the game.
-          ORDERING CONSTRAINT: this layer must stay BEFORE FlagSplatLayer in
-          DOM order. FlagSplatLayer locates the moving pawn by counting the
-          SVG's direct children from its own <g> (see FlagSplatLayer.tsx), so
-          any element inserted between it and the pawns shifts that lookup by
-          one and silently kills the flag board's paint trail. */}
-      {magicDiceOn && game.magicDice && (
-        <MagicDiceLayer
-          placements={game.magicDice}
-          hiddenKinds={hiddenMagicKind ? [hiddenMagicKind] : undefined}
-        />
-      )}
+  // Magic Mode markers are static SVG shapes between the board and pawns.
+  // While a reveal plays, its marker is hidden here (opacity 0) and restored
+  // when the reveal finishes — never removed from the game.
+  // ORDERING CONSTRAINT: on the non-Neon render path this element sits between
+  // the FX fragment above and FlagSplatLayer below (all three fragments render
+  // contiguously inside one SVG there, exactly as before). FlagSplatLayer
+  // locates the moving pawn by counting that SVG's direct children FORWARD from
+  // its own <g> (see FlagSplatLayer.tsx), so only what follows it matters — the
+  // pawns — and the marker keeps its exact historical position before it.
+  const magicDiceMarker = magicDiceOn && game.magicDice ? (
+    <MagicDiceLayer
+      placements={game.magicDice}
+      hiddenKinds={hiddenMagicKind ? [hiddenMagicKind] : undefined}
+    />
+  ) : null;
+
+  const postMarkerFx = (
+    <>
 
       {/* ── Teleport FX — mounted only for the ~0.3 s each one plays ── */}
       {magicGateOn && gateSwallow && (
@@ -5685,7 +5759,17 @@ const BoardSVG = memo(function BoardSVG({
     </>
   );
 
-  // ── Neon: two promoted layers + a quiet idle pulse layer ──────────────────
+  // Non-Neon themes: one SVG, three contiguous fragments — the exact DOM order
+  // (and therefore z-order and FlagSplatLayer's sibling index) as before.
+  const piecesAndFx = (
+    <>
+      {preMarkerFx}
+      {!isNeon && magicDiceMarker}
+      {postMarkerFx}
+    </>
+  );
+
+  // ── Neon: promoted layers + a quiet idle pulse layer ──────────────────────
   // The Neon board is the one theme that breathes: its outline pulses, its
   // portals and safe stars pulse, and its current-bay reticle pulses. All of
   // those used to be framer-motion SVG nodes *inside the board SVG*, which meant
@@ -5693,10 +5777,14 @@ const BoardSVG = memo(function BoardSVG({
   // to re-rasterise the board — at 390 px the whole board is only 3×3 tiles, so
   // a star pulsing at one corner repainted the gradients, filters and patterns of
   // every tile, and whatever else shared those tiles (the magic-die markers)
-  // came along with it. Splitting the tree into three promoted layers fixes
-  // both ends of that: the art is rastered once and never touched again, the
-  // idle pulses live in a layer of their own (CSS keyframes, no JS), and pawns
-  // move inside a layer that holds nothing but pawns, FX and small markers.
+  // came along with it. Splitting the tree into promoted layers fixes both ends
+  // of that: the art is rastered once and never touched again, the idle pulses
+  // live in a layer of their own (CSS keyframes, no JS), pawn motion re-records
+  // only the pieces layer — and the magic-die markers sit in yet another layer
+  // of their own, so no hop frame or ready-lift ever re-rasterises them (they
+  // used to share the pieces layer, which was the residual marker flicker).
+  // The pre-marker FX group stays below the markers and the pawns/gate group
+  // stays above them, preserving the original z-order value for value.
   if (isNeon) {
     const layerSvg: React.CSSProperties = {
       position: 'absolute', inset: 0,
@@ -5710,7 +5798,13 @@ const BoardSVG = memo(function BoardSVG({
         </svg>
         <NeonBoardPulse game={game} occupancy={safeCellOccupancy} paused={isPaused} />
         <svg viewBox="0 0 15 15" style={layerSvg} xmlns="http://www.w3.org/2000/svg">
-          {piecesAndFx}
+          {preMarkerFx}
+        </svg>
+        <svg viewBox="0 0 15 15" style={layerSvg} xmlns="http://www.w3.org/2000/svg">
+          {magicDiceMarker}
+        </svg>
+        <svg viewBox="0 0 15 15" style={layerSvg} xmlns="http://www.w3.org/2000/svg">
+          {postMarkerFx}
         </svg>
       </div>
     );
