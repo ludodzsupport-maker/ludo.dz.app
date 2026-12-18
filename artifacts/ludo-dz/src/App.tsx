@@ -18,7 +18,10 @@ const CURTAIN_WELCOME_PARTNERS = new Set<Screen>(['mode-select', 'settings', 'ab
 const isCurtainPair = (from: Screen, to: Screen) =>
   (from === 'splash' && to === 'welcome') ||
   (from === 'welcome' && CURTAIN_WELCOME_PARTNERS.has(to)) ||
-  (to === 'welcome' && CURTAIN_WELCOME_PARTNERS.has(from));
+  (to === 'welcome' && CURTAIN_WELCOME_PARTNERS.has(from)) ||
+  // Leaving the match back to the menu (Save-and-Exit, Exit, Victory -> Menu)
+  // rides the same lightweight curtain as every other screen-to-screen pair.
+  (from === 'game' && to === 'mode-select');
 
 export type BoardStyle = 'neon' | 'classic' | 'dz' | 'normal' | 'flag';
 
@@ -129,13 +132,18 @@ function AppContent() {
       // Cover first; the screen is swapped only when the curtain is opaque.
       if (busyRef.current || curtainRef.current.phase !== 'idle') return;
       busyRef.current = true;
+      // Pair flag flips in the same commit as the covering phase (no extra
+      // render): already-mounted screens resolve their motion variants with the
+      // pair values from the first covered frame, so nothing replays an entrance
+      // underneath the curtain.
+      setCurtainPair(true);
       curtainRef.current = { phase: 'covering', from, target: nextScreen };
       setCurtain({ phase: 'covering', from, target: nextScreen });
       safetyRef.current = window.setTimeout(forceIdle, CURTAIN_SAFETY_MS);
       return;
     }
 
-    // Non-pair navigation (Settings -> About, board entry, resume flow, back from game):
+    // Non-pair navigation (Settings -> About, board entry, resume flow):
     // no curtain, original AnimatePresence choreography. Any
     // leftover curtain state is cleared inside the same transition callback,
     // so there is still exactly one render.
@@ -359,7 +367,11 @@ function AppContent() {
       className={`min-h-viewport-full w-full flex items-center justify-center bg-black overflow-hidden select-none ${lang === 'ar' ? 'rtl' : 'ltr'}`}
       dir={lang === 'ar' ? 'rtl' : 'ltr'}
     >
-      <div className="w-full max-w-[430px] h-viewport-full h-viewport-capped-sm relative bg-deep-blue shadow-[0_0_50px_rgba(0,0,0,0.5)] overflow-hidden text-white sm:rounded-[2rem] sm:border-[8px] sm:border-gray-900 mx-auto" style={SCREEN_LAYER_STYLE}>
+      <div
+        className="w-full max-w-[430px] h-viewport-full h-viewport-capped-sm relative bg-deep-blue shadow-[0_0_50px_rgba(0,0,0,0.5)] overflow-hidden text-white sm:rounded-[2rem] sm:border-[8px] sm:border-gray-900 mx-auto"
+        style={SCREEN_LAYER_STYLE}
+        data-curtain-covering={curtain.phase === 'covering' ? 'true' : undefined}
+      >
         <AnimatePresence mode="wait" presenceAffectsLayout={false} custom={curtainPair}>
           {showSplash ? (
             <SplashScreen key="splash" lang={lang} onDismiss={handleSplashDismiss} curtainPair={curtainPair} />
@@ -414,6 +426,7 @@ function AppContent() {
             <Suspense fallback={<LoadingOverlay key="board-loading" boardStyle={boardStyle} lang={lang} variant="curtain" label={lang === 'ar' ? 'جارٍ تحضير اللعبة' : 'Préparation de la partie'} />}>
             <GameBoardScreen
               key="game"
+              curtainPair={curtainPair}
               config={gameConfig}
               lang={lang}
               boardStyle={boardStyle}

@@ -172,6 +172,17 @@
   }
 }
 
+/*
+ * Pair-curtain guard: while the ScreenCurtain is covering, framer occasionally
+ * re-applies the board's mount-time entrance (opacity 0) on a covering
+ * re-render, which would blink through the still-transparent curtain. Hold the
+ * board fully opaque for exactly that phase; the attribute drops in the same
+ * commit as the screen swap, so the board's real exit animation is unaffected.
+ */
+[data-curtain-covering] div.absolute.inset-0.z-20 {
+  opacity: 1 !important;
+}
+
 /* Respect user motion preferences for all infinite animations */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

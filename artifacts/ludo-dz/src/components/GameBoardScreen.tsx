@@ -135,7 +135,7 @@ function emitMagicSwitchTiming(event: string, id: number, extra: Record<string, 
 // ─── Types ────────────────────────────────────────────────────────────────────
 import type { BoardStyle } from '../App';
 import { SAVED_GAME_VERSION, clearSavedGame, writeSavedGame, type SavedGameSnapshot } from '../lib/saved-game';
-interface Props { config: GameConfig; lang: 'fr' | 'ar'; boardStyle?: BoardStyle; initialSnapshot?: SavedGameSnapshot | null; onBack: () => void; disableSavedGamePersistence?: boolean; magicSwitchTimeScale?: number; magicSwitchFreezeAngle?: MagicSwitchFreezeAngle | null; magicSwitchDebugGeometry?: boolean; }
+interface Props { config: GameConfig; lang: 'fr' | 'ar'; boardStyle?: BoardStyle; initialSnapshot?: SavedGameSnapshot | null; onBack: () => void; curtainPair?: boolean; disableSavedGamePersistence?: boolean; magicSwitchTimeScale?: number; magicSwitchFreezeAngle?: MagicSwitchFreezeAngle | null; magicSwitchDebugGeometry?: boolean; }
 
 // ─── Animation speed (continuous sliders) ─────────────────────────────────────
 // The former three-mode preset table (ANIM: fast / normal / slow) is retired.
@@ -6288,8 +6288,20 @@ function ExitConfirmationModal({ lang, isNeon, isClassic, isDz, onSaveExit, onDi
   );
 }
 
+// ─── Pair-curtain exit ────────────────────────────────────────────────────────
+// Same mechanism as the menu screens' pairAwareScreenVariants: AnimatePresence
+// resolves `exit` through its `custom` — the pair flag — so under the opaque
+// ScreenCurtain the board leaves instantly (duration 0) and the menu swaps in
+// beneath it. A non-pair exit keeps the original fade: same values (opacity 0,
+// scale 0.97) and same 0.28 s duration as the object exit it replaces.
+const boardScreenVariants = {
+  exit: (curtainPair: boolean) => (curtainPair
+    ? { opacity: 1, scale: 1, transition: { duration: 0 } }
+    : { opacity: 0, scale: 0.97, transition: { duration: 0.28 } }),
+};
+
 // ─── Main GameBoardScreen ─────────────────────────────────────────────────────
-export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onBack, disableSavedGamePersistence = false, magicSwitchTimeScale = 1, magicSwitchFreezeAngle = null, magicSwitchDebugGeometry = false }: Props) {
+export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onBack, curtainPair = false, disableSavedGamePersistence = false, magicSwitchTimeScale = 1, magicSwitchFreezeAngle = null, magicSwitchDebugGeometry = false }: Props) {
   const magicSwitchTestScreenIdRef = useRef<number | null>(null);
   if (MAGIC_SWITCH_TIMING_ENABLED && magicSwitchTestScreenIdRef.current === null) {
     magicSwitchTestScreenIdRef.current = ++magicSwitchTestScreenSequence;
@@ -8606,10 +8618,11 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
         : isNormal
         ? '#232838'
         : 'linear-gradient(175deg, #060f1d 0%, #09152a 55%, #050d18 100%)' }}
-      initial={{ opacity: 0, scale: 0.97 }}
+      initial={curtainPair ? { opacity: 1, scale: 1 } : { opacity: 0, scale: 0.97 }}
       animate={{ opacity: 1, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.97 }}
-      transition={{ duration: 0.28 }}>
+      transition={{ duration: 0.28 }}
+      variants={boardScreenVariants}
+      exit="exit">
 
       {/* ── Ambient decorative pieces ── */}
       <AmbientDecorations />
