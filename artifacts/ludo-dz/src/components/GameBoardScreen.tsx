@@ -3459,6 +3459,62 @@ interface BoardSVGProps {
   gatePhase: GatePhase;
 }
 
+// ─── Neon breathing outline — its own compositor layer ───────────────────────
+// The Neon board's border is one full-board rounded rect whose stroke colour,
+// opacity and width breathe on a 2.4 s loop. While it lived inside the board
+// SVG, every pulse frame dirtied that SVG's paint layer, so the whole board
+// (tiles, gradients, filters, pawns) was re-rasterised forever — even at rest.
+// It now lives here, in a dedicated overlay promoted with `will-change`, so one
+// pulse frame repaints a single rounded rect instead of the board.
+//
+// Nothing visible changed: same geometry (x/y 0.05, 14.90 square, rx 0.20 in the
+// same 0 0 15 15 viewBox), same colours, same keyframes, same 2.4 s loop, the
+// same 14 px rounded clip as the felt beneath it (identical box, identical
+// radius), and the same freeze — `paused` is the Neon exit-modal pause
+// (GameBoardScreen's `exitPause`), the only state that ever stopped this pulse.
+// The one measurable side effect is sub-pixel: the board SVG's own content is
+// now rasterised on a ~0.2 device-px different grid (this rect no longer widens
+// that SVG's paint bounds). No layout, colour, size or timing differs.
+//
+// Layering: it sits directly above the felt SVG and below every layer that was
+// already above the board (the magic overlays are later siblings with z-index 2,
+// the switch target buttons are painted above the felt). It paints only in the
+// outermost ~0.11 board units, where no pawn, dice panel, magic item or effect
+// is ever drawn, and it is pointer-events: none, so no tap can land on it.
+const NeonBoardOutline = memo(function NeonBoardOutline({ neon, paused }: {
+  neon: string;   // the active player's neon — the ring's stroke
+  paused: boolean; // Neon exit-modal stillness (SETTLE_TRANSITION)
+}) {
+  return (
+    <div
+      aria-hidden="true"
+      style={{
+        position: 'absolute',
+        inset: 0,
+        borderRadius: 14,   // same rounded clip as the felt it sits on
+        overflow: 'hidden',
+        pointerEvents: 'none',
+        willChange: 'transform', // own compositor layer: never dirties the board
+      }}>
+      <svg
+        viewBox="0 0 15 15"
+        style={{ width: '100%', height: '100%', display: 'block' }}>
+        <motion.rect x="0.05" y="0.05" width="14.90" height="14.90"
+          fill="none" rx="0.20"
+          animate={paused
+            ? { stroke: neon, strokeOpacity: 0.40, strokeWidth: 0.08 }
+            : {
+                stroke: neon,
+                strokeOpacity: [0.40, 0.78, 0.40],
+                strokeWidth:   [0.08, 0.12, 0.08],
+              }}
+          transition={paused ? SETTLE_TRANSITION : { duration: 2.4, repeat: Infinity, ease: 'easeInOut' }}
+        />
+      </svg>
+    </div>
+  );
+});
+
 const BoardSVG = memo(function BoardSVG({
   game, isAnimating, onPieceClick, springCfg, hopMs,
   pieceAnims, shockwave, onShockwaveDone,
@@ -5275,17 +5331,11 @@ const BoardSVG = memo(function BoardSVG({
             fill="none" rx="0.10" stroke={FLAG.BORDER_DEEP} strokeWidth="0.14" strokeOpacity="1"/>
         </>
       ) : (
-        <motion.rect x="0.05" y="0.05" width="14.90" height="14.90"
-          fill="none" rx="0.20"
-          animate={isPaused
-            ? { stroke: activeNeon, strokeOpacity: 0.40, strokeWidth: 0.08 }
-            : {
-                stroke: activeNeon,
-                strokeOpacity: [0.40, 0.78, 0.40],
-                strokeWidth:   [0.08, 0.12, 0.08],
-              }}
-          transition={isPaused ? SETTLE_TRANSITION : { duration: 2.4, repeat: Infinity, ease: 'easeInOut' }}
-        />
+        /* Neon: the breathing outline is not drawn here — it lives in its own
+           compositor layer (NeonBoardOutline) so its pulse cannot invalidate
+           this SVG's raster. See that component for the unchanged geometry and
+           animation values. */
+        null
       )}
 
     </>
@@ -8214,6 +8264,12 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
               onGateArrivalDone={clearGateArrival}
               gatePhase={gatePhase}
             />
+
+            {/* Neon breathing outline — drawn in its own compositor layer above
+                the board SVG (see NeonBoardOutline) so the pulse stops
+                re-rasterising the board. Other themes keep their static border
+                inside the SVG, so nothing is mounted for them. */}
+            {isNeon && <NeonBoardOutline neon={activeNeon} paused={exitPause} />}
 
             {/* Step 3 tap layer: one generous, non-overlapping HTML button per
                 eligible pawn, for a HUMAN choice only (a computer landing picks
