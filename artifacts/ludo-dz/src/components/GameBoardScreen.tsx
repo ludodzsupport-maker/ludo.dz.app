@@ -2006,10 +2006,28 @@ const SpeakingIndicator = memo(function SpeakingIndicator({ color, active }: {
 
 // ─── Hop animation constants ─────────────────────────────────────────────────
 interface HopStep { x: number; y: number }
-/** Visual-only Spider run; never written to the engine or a saved game. */
-interface SpiderPounceEvent { id: number; pid: string; angleDeg: number }
+/**
+ * Visual-only Spider run; never written to the engine or a saved game.
+ * `preGrabMs` is the anticipation-phase duration measured from the pawn's
+ * real hop cadence (see triggerMove) so the Spider's grip lands during the
+ * pawn's final approach hop, before the pawn settles on the Spider cell.
+ * `color` is the target pawn's accent, for the board-level break shards.
+ */
+interface SpiderPounceEvent { id: number; pid: string; angleDeg: number; color: string; preGrabMs: number }
 /** Mount-only watchdog; replaced by the normal watchdog on animationstart. */
 const SPIDER_POUNCE_MOUNT_FAILSAFE_MS = 2500;
+/** Fraction of the final hop at which the Spider's grip closes: with the
+ *  hop's ease-out curve the pawn has crossed ~95% of the cell by then, is
+ *  descending the far side of its arc, and has not yet touched down. */
+const SPIDER_GRIP_FRACTION = 0.72;
+/** Anticipation the Spider gets when the approach allows it, and its limits.
+ *  The minimum keeps a one-step arrival at fast pawn speeds readable (the
+ *  grip then lands in the first instants of the landing squash instead of
+ *  mid-hop); the maximum guarantees the capture phase keeps ≥1.24s of the
+ *  accepted 1.8s for the grip-hold-pull-bite storytelling. */
+const SPIDER_TARGET_PREGRAB_MS = 500;
+const SPIDER_MIN_PREGRAB_MS = 125;
+const SPIDER_MAX_PREGRAB_MS = 560;
 // Premium cubic-bezier easing: snappy ease-out-quart for lateral movement
 const STEP_EASE: [number, number, number, number] = [0.22, 1.0, 0.36, 1.0];
 const ARC_H       = 0.80; // SVG units — arc peak height per hop
@@ -2190,7 +2208,7 @@ const PawnToken = memo(function PawnToken({
   onLastHopLand, onDefeatArrived, onTeleportArrivalEnd, isClassic, isDz, isNormal, isFlag, onStepLand, onDustStep, onDzSparkleStep,
   stackScale, showSafeStar, paused, speakPulse, threatRole, escapeMarkerId, onEscapeMarkerDone,
   teleport, magicSwitchPhaseEnabled, onMagicSwitchPawnPhaseController, onMagicSwitchSwapLift,
-  spiderPounce, onSpiderPounceDone, onSpiderPounceStart,
+  spiderPounce, onSpiderPounceDone, onSpiderPounceStart, onAnticipationHop, anticipationHopIndex,
 }: {
   pid: string; player: number;
   finalX: number; finalY: number;
@@ -2227,6 +2245,10 @@ const PawnToken = memo(function PawnToken({
   spiderPounce: SpiderPounceEvent | null;
   onSpiderPounceDone: (id: number) => void;
   onSpiderPounceStart: (id: number) => void;
+  /** Visual-only Spider anticipation: fired synchronously at the start of
+   *  hop `anticipationHopIndex` (never awaited — movement is untouched). */
+  onAnticipationHop?: () => void;
+  anticipationHopIndex?: number;
 }) {
   const baseCtrl  = useAnimationControls();
   const arcCtrl   = useAnimationControls();
@@ -2257,6 +2279,8 @@ const PawnToken = memo(function PawnToken({
   const onDustStepRef  = useRef(onDustStep);
   const onDzSparkleStepRef = useRef(onDzSparkleStep);
   const onEscapeMarkerDoneRef = useRef(onEscapeMarkerDone);
+  const onAnticipationHopRef = useRef(onAnticipationHop);
+  const anticipationHopIndexRef = useRef(anticipationHopIndex);
   finalRef.current     = { x: finalX, y: finalY };
   springCfgRef.current = springCfg;
   onLastHopRef.current = onLastHopLand;
@@ -2266,6 +2290,8 @@ const PawnToken = memo(function PawnToken({
   onEscapeMarkerDoneRef.current = onEscapeMarkerDone;
   onDustStepRef.current = onDustStep;
   onDzSparkleStepRef.current = onDzSparkleStep;
+  onAnticipationHopRef.current = onAnticipationHop;
+  anticipationHopIndexRef.current = anticipationHopIndex;
 
   const onMagicSwitchLandingPhase = useCallback((
     phase: MagicSwitchLandingPhase,
@@ -2487,6 +2513,16 @@ const PawnToken = memo(function PawnToken({
         if (stale()) return;
         const step   = hopSteps[i];
         const isLast = i === hopSteps.length - 1;
+
+        // ── Spider anticipation (visual only, never awaited) ─────────────────
+        // Fired synchronously at the start of the measured anticipation hop so
+        // the Spider's crouch/rear-up/lunge plays while the pawn is still
+        // approaching and its grip lands mid-final-hop. This call adds no
+        // delay and touches no movement state: the hop tween below starts on
+        // the same tick exactly as before.
+        if (!stale() && i === anticipationHopIndexRef.current) {
+          onAnticipationHopRef.current?.();
+        }
 
         // Only animate the axis that actually changes this step.
         // When only X changes, Framer Motion never touches Y → no diagonal drift.
@@ -2766,7 +2802,17 @@ const PawnToken = memo(function PawnToken({
             onSpiderPounceDone(spiderPounce.id);
           }
         }}
-        style={{ willChange: 'transform' }}>
+        style={spiderPounce ? {
+          willChange: 'transform',
+          // Prey reaction timing via custom properties: the animation itself
+          // lives in the stylesheet class (framer-motion rewrites this node's
+          // inline style and would strip an inline `animation`), delayed
+          // until the grip closes on the still-moving pawn. `forwards` fill
+          // only (in the class), so nothing applies during the approach and
+          // the stack-scale transform keeps owning this node until the grip.
+          '--ms-prey-ms': `${MAGIC_SPIDER_POUNCE_MS - spiderPounce.preGrabMs}ms`,
+          '--ms-prey-delay': `${spiderPounce.preGrabMs}ms`,
+        } as React.CSSProperties : { willChange: 'transform' }}>
 
         {/* Ground shadow — anchored to base elevation, NOT lifted by arc.
             Part 3 of the "Ready lift": when the piece is selectable its contact
@@ -3168,7 +3214,9 @@ const PawnToken = memo(function PawnToken({
         </motion.g>
       </motion.g>
       </motion.g>
-      {spiderPounce ? <MagicSpiderPounceFront color={neon} angleDeg={spiderPounce.angleDeg} /> : null}
+      {/* The Spider's foreground layer (wrap-over forearms, bite, shards) is
+          mounted by BoardSVG at the Spider cell, not here: fixed to the cell
+          it can intercept the pawn as it hops in. */}
     </motion.g>
   );
 });
@@ -3617,6 +3665,9 @@ type PieceAnim = {
   startX?: number;   // piece's visual X before the hop starts (for axis-diff)
   startY?: number;   // piece's visual Y before the hop starts
   onLastHop?: () => void;
+  /** Visual-only Spider anticipation, fired at hop `anticipationHopIndex`. */
+  onAnticipationHop?: () => void;
+  anticipationHopIndex?: number;
   onArrival?: () => void;
   /** Fires after the existing Magic Gate arrival animation finishes. */
   onTeleportArrivalEnd?: () => void;
@@ -5805,6 +5856,7 @@ const BoardSVG = memo(function BoardSVG({
           x={MAGIC_SPIDER_TEMP_CELL[1] + 0.5}
           y={MAGIC_SPIDER_TEMP_CELL[0] + 0.5}
           angleDeg={spiderPounce.angleDeg}
+          preGrabMs={spiderPounce.preGrabMs}
         />
       )}
 
@@ -5973,9 +6025,25 @@ const BoardSVG = memo(function BoardSVG({
             spiderPounce={spiderPounce?.pid === pid ? spiderPounce : null}
             onSpiderPounceDone={onSpiderPounceDone}
             onSpiderPounceStart={onSpiderPounceStart}
+            onAnticipationHop={anim.onAnticipationHop}
+            anticipationHopIndex={anim.anticipationHopIndex}
           />
         );
       })}
+
+      {/* Spider foreground layer, fixed to the Spider cell over the pawns so
+          the front legs intercept the pawn mid-hop and the accepted break
+          bursts exactly where it is caught. Mounted after every pawn (the
+          FlagSplatLayer forward sibling index counts only up to its pawn). */}
+      {magicMode && spiderPounce && (
+        <MagicSpiderPounceFront
+          x={MAGIC_SPIDER_TEMP_CELL[1] + 0.5}
+          y={MAGIC_SPIDER_TEMP_CELL[0] + 0.5}
+          color={spiderPounce.color}
+          angleDeg={spiderPounce.angleDeg}
+          preGrabMs={spiderPounce.preGrabMs}
+        />
+      )}
     </>
   );
 
@@ -7849,8 +7917,14 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
 
     // Spider stage: ordinary dice arrivals only. Teleport, Switch, forced/red
     // moves and magic-die landings keep their existing choreography untouched.
-    // The effect starts in finishMoveVisuals, on the same physical last-hop
-    // callback that already resolves every ordinary landing.
+    // The run starts visually BEFORE the final landing: PawnToken fires
+    // `onAnticipationHop` at the start of the anticipation hop measured below,
+    // so the Spider crouches, rears and lunges while the pawn is still
+    // approaching and its grip closes mid-final-hop. finishMoveVisuals (on
+    // the last-hop callback that resolves every ordinary landing) re-sets
+    // the same event as the safety net for any path where the anticipation
+    // callback never fired (pause/recovery) — gameplay timing is untouched.
+    let spiderAnticipationHopIndex = -1;
     const spiderLandingCell = E.getGridPos(ps, pTo);
     // Reduced motion skips this decoration completely. The app-wide reduced
     // rule also shortens the existing hop, so attaching even a fade here could
@@ -7870,7 +7944,20 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       const angleDeg = (dx === 0 && dy === 0)
         ? 0
         : Math.round(((Math.atan2(dy, dx) * 180) / Math.PI) - 180);
-      return { id: moveSeq, pid, angleDeg };
+      // Measure the anticipation window from the pawn's REAL hop cadence:
+      // hops start every hopMs + INTER_MS (the loop's own constants), and the
+      // grip must land SPIDER_GRIP_FRACTION into the final hop. Pick the
+      // latest hop start that still gives the Spider its target anticipation
+      // (for one-step arrivals that is the final hop itself, clamped to the
+      // readable minimum). Pure arithmetic on values the move already has —
+      // no timers, no polling, nothing awaited.
+      const hopIntervalMs = pawnTiming.hopMs + INTER_MS;
+      const gripIntoFinalMs = Math.round(pawnTiming.hopMs * SPIDER_GRIP_FRACTION);
+      const leadHops = Math.max(0, Math.floor((SPIDER_TARGET_PREGRAB_MS - gripIntoFinalMs) / hopIntervalMs));
+      spiderAnticipationHopIndex = Math.max(0, steps.length - 1 - leadHops);
+      const measuredPreGrabMs = (steps.length - 1 - spiderAnticipationHopIndex) * hopIntervalMs + gripIntoFinalMs;
+      const preGrabMs = Math.min(SPIDER_MAX_PREGRAB_MS, Math.max(SPIDER_MIN_PREGRAB_MS, measuredPreGrabMs));
+      return { id: moveSeq, pid, angleDeg, color: E.PLAYER_NEONS[ps], preGrabMs };
     })();
 
     // ── Magic gate teleport: the two visual anchors ───────────────────────────
@@ -8322,6 +8409,15 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       finishMoveVisuals();
     };
 
+    // Visual-only Spider anticipation: starts the decoration at the measured
+    // hop so the grip lands during the final approach. Guarded by the move
+    // sequence exactly like onLastHop; if it never fires (pause/recovery),
+    // finishMoveVisuals still starts the same run at landing.
+    const onAnticipationHop = spiderPounceForMove ? () => {
+      if (moveSequenceRef.current !== moveSeq) return;
+      setSpiderPounce(spiderPounceForMove);
+    } : undefined;
+
     // Set initial animation state:
     // • Moving piece: hop sequence with actual rendered start position for axis-diff
     // • Captured piece (if any): null steps → holds at current visual tile
@@ -8331,7 +8427,11 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     currentGame.pieces.forEach(p => {
       initAnims[E.pieceId(p.player, p.index)] = { steps: null };
     });
-    initAnims[pid] = { steps, startX, startY, onLastHop };
+    initAnims[pid] = {
+      steps, startX, startY, onLastHop,
+      onAnticipationHop,
+      anticipationHopIndex: spiderPounceForMove ? spiderAnticipationHopIndex : undefined,
+    };
     // Do NOT set capturedPid to 'defeat' here — it waits for onLastHop.
     // A teleport needs no special seeding: it hops to the gate like any other
     // move, and the swallow/arrival stages are applied from onLastHop and its
