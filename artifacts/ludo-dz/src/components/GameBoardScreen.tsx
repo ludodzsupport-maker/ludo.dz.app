@@ -19,7 +19,7 @@ import { FlagBaseGround, FlagEmblemPlate } from './flag/FlagBase';
 import { FlagSplatLayer } from './flag/FlagSplatLayer';
 import { MagicDiceLayer } from './magic/MagicDiceLayer';
 import { MagicGate } from './magic/MagicGate';
-import { MAGIC_SPIDER_TEMP_CELL, MagicSpiderMarker } from './magic/MagicSpider';
+import { MAGIC_SPIDER_TEMP_CELL, MagicSpiderMarker, spiderAlertSideOfCell, type SpiderAlertSide } from './magic/MagicSpider';
 import { MAGIC_SPIDER_POUNCE_CSS, MAGIC_SPIDER_POUNCE_MS, MagicSpiderPounceActor, MagicSpiderPounceFront } from './magic/MagicSpiderPounce';
 import { GateArrivalFX, GateSwallowFX } from './magic/MagicTeleportFX';
 import { MagicDieRevealOverlay } from './magic/MagicDieRevealOverlay';
@@ -178,6 +178,27 @@ function getDangerSet(pieces: E.Piece[], playerSlots: readonly number[]): Danger
     if (threatened) danger.add(E.pieceId(piece.player, piece.index));
   });
   return danger;
+}
+
+// ─── Spider awareness scan (visual-only) ─────────────────────────────────────
+// Which pawns currently sit on the Spider's two detection cells — the track
+// cells immediately left and right of MAGIC_SPIDER_TEMP_CELL. Read-only: it
+// never touches engine state, and it only runs when the committed `pieces`
+// array changes (one small scan per committed move — never per frame, never
+// while resting, never while watching). A pawn merely hopping THROUGH one of
+// these cells as an intermediate step never commits, so it can never be seen
+// here — only a pawn that actually stops counts.
+function scanSpiderAlertCells(pieces: readonly E.Piece[]): { left: string[]; right: string[] } {
+  const left: string[] = [];
+  const right: string[] = [];
+  for (const piece of pieces) {
+    // Home base, home column and finished pawns can never sit on a track cell.
+    if (piece.relPos < 0 || piece.relPos >= E.TRACK_SIZE) continue;
+    const side = spiderAlertSideOfCell(E.getGridPos(piece.player, piece.relPos));
+    if (side === 'left') left.push(E.pieceId(piece.player, piece.index));
+    else if (side === 'right') right.push(E.pieceId(piece.player, piece.index));
+  }
+  return { left, right };
 }
 
 function hasMixedColorSafeGathering(pieces: E.Piece[]): boolean {
@@ -3707,6 +3728,12 @@ interface BoardSVGProps {
   spiderPounce: SpiderPounceEvent | null;
   onSpiderPounceDone: (id: number) => void;
   onSpiderPounceStart: (id: number) => void;
+  /**
+   * Spider awareness (visual-only): which adjacent detection cell the Spider
+   * is currently watching, or null while it rests. Owned by GameBoardScreen;
+   * changes only when a pawn stops on or leaves one of the two cells.
+   */
+  spiderAlertSide: SpiderAlertSide | null;
   /** Per-tool switches (all derived from the match config; false when Magic Mode is off). */
   magicDiceOn: boolean;
   magicGateOn: boolean;
@@ -4019,7 +4046,7 @@ const BoardSVG = memo(function BoardSVG({
   onDzSparkleStep,
   boardStyle, paused, splatSoundMuted, captureSpeakPulse,
   escapeMarkers, onEscapeMarkerDone,
-  hiddenMagicKind, magicMode, spiderPounce, onSpiderPounceDone, onSpiderPounceStart, magicDiceOn, magicGateOn, magicSwitchOn, switchLanding, switchTargets, switchTargetsFading, switchOrbitBackLayerRef,
+  hiddenMagicKind, magicMode, spiderPounce, onSpiderPounceDone, onSpiderPounceStart, spiderAlertSide, magicDiceOn, magicGateOn, magicSwitchOn, switchLanding, switchTargets, switchTargetsFading, switchOrbitBackLayerRef,
   onSwitchPawnPhaseController, onSwitchSwapLift, onSwitchMarkerHandoffController,
   gateSwallow, gateArrival, onGateSwallowDone, onGateArrivalDone, gatePhase,
 }: BoardSVGProps) {
@@ -5798,8 +5825,9 @@ const BoardSVG = memo(function BoardSVG({
     <>
 
       {/* Temporary visual-only Spider: below every existing tool and pawn,
-          pointer-transparent, and completely unmounted when Magic Mode is off. */}
-      {magicMode && <MagicSpiderMarker pounceActive={spiderPounce !== null} />}
+          pointer-transparent, and completely unmounted when Magic Mode is off.
+          `alertSide` is the visual-only awareness pose (never engine state). */}
+      {magicMode && <MagicSpiderMarker pounceActive={spiderPounce !== null} alertSide={spiderAlertSide} />}
       {magicMode && spiderPounce && (
         <MagicSpiderPounceActor
           x={MAGIC_SPIDER_TEMP_CELL[1] + 0.5}
@@ -7099,6 +7127,81 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     );
     return clearSpiderPounceFallback;
   }, [spiderPounce, magicSpiderOn, armSpiderPounceFallback, clearSpiderPounceFallback]);
+
+  // ── Spider awareness — visual-only hunting instinct (States B–E) ───────────
+  // Event-driven by construction: the ONLY state this feature owns is which
+  // adjacent cell the Spider is watching. It changes when a pawn stops on or
+  // leaves one of the two detection cells, and nothing here runs on a timer,
+  // a frame, a poll or an unrelated board change. With the Spider tool off
+  // (which includes every match with Magic Mode off) the effect below returns
+  // on its first line, this state stays null forever, and no scan is ever run.
+  const [spiderAlertSide, setSpiderAlertSide] = useState<SpiderAlertSide | null>(null);
+  // In-memory most-recent-arrival clock for the two cells. Deliberately never
+  // part of GameState or a saved snapshot: both counters start at 0, so a
+  // loaded save with pawns on both cells resolves deterministically — left
+  // (the Spider's resting facing) — until a real arrival re-orders the clock.
+  const spiderAlertClockRef = useRef({ left: 0, right: 0, n: 0 });
+  // The one transient: a pawn physically leaving a detection cell BEFORE the
+  // move commits (state only lands on the final hop, so without this the
+  // Spider would keep staring at an emptied cell for a whole hop sequence).
+  // Keyed by the exact `pieces` array it was taken from, so it cannot outlive
+  // the move that set it: the commit produces a new array and the mask simply
+  // stops matching. No timer, no cleanup path, no stale-mask case.
+  const spiderAlertMaskRef = useRef<{ side: SpiderAlertSide; pieces: readonly E.Piece[] } | null>(null);
+  // Previous detection-cell occupants, for arrival detection (State E clock).
+  const spiderAlertPrevRef = useRef<{ left: string[]; right: string[] } | null>(null);
+
+  const applySpiderAlert = useCallback((
+    occ: { left: string[]; right: string[] },
+    pieces: readonly E.Piece[],
+  ) => {
+    let left = occ.left.length;
+    let right = occ.right.length;
+    const mask = spiderAlertMaskRef.current;
+    if (mask && mask.pieces === pieces) {
+      if (mask.side === 'left') left -= 1;
+      else right -= 1;
+    }
+    // Priority: the most recently ARRIVED side wins (owner-approved rule).
+    // Equal clocks can only mean "no arrival recorded yet" (fresh mount with
+    // both cells occupied), which resolves to the left cell every time.
+    const clock = spiderAlertClockRef.current;
+    let side: SpiderAlertSide | null = null;
+    if (left > 0 && right > 0) side = clock.left >= clock.right ? 'left' : 'right';
+    else if (left > 0) side = 'left';
+    else if (right > 0) side = 'right';
+    else { clock.left = 0; clock.right = 0; clock.n = 0; }
+    setSpiderAlertSide(prev => (prev === side ? prev : side));
+  }, []);
+
+  const recomputeSpiderAlert = useCallback(
+    (pieces: readonly E.Piece[]) => applySpiderAlert(scanSpiderAlertCells(pieces), pieces),
+    [applySpiderAlert],
+  );
+
+  // Arrival side of the two detection cells. A layout effect so the reaction
+  // paints on the exact frame the pawn physically lands (the commit itself
+  // happens in onLastHop). Runs once per committed piece change; the body is
+  // a no-op unless a pawn actually stopped on one of the two cells.
+  useLayoutEffect(() => {
+    if (!magicSpiderOn) {
+      spiderAlertPrevRef.current = null;
+      setSpiderAlertSide(null);
+      return;
+    }
+    const occ = scanSpiderAlertCells(game.pieces);
+    const prev = spiderAlertPrevRef.current;
+    spiderAlertPrevRef.current = occ;
+    if (prev) {
+      // A genuinely NEW pawn on a cell stamps that side as most recent.
+      // Simultaneous swaps stamp left first, then right — deterministic.
+      const clock = spiderAlertClockRef.current;
+      if (occ.left.some(id => !prev.left.includes(id))) clock.left = ++clock.n;
+      if (occ.right.some(id => !prev.right.includes(id))) clock.right = ++clock.n;
+    }
+    applySpiderAlert(occ, game.pieces);
+  }, [magicSpiderOn, game.pieces, applySpiderAlert]);
+
   // Gate teleport cues are fetched + decoded only while the gate tool is on.
   useEffect(() => {
     if (magicGateOn) preloadMagicGateSfx();
@@ -8322,6 +8425,29 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       finishMoveVisuals();
     };
 
+    // ── Spider awareness — visual departure from a detection cell ────────────
+    // The logical commit only lands on the final hop, so the watch must drop
+    // the vacated side the MOMENT the pawn physically starts leaving: otherwise
+    // the Spider would keep staring at an emptied cell for the whole hop run.
+    // Passing straight onto the other detection cell claims it immediately, so
+    // attention glides across instead of relaxing in between (State E). A
+    // teleport masks the departure only — its destination appears a beat later
+    // with the arrival dressing, so it is never pre-claimed.
+    if (magicSpiderOn) {
+      const spiderDepartSide = spiderAlertSideOfCell(E.getGridPos(ps, pFrom));
+      if (spiderDepartSide) {
+        const spiderLandSide = teleported
+          ? null
+          : spiderAlertSideOfCell(E.getGridPos(ps, pTo));
+        spiderAlertMaskRef.current = { side: spiderDepartSide, pieces: currentGame.pieces };
+        if (spiderLandSide && spiderLandSide !== spiderDepartSide) {
+          const spiderClock = spiderAlertClockRef.current;
+          spiderClock[spiderLandSide] = ++spiderClock.n;
+        }
+        recomputeSpiderAlert(currentGame.pieces);
+      }
+    }
+
     // Set initial animation state:
     // • Moving piece: hop sequence with actual rendered start position for axis-diff
     // • Captured piece (if any): null steps → holds at current visual tile
@@ -8338,7 +8464,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     // timer, so the saved snapshot already carries the final state (see
     // saveGameState) for the whole sequence.
     setPieceAnims(initAnims);
-  }, [clearMoveRecoveryTimer, clearGateArrivalTimer, pawnTiming.hopMs, isClassic, unlockMoveInteraction, spawnEscapeMarker, triggerMagicReveal, magicGateOn, magicDiceOn, magicSpiderOn, magicSwitchOn, runGateArrivalCascade, beginMagicSwitchLanding]); // stable — reads game/isAnimating via refs
+  }, [clearMoveRecoveryTimer, clearGateArrivalTimer, pawnTiming.hopMs, isClassic, unlockMoveInteraction, spawnEscapeMarker, triggerMagicReveal, magicGateOn, magicDiceOn, magicSpiderOn, magicSwitchOn, runGateArrivalCascade, beginMagicSwitchLanding, recomputeSpiderAlert]); // stable — reads game/isAnimating via refs
 
   // ── Piece click ───────────────────────────────────────────────────────────
   // Non-movable pawns no longer swallow the tap — their onClick now calls here
@@ -8885,6 +9011,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
               spiderPounce={spiderPounce}
               onSpiderPounceDone={completeSpiderPounce}
               onSpiderPounceStart={startSpiderPounce}
+              spiderAlertSide={spiderAlertSide}
               magicDiceOn={magicDiceOn}
               magicGateOn={magicGateOn}
               magicSwitchOn={magicSwitchOn}
