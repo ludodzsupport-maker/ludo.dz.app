@@ -2007,7 +2007,7 @@ const SpeakingIndicator = memo(function SpeakingIndicator({ color, active }: {
 // ─── Hop animation constants ─────────────────────────────────────────────────
 interface HopStep { x: number; y: number }
 /** Visual-only Spider run; never written to the engine or a saved game. */
-interface SpiderPounceEvent { id: number; pid: string }
+interface SpiderPounceEvent { id: number; pid: string; angleDeg: number }
 /** Mount-only watchdog; replaced by the normal watchdog on animationstart. */
 const SPIDER_POUNCE_MOUNT_FAILSAFE_MS = 2500;
 // Premium cubic-bezier easing: snappy ease-out-quart for lateral movement
@@ -3168,7 +3168,7 @@ const PawnToken = memo(function PawnToken({
         </motion.g>
       </motion.g>
       </motion.g>
-      {spiderPounce ? <MagicSpiderPounceFront color={neon} /> : null}
+      {spiderPounce ? <MagicSpiderPounceFront color={neon} angleDeg={spiderPounce.angleDeg} /> : null}
     </motion.g>
   );
 });
@@ -5804,6 +5804,7 @@ const BoardSVG = memo(function BoardSVG({
         <MagicSpiderPounceActor
           x={MAGIC_SPIDER_TEMP_CELL[1] + 0.5}
           y={MAGIC_SPIDER_TEMP_CELL[0] + 0.5}
+          angleDeg={spiderPounce.angleDeg}
         />
       )}
 
@@ -7855,14 +7856,22 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     // rule also shortens the existing hop, so attaching even a fade here could
     // start before the pawn's outer SVG group reaches its final cell.
     const spiderReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const spiderPounceForMove: SpiderPounceEvent | null =
-      magicSpiderOn && !spiderReducedMotion && !forcedMove && !magicForcedNow && !teleported
-      && magicValue === null && !switchLandingForMove && steps.length > 0
-      && spiderLandingCell !== null
-      && spiderLandingCell[0] === MAGIC_SPIDER_TEMP_CELL[0]
-      && spiderLandingCell[1] === MAGIC_SPIDER_TEMP_CELL[1]
-        ? { id: moveSeq, pid }
-        : null;
+    const spiderPounceForMove: SpiderPounceEvent | null = (() => {
+      if (!(magicSpiderOn && !spiderReducedMotion && !forcedMove && !magicForcedNow && !teleported
+        && magicValue === null && !switchLandingForMove && steps.length > 0
+        && spiderLandingCell !== null
+        && spiderLandingCell[0] === MAGIC_SPIDER_TEMP_CELL[0]
+        && spiderLandingCell[1] === MAGIC_SPIDER_TEMP_CELL[1])) return null;
+      const last = steps[steps.length - 1];
+      const prev = steps.length >= 2 ? steps[steps.length - 2] : { x: startX, y: startY };
+      const dx = prev.x - last.x;
+      const dy = prev.y - last.y;
+      // Resting Spider artwork faces left (-X = 180° in math coords).
+      const angleDeg = (dx === 0 && dy === 0)
+        ? 0
+        : Math.round(((Math.atan2(dy, dx) * 180) / Math.PI) - 180);
+      return { id: moveSeq, pid, angleDeg };
+    })();
 
     // ── Magic gate teleport: the two visual anchors ───────────────────────────
     // The gate's cell BEFORE it swallows (prevState) and the pawn's final
