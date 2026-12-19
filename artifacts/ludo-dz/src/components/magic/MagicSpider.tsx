@@ -4,116 +4,6 @@ import { memo } from 'react';
 // cell is a regular, non-safe, non-start track square and no placement logic
 // reads or writes it.
 export const MAGIC_SPIDER_TEMP_CELL = [6, 11] as const;
-export const MAGIC_SPIDER_POUNCE_MS = 1200;
-
-/**
- * This stylesheet is mounted by BoardSVG only while a pounce is active. All
- * motion is CSS-driven: there is no JavaScript frame loop, filter, particle,
- * or full-board overlay. The Spider keeps its existing below-pawn paint order,
- * so other pawns remain visible and the effect never adds a tap target.
- *
- * The last pawn keyframes are deliberately a temporary restore: without the
- * future eat rule, the real pawn must not be left invisible or removed.
- * Reduced motion never mounts this stylesheet; the move trigger skips the run.
- */
-export const MAGIC_SPIDER_POUNCE_CSS = `
-.magic-spider-pounce {
-  transform-box: view-box;
-  transform-origin: 50px 50px;
-  animation: magic-spider-pounce ${MAGIC_SPIDER_POUNCE_MS}ms linear both;
-}
-.magic-spider-pounce-legs {
-  transform-box: view-box;
-  transform-origin: 50px 50px;
-}
-.magic-spider-pounce-legs-upper {
-  animation: magic-spider-leg-wrap-upper ${MAGIC_SPIDER_POUNCE_MS}ms linear both;
-}
-.magic-spider-pounce-legs-lower {
-  animation: magic-spider-leg-wrap-lower ${MAGIC_SPIDER_POUNCE_MS}ms linear both;
-}
-.magic-spider-prey {
-  transform-box: view-box;
-  transform-origin: 0 0;
-  animation: magic-spider-prey ${MAGIC_SPIDER_POUNCE_MS}ms linear both;
-  pointer-events: none;
-}
-@keyframes magic-spider-pounce {
-  0% {
-    transform: translate(0, 0) rotate(0deg) scale(1);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  10% {
-    transform: translate(-5px, -2px) rotate(-4deg) scale(1.03);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  22% {
-    transform: translate(-20px, -6px) rotate(-9deg) scale(0.92, 0.96);
-    animation-timing-function: cubic-bezier(0.16, 0.84, 0.28, 1);
-  }
-  32% {
-    transform: translate(4px, 2px) rotate(2deg) scale(1.12, 0.96);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  40% { transform: translate(-6px, 1px) rotate(0deg) scale(1.04, 1.06); }
-  58% { transform: translate(-10px, 2px) rotate(0deg) scale(1.02, 0.98); }
-  72% { transform: translate(-4px, 1px) rotate(0deg) scale(1.06, 0.96); }
-  86% { transform: translate(1px, 0) rotate(0deg) scale(0.99, 1.02); }
-  100% { transform: translate(0, 0) rotate(0deg) scale(1); }
-}
-@keyframes magic-spider-leg-wrap-upper {
-  0%, 28% {
-    transform: rotate(0deg) scale(1);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  40%, 68% {
-    transform: rotate(16deg) scale(0.82, 0.78);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  84%, 100% { transform: rotate(0deg) scale(1); }
-}
-@keyframes magic-spider-leg-wrap-lower {
-  0%, 28% {
-    transform: rotate(0deg) scale(1);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  40%, 68% {
-    transform: rotate(-16deg) scale(0.82, 0.78);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  84%, 100% { transform: rotate(0deg) scale(1); }
-}
-@keyframes magic-spider-prey {
-  0%, 22% {
-    transform: translate(0, 0) rotate(0deg) scale(1);
-    opacity: 1;
-    animation-timing-function: cubic-bezier(0.16, 0.84, 0.28, 1);
-  }
-  32% {
-    transform: translate(0, -0.10px) rotate(-6deg) scale(1.06);
-    opacity: 1;
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  40% {
-    transform: translate(0.01px, -0.06px) rotate(3deg) scale(1);
-    opacity: 1;
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  58% {
-    transform: translate(0.025px, 0.01px) rotate(12deg) scale(0.62);
-    opacity: 1;
-    animation-timing-function: cubic-bezier(0.5, 0, 0.8, 0.4);
-  }
-  72% { transform: translate(0.035px, 0.025px) rotate(18deg) scale(0.26); opacity: 0.82; }
-  80% { transform: translate(0.04px, 0.03px) rotate(22deg) scale(0.08); opacity: 0; }
-  88% {
-    transform: translate(0, 0) rotate(0deg) scale(1);
-    opacity: 0;
-    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  100% { transform: translate(0, 0) rotate(0deg) scale(1); opacity: 1; }
-}
-`;
 
 const UPPER_LEGS = [
   { d: 'M37 44 L28 33 L18 31 L5 11', joints: [[28, 33], [18, 31]] },
@@ -145,32 +35,13 @@ function LegSet({ mirrorY = false }: { mirrorY?: boolean }) {
 /**
  * Flat top-view spider in a 100 × 100 box, based on the supplied reference:
  * two distinct graphite body sections, six long jointed legs (three per side),
- * and restrained pale carapace/eye details. No filters, gradients or idle motion.
- * The optional classes affect only the one-shot board pounce; the list icon and
- * resting marker use the exact same static artwork as before.
+ * and restrained pale carapace/eye details. No filters, gradients or animation.
  */
-export const MagicSpider = memo(function MagicSpider({ pounceActive = false }: { pounceActive?: boolean }) {
+export const MagicSpider = memo(function MagicSpider() {
   return (
-    <g
-      aria-hidden="true"
-      pointerEvents="none"
-      className={pounceActive ? 'magic-spider-pounce' : undefined}
-    >
-      {pounceActive ? (
-        <>
-          <g className="magic-spider-pounce-legs magic-spider-pounce-legs-upper">
-            <LegSet />
-          </g>
-          <g className="magic-spider-pounce-legs magic-spider-pounce-legs-lower">
-            <LegSet mirrorY />
-          </g>
-        </>
-      ) : (
-        <>
-          <LegSet />
-          <LegSet mirrorY />
-        </>
-      )}
+    <g aria-hidden="true" pointerEvents="none">
+      <LegSet />
+      <LegSet mirrorY />
 
       {/* The larger oval abdomen sits behind the smaller, tapered head. */}
       <ellipse cx="64" cy="50" rx="17.6" ry="13.4" fill="#d1d9d9" />
@@ -214,18 +85,11 @@ export const MagicSpider = memo(function MagicSpider({ pounceActive = false }: {
 export const MagicSpiderMarker = memo(function MagicSpiderMarker({ pounceActive = false }: { pounceActive?: boolean }) {
   const [row, column] = MAGIC_SPIDER_TEMP_CELL;
   return (
-    <svg
-      x={column}
-      y={row}
-      width="1"
-      height="1"
-      viewBox="0 0 100 100"
-      overflow="visible"
-      pointerEvents="none"
-      aria-hidden="true"
-      data-spider-pounce={pounceActive ? 'active' : undefined}
-    >
-      <MagicSpider pounceActive={pounceActive} />
+    <svg x={column} y={row} width="1" height="1" viewBox="0 0 100 100"
+      overflow="visible" pointerEvents="none" aria-hidden="true"
+      className={pounceActive ? 'magic-spider-resting-handoff' : undefined}
+      data-spider-resting={pounceActive ? 'handoff' : undefined}>
+      <MagicSpider />
     </svg>
   );
 });

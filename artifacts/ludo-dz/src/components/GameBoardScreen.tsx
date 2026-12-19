@@ -19,7 +19,8 @@ import { FlagBaseGround, FlagEmblemPlate } from './flag/FlagBase';
 import { FlagSplatLayer } from './flag/FlagSplatLayer';
 import { MagicDiceLayer } from './magic/MagicDiceLayer';
 import { MagicGate } from './magic/MagicGate';
-import { MAGIC_SPIDER_POUNCE_CSS, MAGIC_SPIDER_POUNCE_MS, MAGIC_SPIDER_TEMP_CELL, MagicSpiderMarker } from './magic/MagicSpider';
+import { MAGIC_SPIDER_TEMP_CELL, MagicSpiderMarker } from './magic/MagicSpider';
+import { MAGIC_SPIDER_POUNCE_CSS, MAGIC_SPIDER_POUNCE_MS, MagicSpiderPounceActor, MagicSpiderPounceFront } from './magic/MagicSpiderPounce';
 import { GateArrivalFX, GateSwallowFX } from './magic/MagicTeleportFX';
 import { MagicDieRevealOverlay } from './magic/MagicDieRevealOverlay';
 import { useMagicDieReveal } from './magic/useMagicDieReveal';
@@ -2007,6 +2008,8 @@ const SpeakingIndicator = memo(function SpeakingIndicator({ color, active }: {
 interface HopStep { x: number; y: number }
 /** Visual-only Spider run; never written to the engine or a saved game. */
 interface SpiderPounceEvent { id: number; pid: string }
+/** Mount-only watchdog; replaced by the normal watchdog on animationstart. */
+const SPIDER_POUNCE_MOUNT_FAILSAFE_MS = 2500;
 // Premium cubic-bezier easing: snappy ease-out-quart for lateral movement
 const STEP_EASE: [number, number, number, number] = [0.22, 1.0, 0.36, 1.0];
 const ARC_H       = 0.80; // SVG units — arc peak height per hop
@@ -2187,7 +2190,7 @@ const PawnToken = memo(function PawnToken({
   onLastHopLand, onDefeatArrived, onTeleportArrivalEnd, isClassic, isDz, isNormal, isFlag, onStepLand, onDustStep, onDzSparkleStep,
   stackScale, showSafeStar, paused, speakPulse, threatRole, escapeMarkerId, onEscapeMarkerDone,
   teleport, magicSwitchPhaseEnabled, onMagicSwitchPawnPhaseController, onMagicSwitchSwapLift,
-  spiderPounce, onSpiderPounceDone,
+  spiderPounce, onSpiderPounceDone, onSpiderPounceStart,
 }: {
   pid: string; player: number;
   finalX: number; finalY: number;
@@ -2223,6 +2226,7 @@ const PawnToken = memo(function PawnToken({
   /** Only the ordinary arrival on the Spider cell receives this temporary class. */
   spiderPounce: SpiderPounceEvent | null;
   onSpiderPounceDone: (id: number) => void;
+  onSpiderPounceStart: (id: number) => void;
 }) {
   const baseCtrl  = useAnimationControls();
   const arcCtrl   = useAnimationControls();
@@ -2741,6 +2745,13 @@ const PawnToken = memo(function PawnToken({
       <motion.g animate={scaleCtrl} initial={{ scale: stackScaleVal }}
         className={bodyAnimationClass || undefined}
         data-spider-prey={spiderPounce ? pid : undefined}
+        // Framer Motion owns onAnimationStart for its own callbacks. Capture
+        // the native CSS event instead; the prey animation lives on this node.
+        onAnimationStartCapture={(e) => {
+          if (spiderPounce && e.animationName === 'magic-spider-prey') {
+            onSpiderPounceStart(spiderPounce.id);
+          }
+        }}
         onAnimationEnd={(e) => {
           // Both the normal arrival and its reduced-motion fade end with the
           // pawn fully back on the board.
@@ -3157,6 +3168,7 @@ const PawnToken = memo(function PawnToken({
         </motion.g>
       </motion.g>
       </motion.g>
+      {spiderPounce ? <MagicSpiderPounceFront color={neon} /> : null}
     </motion.g>
   );
 });
@@ -3694,6 +3706,7 @@ interface BoardSVGProps {
   /** One ordinary arrival currently playing the visual-only Spider pounce. */
   spiderPounce: SpiderPounceEvent | null;
   onSpiderPounceDone: (id: number) => void;
+  onSpiderPounceStart: (id: number) => void;
   /** Per-tool switches (all derived from the match config; false when Magic Mode is off). */
   magicDiceOn: boolean;
   magicGateOn: boolean;
@@ -4006,7 +4019,7 @@ const BoardSVG = memo(function BoardSVG({
   onDzSparkleStep,
   boardStyle, paused, splatSoundMuted, captureSpeakPulse,
   escapeMarkers, onEscapeMarkerDone,
-  hiddenMagicKind, magicMode, spiderPounce, onSpiderPounceDone, magicDiceOn, magicGateOn, magicSwitchOn, switchLanding, switchTargets, switchTargetsFading, switchOrbitBackLayerRef,
+  hiddenMagicKind, magicMode, spiderPounce, onSpiderPounceDone, onSpiderPounceStart, magicDiceOn, magicGateOn, magicSwitchOn, switchLanding, switchTargets, switchTargetsFading, switchOrbitBackLayerRef,
   onSwitchPawnPhaseController, onSwitchSwapLift, onSwitchMarkerHandoffController,
   gateSwallow, gateArrival, onGateSwallowDone, onGateArrivalDone, gatePhase,
 }: BoardSVGProps) {
@@ -5787,6 +5800,12 @@ const BoardSVG = memo(function BoardSVG({
       {/* Temporary visual-only Spider: below every existing tool and pawn,
           pointer-transparent, and completely unmounted when Magic Mode is off. */}
       {magicMode && <MagicSpiderMarker pounceActive={spiderPounce !== null} />}
+      {magicMode && spiderPounce && (
+        <MagicSpiderPounceActor
+          x={MAGIC_SPIDER_TEMP_CELL[1] + 0.5}
+          y={MAGIC_SPIDER_TEMP_CELL[0] + 0.5}
+        />
+      )}
 
       {/* Behind all tools and pawns; the nested SVG clips to its cell. */}
       {magicSwitchOn && game.magicSwitch && (
@@ -5952,6 +5971,7 @@ const BoardSVG = memo(function BoardSVG({
             teleport={anim.teleport}
             spiderPounce={spiderPounce?.pid === pid ? spiderPounce : null}
             onSpiderPounceDone={onSpiderPounceDone}
+            onSpiderPounceStart={onSpiderPounceStart}
           />
         );
       })}
@@ -6458,9 +6478,42 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   // Two visual-only commits (start/end), never a per-frame React state write.
   // This record is deliberately absent from GameState and saved snapshots.
   const [spiderPounce, setSpiderPounce] = useState<SpiderPounceEvent | null>(null);
+  const spiderPounceFallbackRef = useRef<number | null>(null);
+  const spiderPounceRunRef = useRef<{ id: number; started: boolean } | null>(null);
+  // Track the run synchronously so a late event from an older pawn cannot
+  // re-arm or clear the watchdog belonging to a newer arrival.
+  if (spiderPounce) {
+    if (spiderPounceRunRef.current?.id !== spiderPounce.id) {
+      spiderPounceRunRef.current = { id: spiderPounce.id, started: false };
+    }
+  } else {
+    spiderPounceRunRef.current = null;
+  }
   const completeSpiderPounce = useCallback((id: number) => {
     setSpiderPounce(current => current?.id === id ? null : current);
   }, []);
+  const clearSpiderPounceFallback = useCallback(() => {
+    const fallback = spiderPounceFallbackRef.current;
+    if (fallback !== null) {
+      window.clearTimeout(fallback);
+      spiderPounceFallbackRef.current = null;
+    }
+  }, []);
+  const armSpiderPounceFallback = useCallback((id: number, delay: number) => {
+    clearSpiderPounceFallback();
+    spiderPounceFallbackRef.current = window.setTimeout(() => {
+      spiderPounceFallbackRef.current = null;
+      completeSpiderPounce(id);
+    }, delay);
+  }, [clearSpiderPounceFallback, completeSpiderPounce]);
+  const startSpiderPounce = useCallback((id: number) => {
+    const run = spiderPounceRunRef.current;
+    if (!run || run.id !== id) return;
+    run.started = true;
+    // The compositor can deliver the first frame late on a busy device. Start
+    // the normal watchdog from the actual animationstart, not from DOM mount.
+    armSpiderPounceFallback(id, MAGIC_SPIDER_POUNCE_MS + 120);
+  }, [armSpiderPounceFallback]);
   // One in-flight Switch landing request. The overlay owns phase timing; the
   // target pawn is addressed through refs so phase changes never re-render this screen.
   const [magicSwitchLanding, setMagicSwitchLanding] = useState<MagicSwitchLanding | null>(null);
@@ -7023,21 +7076,28 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   const magicDiceOn = magicTools.dice;
   const magicGateOn = magicTools.gate;
   const magicSpiderOn = magicTools.spider === true;
-  // The pawn's animationend is the normal cleanup path. This one active-only
-  // fallback also releases the class/style if that event is interrupted; its
-  // cleanup clears the timeout on completion, pause, restart, or unmount.
+  // The pawn's animationend is the normal cleanup path. One active-only
+  // watchdog releases the class/style if that event is interrupted. The mount
+  // failsafe allows a busy compositor to deliver animationstart; that event
+  // replaces it with the normal duration + 120 ms watchdog. Only one timer is
+  // ever owned, and completion, pause, restart, and unmount all clear it.
   useEffect(() => {
-    if (!spiderPounce) return;
+    if (!spiderPounce) {
+      clearSpiderPounceFallback();
+      return;
+    }
     if (!magicSpiderOn) {
       setSpiderPounce(null);
       return;
     }
-    const fallback = window.setTimeout(
-      () => completeSpiderPounce(spiderPounce.id),
-      MAGIC_SPIDER_POUNCE_MS + 100,
+    const alreadyStarted = spiderPounceRunRef.current?.id === spiderPounce.id
+      && spiderPounceRunRef.current.started;
+    armSpiderPounceFallback(
+      spiderPounce.id,
+      alreadyStarted ? MAGIC_SPIDER_POUNCE_MS + 120 : SPIDER_POUNCE_MOUNT_FAILSAFE_MS,
     );
-    return () => window.clearTimeout(fallback);
-  }, [spiderPounce, magicSpiderOn, completeSpiderPounce]);
+    return clearSpiderPounceFallback;
+  }, [spiderPounce, magicSpiderOn, armSpiderPounceFallback, clearSpiderPounceFallback]);
   // Gate teleport cues are fetched + decoded only while the gate tool is on.
   useEffect(() => {
     if (magicGateOn) preloadMagicGateSfx();
@@ -7580,7 +7640,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     if (isAnimatingRef.current) return;
     isAnimatingRef.current = true;
     // A new move owns the visual layer. This also cancels an older pounce if
-    // a very fast player starts another move before its 1.2 s tail has ended.
+    // a very fast player starts another move before its 1.5 s tail has ended.
     if (magicSpiderOn) setSpiderPounce(null);
 
     const currentGame = forcedMove?.preState ?? gameRef.current;
@@ -8815,6 +8875,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
               magicMode={magicSpiderOn}
               spiderPounce={spiderPounce}
               onSpiderPounceDone={completeSpiderPounce}
+              onSpiderPounceStart={startSpiderPounce}
               magicDiceOn={magicDiceOn}
               magicGateOn={magicGateOn}
               magicSwitchOn={magicSwitchOn}
