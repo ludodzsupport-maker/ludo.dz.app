@@ -1,9 +1,38 @@
-import { memo } from 'react';
+import { memo, useRef, type CSSProperties } from 'react';
+import './magic-spider-alert.css';
 
 // Temporary visual-only decoration. This is deliberately not match state: the
 // cell is a regular, non-safe, non-start track square and no placement logic
 // reads or writes it.
 export const MAGIC_SPIDER_TEMP_CELL = [6, 11] as const;
+
+// ─── Awareness (visual-only hunting instinct) ────────────────────────────────
+// The two horizontally adjacent cells the Spider notices a pawn on. "left" and
+// "right" are SCREEN sides: the board SVG places column 0 at the left edge, so
+// the left detection cell is column − 1 and the right one is column + 1. The
+// resting artwork already faces −X (left), so watching the left cell needs no
+// turn at all — only the right cell turns the body.
+export type SpiderAlertSide = 'left' | 'right';
+
+export function spiderAlertSideOfCell(
+  cell: readonly [number, number] | null | undefined,
+): SpiderAlertSide | null {
+  if (!cell || cell[0] !== MAGIC_SPIDER_TEMP_CELL[0]) return null;
+  if (cell[1] === MAGIC_SPIDER_TEMP_CELL[1] - 1) return 'left';
+  if (cell[1] === MAGIC_SPIDER_TEMP_CELL[1] + 1) return 'right';
+  return null;
+}
+
+/** Body turn per side (deg, SVG/CSS clockwise). Rest faces left → 0. */
+const ALERT_TURN: Record<SpiderAlertSide, number> = { left: 0, right: 180 };
+/** Exclamation-mark anchor (viewBox units) — above the head on each side. */
+const ALERT_MARK_X: Record<SpiderAlertSide, number> = { left: 39.5, right: 60.5 };
+const ALERT_MARK_Y = 14;
+/** Subtle "perk": the alert posture reads a few percent larger than rest. */
+const ALERT_BODY_SCALE = 1.045;
+/** Front legs swing toward the facing direction when the Spider locks on.
+ *  Applied in each leg's own (mirrored) frame, so the pair stays symmetric. */
+const ALERT_LEG_DEG = -8;
 
 const UPPER_LEGS = [
   { d: 'M37 44 L28 33 L18 31 L5 11', joints: [[28, 33], [18, 31]] },
@@ -11,11 +40,23 @@ const UPPER_LEGS = [
   { d: 'M44 44 L50 31 L66 24 L95 14', joints: [[50, 31], [66, 24]] },
 ] as const;
 
-function LegSet({ mirrorY = false }: { mirrorY?: boolean }) {
+function LegSet({
+  mirrorY = false,
+  frontClass,
+  frontStyle,
+}: {
+  mirrorY?: boolean;
+  /** Marker mode only: the FIRST leg (nearest the head) is the front leg. */
+  frontClass?: string;
+  frontStyle?: CSSProperties;
+}) {
   return (
     <g transform={mirrorY ? 'translate(0 100) scale(1 -1)' : undefined}>
-      {UPPER_LEGS.map(({ d, joints }) => (
-        <g key={d} fill="none" strokeLinecap="round" strokeLinejoin="round">
+      {UPPER_LEGS.map(({ d, joints }, index) => (
+        <g key={d}
+          className={index === 0 ? frontClass : undefined}
+          style={index === 0 ? frontStyle : undefined}
+          fill="none" strokeLinecap="round" strokeLinejoin="round">
           {/* Silver edge over a charcoal core gives the same silhouette contrast
               on both the dark Neon/DZ boards and the pale Classic/Normal boards. */}
           <path d={d} stroke="#d1d9d9" strokeWidth="4.8" />
@@ -33,15 +74,79 @@ function LegSet({ mirrorY = false }: { mirrorY?: boolean }) {
 }
 
 /**
+ * The alert symbol: a small custom cartoon exclamation mark drawn centred on
+ * its own origin (never an emoji or a text glyph). Warm gold body, the
+ * Spider's own charcoal outline for contrast on all five themes, one restrained
+ * light glint, and a clearly separated dot. Static once it has popped in.
+ * Sized ≈ 36 × 16 viewBox units — about 8 px tall on a 23 px phone cell.
+ */
+function SpiderAlertMark() {
+  return (
+    <g stroke="#29343b" strokeWidth="2.4" strokeLinejoin="round">
+      {/* Tapered, rounded bar: wide rounded top, narrower rounded foot. */}
+      <path
+        d="M -7,-9.8 A 7 7 0 0 1 7,-9.8 L 4.6,-3.4 A 4.6 4.6 0 0 1 -4.6,-3.4 Z"
+        fill="#ffc53d"
+      />
+      {/* Single soft glint — no glow, no blur, no filter. */}
+      <ellipse cx="-2.4" cy="-11.6" rx="2.1" ry="3"
+        transform="rotate(-20 -2.4 -11.6)"
+        fill="#fff6d0" stroke="none" opacity="0.8" />
+      {/* Clearly separated dot. */}
+      <circle cx="0" cy="11.6" r="5" fill="#ffc53d" />
+    </g>
+  );
+}
+
+/**
  * Flat top-view spider in a 100 × 100 box, based on the supplied reference:
  * two distinct graphite body sections, six long jointed legs (three per side),
  * and restrained pale carapace/eye details. No filters, gradients or animation.
+ *
+ * `alertSide` is the awareness pose channel (visual-only):
+ *   • omitted (the setup-list icon)  → the exact original, untouched markup;
+ *   • `null` (board marker at rest)  → same artwork inside inert transform
+ *     wrappers, so a later state change has something to transition from;
+ *   • `'left' | 'right'`             → turned toward that detection cell, front
+ *     legs raised, exclamation mark popped in above the head.
+ * Every wrapper is an identity transform at rest, so State A renders exactly
+ * the accepted resting artwork.
  */
-export const MagicSpider = memo(function MagicSpider() {
-  return (
-    <g aria-hidden="true" pointerEvents="none">
-      <LegSet />
-      <LegSet mirrorY />
+export const MagicSpider = memo(function MagicSpider({
+  alertSide,
+}: {
+  alertSide?: SpiderAlertSide | null;
+}) {
+  // `undefined` = setup-list icon path: byte-identical legacy markup.
+  const alertMode = alertSide !== undefined;
+  const alert = alertMode && alertSide !== null;
+  // The mark keeps its last real side across an attack suppression so it never
+  // slides back to a default while it is hidden.
+  const lastSideRef = useRef<SpiderAlertSide>('left');
+  if (alertSide != null) lastSideRef.current = alertSide;
+
+  const frontClass = alertMode ? 'msa-frontleg' : undefined;
+  const frontStyle: CSSProperties | undefined = alertMode
+    ? { transform: `rotate(${alert && alertSide ? ALERT_LEG_DEG : 0}deg)` }
+    : undefined;
+  const bodyStyle: CSSProperties | undefined = alertMode
+    ? {
+        transform: `rotate(${alert && alertSide ? ALERT_TURN[alertSide] : 0}deg)`
+          + ` scale(${alert ? ALERT_BODY_SCALE : 1})`,
+      }
+    : undefined;
+  const markStyle: CSSProperties | undefined = alertMode
+    ? {
+        transform: `translate(${ALERT_MARK_X[alertSide ?? lastSideRef.current]}px, ${ALERT_MARK_Y}px)`
+          + ` scale(${alert ? 1 : 0})`,
+        opacity: alert ? 1 : 0,
+      }
+    : undefined;
+
+  const body = (
+    <>
+      <LegSet frontClass={frontClass} frontStyle={frontStyle} />
+      <LegSet mirrorY frontClass={frontClass} frontStyle={frontStyle} />
 
       {/* The larger oval abdomen sits behind the smaller, tapered head. */}
       <ellipse cx="64" cy="50" rx="17.6" ry="13.4" fill="#d1d9d9" />
@@ -77,19 +182,42 @@ export const MagicSpider = memo(function MagicSpider() {
         fill="none" stroke="#d1d9d9" strokeWidth="2.8" strokeLinecap="round" />
       <path d="M31 48.4 Q27.5 46.6 26.8 44.8 M31 51.6 Q27.5 53.4 26.8 55.2"
         fill="none" stroke="#29343b" strokeWidth="1.55" strokeLinecap="round" />
+    </>
+  );
+
+  return (
+    <g aria-hidden="true" pointerEvents="none">
+      {alertMode ? <g className="msa-body" style={bodyStyle}>{body}</g> : body}
+      {alertMode && (
+        <g className={alert ? 'msa-mark' : 'msa-mark is-leaving'} style={markStyle}>
+          <SpiderAlertMark />
+        </g>
+      )}
     </g>
   );
 });
 
 /** One-cell, pointer-transparent board marker; the same artwork as the list icon. */
-export const MagicSpiderMarker = memo(function MagicSpiderMarker({ pounceActive = false }: { pounceActive?: boolean }) {
+export const MagicSpiderMarker = memo(function MagicSpiderMarker({
+  pounceActive = false,
+  alertSide = null,
+}: {
+  pounceActive?: boolean;
+  /** Which adjacent cell the Spider is watching; null = resting (State A/D). */
+  alertSide?: SpiderAlertSide | null;
+}) {
   const [row, column] = MAGIC_SPIDER_TEMP_CELL;
+  // State F — the attack owns the board: the pose relaxes and the mark drops
+  // the instant the pounce mounts, and when it ends the pose re-establishes
+  // from the current detection-cell state (no re-derivation needed here: the
+  // parent's state already reflects every committed position).
+  const effectiveSide = pounceActive ? null : alertSide;
   return (
     <svg x={column} y={row} width="1" height="1" viewBox="0 0 100 100"
       overflow="visible" pointerEvents="none" aria-hidden="true"
       className={pounceActive ? 'magic-spider-resting-handoff' : undefined}
       data-spider-resting={pounceActive ? 'handoff' : undefined}>
-      <MagicSpider />
+      <MagicSpider alertSide={effectiveSide} />
     </svg>
   );
 });

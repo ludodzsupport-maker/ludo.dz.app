@@ -1,0 +1,48 @@
+/*
+ * Spider awareness — the visual-only hunting instinct (State A–E).
+ *
+ * Every rule here is a ONE-SHOT pose transition: a state change animates once
+ * and both end states are fully static. Nothing loops, pulses, breathes or
+ * idles, nothing requests a compositor layer (no will-change), and there are
+ * no filters, no gradients and no raster assets.
+ *
+ * The transitions themselves only exist under `prefers-reduced-motion:
+ * no-preference`; without them the pose simply snaps to its static alert or
+ * resting value, which is the required reduced-motion behaviour.
+ */
+
+/* ── Static transform frames (never animated — these are the anchors the
+      transitions below interpolate between). ── */
+.msa-body {
+  transform-box: view-box;
+  transform-origin: 50px 50px; /* centre of the 100 × 100 cell box */
+}
+.msa-frontleg {
+  transform-box: fill-box;
+  transform-origin: 100% 100%; /* the front leg's hip joint (its path start) */
+}
+.msa-mark {
+  transform-box: view-box;
+  transform-origin: 0 0; /* the mark art is drawn centred on its own origin */
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Discovery, side-switch and return: ~240 ms with a small overshoot and a
+     subtle settle — one transition per state change, then completely still. */
+  .msa-body,
+  .msa-frontleg {
+    transition: transform 240ms cubic-bezier(0.3, 0.86, 0.3, 1.06);
+  }
+  /* Pop-in with a gentle overshoot; a side-switch slides the mark on the same
+     curve so it stays glued above the head while the body turns. */
+  .msa-mark {
+    transition: transform 240ms cubic-bezier(0.34, 1.56, 0.44, 1),
+      opacity 200ms ease-out;
+  }
+  /* Leaving is shorter and eager: the mark drops out first, the body settles
+     after it (State D). Also used while the attack owns the board (State F). */
+  .msa-mark.is-leaving {
+    transition: transform 150ms cubic-bezier(0.4, 0, 1, 1),
+      opacity 130ms ease-in;
+  }
+}
