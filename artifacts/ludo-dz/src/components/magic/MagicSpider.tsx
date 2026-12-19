@@ -82,11 +82,13 @@ export const MagicSpider = memo(function MagicSpider() {
 });
 
 /** One-cell, pointer-transparent board marker; the same artwork as the list icon. */
-export const MagicSpiderMarker = memo(function MagicSpiderMarker() {
+export const MagicSpiderMarker = memo(function MagicSpiderMarker({ pounceActive = false }: { pounceActive?: boolean }) {
   const [row, column] = MAGIC_SPIDER_TEMP_CELL;
   return (
     <svg x={column} y={row} width="1" height="1" viewBox="0 0 100 100"
-      overflow="visible" pointerEvents="none" aria-hidden="true">
+      overflow="visible" pointerEvents="none" aria-hidden="true"
+      className={pounceActive ? 'magic-spider-resting-handoff' : undefined}
+      data-spider-resting={pounceActive ? 'handoff' : undefined}>
       <MagicSpider />
     </svg>
   );
