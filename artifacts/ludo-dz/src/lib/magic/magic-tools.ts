@@ -22,6 +22,36 @@ export const ALL_MAGIC_TOOLS: MagicToolFlags = Object.freeze({
   spider: true,
 });
 
+/** Approved selection for a fresh match setup. */
+export const DEFAULT_NEW_MATCH_MAGIC_TOOLS: MagicToolFlags = Object.freeze({
+  dice: true,
+  gate: true,
+  switch: true,
+  spider: false,
+});
+
+/**
+ * Enforce setup-only invariants at the new-match boundary.
+ * Runtime resolution deliberately does not use this: restored matches may
+ * legitimately contain all four tools and must retain their saved selection.
+ */
+export function normalizeNewMatchMagicTools(
+  tools: MagicToolFlags | undefined,
+): MagicToolFlags {
+  if (!tools) return DEFAULT_NEW_MATCH_MAGIC_TOOLS;
+  const normalized = {
+    dice: tools.dice === true,
+    gate: tools.gate === true,
+    switch: tools.switch === true,
+    spider: tools.spider !== false,
+  };
+  const activeCount = Number(normalized.dice) + Number(normalized.gate)
+    + Number(normalized.switch) + Number(normalized.spider);
+  return activeCount === 0 || activeCount > 3
+    ? DEFAULT_NEW_MATCH_MAGIC_TOOLS
+    : normalized;
+}
+
 export const NO_MAGIC_TOOLS: MagicToolFlags = Object.freeze({
   dice: false,
   gate: false,

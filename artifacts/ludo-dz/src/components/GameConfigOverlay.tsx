@@ -11,7 +11,7 @@ import * as NM from "../lib/board-theme-normal";
 import * as FLAG from "../lib/board-theme-flag";
 import { BoardThemeThumbnail, BOARD_THEME_ACCENTS } from "./BoardThemeThumbnail";
 import { MascotCharacter } from "./MascotCharacter";
-import { ALL_MAGIC_TOOLS, type MagicToolFlags } from "../lib/magic/magic-tools";
+import { DEFAULT_NEW_MATCH_MAGIC_TOOLS, normalizeNewMatchMagicTools, type MagicToolFlags } from "../lib/magic/magic-tools";
 import type { MagicDiePlacement } from "../lib/magic/magic-dice";
 import { MagicDiceLayer } from "./magic/MagicDiceLayer";
 import { MagicGate } from "./magic/MagicGate";
@@ -601,11 +601,9 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
   const [magicMode, setMagicMode] = useState(false);
   // Reduced motion: the tool list snaps open/closed instead of animating.
   const reduceMotion = useReducedMotion() ?? false;
-  // Per-tool Magic Mode switches. Default: all four tools active the moment
-  // Magic Mode is turned on (same as before tool selection existed). The last
-  // active switch cannot be turned off while Magic Mode is on — the player
-  // turns Magic Mode itself off instead.
-  const [magicTools, setMagicTools] = useState<MagicToolFlags>(ALL_MAGIC_TOOLS);
+  // New matches start with the approved three-tool selection. The last active
+  // switch stays protected, and a fourth tool cannot be enabled in setup.
+  const [magicTools, setMagicTools] = useState<MagicToolFlags>(DEFAULT_NEW_MATCH_MAGIC_TOOLS);
   const [showSettings, setShowSettings] = useState(false);
   // A paused game is surfaced only inside the mode it belongs to. The sheet is
   // mounted fresh each time a mode is opened, so this read is always current.
@@ -619,25 +617,28 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
   const activeMagicTools = (magicTools.dice ? 1 : 0) + (magicTools.gate ? 1 : 0) + (magicTools.switch ? 1 : 0) + (magicTools.spider ? 1 : 0);
   const toggleMagicTool = (tool: keyof MagicToolFlags) => {
     setMagicTools(prev => {
-      // At least one tool must stay active: the last enabled switch is locked.
+      // Enforce both bounds in the state updater so rapid row/toggle clicks
+      // cannot bypass the three-tool cap or disable the final active tool.
       const activeCount = (prev.dice ? 1 : 0) + (prev.gate ? 1 : 0) + (prev.switch ? 1 : 0) + (prev.spider ? 1 : 0);
-      if (prev[tool] && activeCount <= 1) return prev;
+      if (prev[tool]) {
+        if (activeCount <= 1) return prev;
+      } else if (activeCount >= 3) {
+        return prev;
+      }
       return { ...prev, [tool]: !prev[tool] };
     });
   };
-  // Turning Magic Mode on always starts from the default: all four tools
-  // active (identical to how Magic Mode behaved before tool selection).
+  // Re-enabling Magic Mode returns to the approved fresh-match selection.
   const toggleMagicMode = (next: boolean) => {
     setMagicMode(next);
-    if (next) setMagicTools(ALL_MAGIC_TOOLS);
+    if (next) setMagicTools(DEFAULT_NEW_MATCH_MAGIC_TOOLS);
   };
-  // Magic Mode start payload: the selection is only sent while Magic Mode is
-  // on, and only when a tool was actually switched off (an all-active match
-  // keeps the old config shape: absent field = all tools, old saves too).
+  // This is the new-match configuration boundary. Runtime resolution remains
+  // unchanged so resuming an older saved four-tool match preserves its tools.
   const magicConfig = magicMode
     ? {
         magicMode: true as const,
-        ...(activeMagicTools < 4 ? { magicTools } : {}),
+        magicTools: normalizeNewMatchMagicTools(magicTools),
       }
     : {};
   const themeColors = themePlayerColors(boardStyle);
@@ -1393,7 +1394,9 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
                             { key: "spider", label: t.magicSpider, icon: <MagicSpiderIcon/> },
                           ] as const).map(({ key, label, icon }) => {
                             const on = magicTools[key] !== false;
-                            const locked = on && activeMagicTools <= 1;
+                            const locked = on
+                              ? activeMagicTools <= 1
+                              : activeMagicTools >= 3;
                             return (
                               <motion.div
                                 key={key}
