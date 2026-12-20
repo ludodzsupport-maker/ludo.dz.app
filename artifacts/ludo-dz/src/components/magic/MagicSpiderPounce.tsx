@@ -92,6 +92,32 @@ export const MAGIC_SPIDER_POUNCE_CSS = `
   will-change: transform, opacity;
 }
 
+/* ── Eaten-pawn position handoff (OUTER x/y group only) ──────────────────────
+   The eating rule commits the pawn's logical state to its OWN yard (relPos -1)
+   in the very tick the move lands — before any animation runs — so nothing can
+   restore it onto the Spider cell. This keyframe exists purely so the VISUAL
+   agrees with that truth at the right moment: it pins the pawn's outer group
+   on the Spider cell through the whole grab and bite (framer-motion has long
+   since settled on the yard underneath, which is what makes the release a
+   no-op), then hands it to --spider-hold-to-* at 91% — the one window where
+   the pawn body (69.5%–94%) and the foreground arms/shards (88%+) are both
+   invisible — so the 94%–99% fade-back restores the pawn in its yard instead
+   of on the cell. Only this pawn's outer group ever moves: the Spider, its
+   actor, the jaws and the shards stay on the cell, and nothing here changes
+   any keyframe of the accepted attack itself. */
+.magic-spider-hold {
+  animation: magic-spider-hold ${MAGIC_SPIDER_POUNCE_MS}ms linear both;
+  will-change: transform;
+}
+@keyframes magic-spider-hold {
+  0%, 91% {
+    transform: translate(var(--spider-hold-from-x), var(--spider-hold-from-y));
+  }
+  91.01%, 100% {
+    transform: translate(var(--spider-hold-to-x), var(--spider-hold-to-y));
+  }
+}
+
 /* ── Bite jaws, mouth, impact & break shards (over-pawn layer) ── */
 .ms-jaw-upper,
 .ms-jaw-lower {

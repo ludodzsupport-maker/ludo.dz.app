@@ -2739,6 +2739,23 @@ const PawnToken = memo(function PawnToken({
     teleportClass,
     spiderPounce ? 'magic-spider-prey' : null,
   ].filter(Boolean).join(' ');
+  // Spider-eat position handoff (see `.magic-spider-hold` in
+  // MAGIC_SPIDER_POUNCE_CSS). While the attack runs, this pawn's committed
+  // state is already its own yard, so the outer group would otherwise spring
+  // there on the very first frame — before the grab starts. The keyframes pin
+  // it on the Spider cell until the bite has hidden it, then hand it to
+  // finalX/finalY, where framer-motion has settled all along, so the 94%–99%
+  // fade-back restores the pawn in its yard and releasing the class changes
+  // nothing. Both endpoints are supplied together with the class, so the
+  // custom properties can never be missing while the animation exists.
+  const spiderHoldStyle = spiderPounce
+    ? ({
+        '--spider-hold-from-x': `${MAGIC_SPIDER_TEMP_CELL[1] + 0.5}px`,
+        '--spider-hold-from-y': `${MAGIC_SPIDER_TEMP_CELL[0] + 0.5}px`,
+        '--spider-hold-to-x': `${finalX}px`,
+        '--spider-hold-to-y': `${finalY}px`,
+      } as React.CSSProperties)
+    : undefined;
 
   return (
     // Outer group: tile-to-tile x/y movement — GPU-composited layer
@@ -2747,6 +2764,7 @@ const PawnToken = memo(function PawnToken({
       initial={{ x: finalX, y: finalY }}
       data-magic-switch-pid={MAGIC_SWITCH_TIMING_ENABLED ? pid : undefined}
       onClick={() => onPieceClick(pid)}
+      className={spiderPounce ? 'magic-spider-hold' : undefined}
       style={{
         cursor: isMovable ? 'pointer' : 'default',
         willChange: 'transform',
@@ -2754,6 +2772,7 @@ const PawnToken = memo(function PawnToken({
         // click event remains the activation event, so tap/cancel semantics
         // and all game behavior stay unchanged.
         touchAction: 'manipulation',
+        ...(spiderHoldStyle ?? {}),
       }}>
       {teleportClass ? PAWN_TELEPORT_STYLE : null}
 
@@ -4142,7 +4161,12 @@ const BoardSVG = memo(function BoardSVG({
     pieces.forEach(p => {
       if (p.relPos !== -1) return;
       const pid = E.pieceId(p.player, p.index);
-      if (pieceAnims[pid]?.steps != null) next.add(pid);
+      // A Spider-eaten pawn is logically home the instant its move commits,
+      // but it is still drawn on the Spider cell until the attack lets go of
+      // it. The bay must read empty for exactly that window — the same "no
+      // premature fill on arrival" rule the defeat arc already follows — and
+      // fill on the very frame the pawn appears in the yard.
+      if (pieceAnims[pid]?.steps != null || spiderPounce?.pid === pid) next.add(pid);
     });
     const prev = animatingHomeSlotsRef.current;
     if (prev.size === next.size) {
@@ -4152,7 +4176,7 @@ const BoardSVG = memo(function BoardSVG({
     }
     animatingHomeSlotsRef.current = next;
     return next;
-  }, [pieces, pieceAnims]);
+  }, [pieces, pieceAnims, spiderPounce]);
 
   // Normal/Flag only. Classic, DZ and Neon mark the *piece* instead of the cell
   // (see the "Ready lift" indicator in PawnToken), so they no longer paint the
@@ -7959,12 +7983,41 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     // rule also shortens the existing hop, so attaching even a fade here could
     // start before the pawn's outer SVG group reaches its final cell.
     const spiderReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // ONE shared eligibility test — and it IS the eating rule, not a visual
+    // gate: a pawn that actually STOPS (never merely passes over) on the
+    // Spider cell in an ordinary dice move is broken. Every special path stays
+    // excluded exactly as before — teleport, Switch, forced/red moves and
+    // magic-die landings — and reduced motion is deliberately NOT part of
+    // this: accessibility only skips the decoration below, never the gameplay
+    // consequence.
+    const spiderEligibleLanding =
+      magicSpiderOn && !forcedMove && !magicForcedNow && !teleported
+      && magicValue === null && !switchLandingForMove && steps.length > 0
+      && spiderLandingCell !== null
+      && spiderLandingCell[0] === MAGIC_SPIDER_TEMP_CELL[0]
+      && spiderLandingCell[1] === MAGIC_SPIDER_TEMP_CELL[1];
+    // ── The eating rule (gameplay, not visuals) ──────────────────────────────
+    // The mover's committed destination becomes its OWN yard: relPos -1, the
+    // engine's existing yard representation, written as a pure state rewrite
+    // in the same tick the landing resolves. Because it lands on `nextState`
+    // here, everything downstream — the capture diff, voice lines, the
+    // danger/threat diffs, the commit closures, moveCommitRef and any save
+    // taken while the attack is still on screen — reads the eaten outcome,
+    // and no animation callback, timeout or visual event ever has to "apply"
+    // it later. The engine is untouched: doMove has ALREADY decided the turn,
+    // the six-streak, captures and the win, so the Spider grants no capture
+    // bonus, no extra turn and no change to any dice rule.
+    if (spiderEligibleLanding) {
+      nextState = {
+        ...nextState,
+        pieces: nextState.pieces.map(p =>
+          p.player === ps && p.index === is ? { ...p, relPos: -1 } : p,
+        ),
+      };
+    }
+    // The attack itself: visual only, and the one part reduced motion skips.
     const spiderPounceForMove: SpiderPounceEvent | null = (() => {
-      if (!(magicSpiderOn && !spiderReducedMotion && !forcedMove && !magicForcedNow && !teleported
-        && magicValue === null && !switchLandingForMove && steps.length > 0
-        && spiderLandingCell !== null
-        && spiderLandingCell[0] === MAGIC_SPIDER_TEMP_CELL[0]
-        && spiderLandingCell[1] === MAGIC_SPIDER_TEMP_CELL[1])) return null;
+      if (!spiderEligibleLanding || spiderReducedMotion) return null;
       const last = steps[steps.length - 1];
       const prev = steps.length >= 2 ? steps[steps.length - 2] : { x: startX, y: startY };
       const dx = prev.x - last.x;
@@ -8198,7 +8251,11 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     const isHomeFinish = pTo === E.FINISHED_POS;
     const previousDanger = dangerPiecesRef.current;
     const nextDanger = getDangerSet(nextState.pieces, nextState.playerSlots);
-    const escapedDanger = previousDanger.has(pid) && !nextDanger.has(pid);
+    // A Spider-eaten mover sits back in its yard because it was broken, not
+    // because it slipped away — never voice it as an escape. Strictly
+    // Spider-gated: without an eligible Spider landing this is the original
+    // expression byte for byte.
+    const escapedDanger = previousDanger.has(pid) && !nextDanger.has(pid) && !spiderEligibleLanding;
     const hasNewDanger = Array.from(nextDanger).some(dangerPid => !previousDanger.has(dangerPid));
     // ── التهديد / الهروب board-state diff ── re-scanned from this move's
     // committed outcome, exactly like the danger set above (pure engine helper,
