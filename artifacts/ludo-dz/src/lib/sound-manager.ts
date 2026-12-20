@@ -2087,6 +2087,119 @@ export function playMagicGateTeleport(): void {
   playMagicGateCue(magicGateTeleportCue);
 }
 
+// ─── Magic Spider: original alert / pounce / bite one-shots ──────────────────
+// Offline-generated mono PCM WAVs. Buffers are decoded only while the Spider
+// tool is enabled, then reused for the match. All playback shares the existing
+// ducked SFX destination and obeys the global Sound Effects preference.
+export const MAGIC_SPIDER_ALERT_LEVEL = 0.34;
+export const MAGIC_SPIDER_POUNCE_LEVEL = 0.34;
+export const MAGIC_SPIDER_BITE_LEVEL = 0.38;
+const MAGIC_SPIDER_HANDOFF_FADE_SEC = 0.018;
+const magicSpiderAlertCue: MagicGateCue = {
+  url: "sounds/magic-spider-alert.wav", level: MAGIC_SPIDER_ALERT_LEVEL,
+  buffer: null, loading: null, voice: null,
+};
+const magicSpiderPounceCue: MagicGateCue = {
+  url: "sounds/magic-spider-pounce.wav", level: MAGIC_SPIDER_POUNCE_LEVEL,
+  buffer: null, loading: null, voice: null,
+};
+const magicSpiderBiteCue: MagicGateCue = {
+  url: "sounds/magic-spider-bite.wav", level: MAGIC_SPIDER_BITE_LEVEL,
+  buffer: null, loading: null, voice: null,
+};
+let magicSpiderAttackGeneration = 0;
+
+/** Fetch/decode the three small one-shots only for an enabled Spider match. */
+export function preloadMagicSpiderSfx(): void {
+  if (magicSpiderAlertCue.buffer && magicSpiderPounceCue.buffer && magicSpiderBiteCue.buffer) return;
+  const context = getSynthAudioContext();
+  if (!context) return;
+  void loadMagicGateCue(magicSpiderAlertCue, context);
+  void loadMagicGateCue(magicSpiderPounceCue, context);
+  void loadMagicGateCue(magicSpiderBiteCue, context);
+}
+
+function playMagicSpiderCue(cue: MagicGateCue, attack = false, delaySec = 0): void {
+  if (!soundEnabled) return;
+  const generation = magicSpiderAttackGeneration;
+  playSynthCue((context, now) => {
+    if ((attack && generation !== magicSpiderAttackGeneration)
+      || (typeof document !== "undefined" && document.visibilityState === "hidden")) return;
+    const buffer = cue.buffer;
+    if (!buffer) {
+      // Loading is an early-match fallback only; never delay a cue on the game clock.
+      void loadMagicGateCue(cue, context);
+      return;
+    }
+    const previous = cue.voice;
+    if (previous) {
+      try {
+        const current = previous.gain.gain.value;
+        previous.gain.gain.cancelScheduledValues(now);
+        previous.gain.gain.setValueAtTime(current, now);
+        previous.gain.gain.linearRampToValueAtTime(0.0001, now + MAGIC_SPIDER_HANDOFF_FADE_SEC);
+        previous.source.stop(now + MAGIC_SPIDER_HANDOFF_FADE_SEC);
+      } catch {
+        // A voice that can't be faded is already gone.
+      }
+      cue.voice = null;
+    }
+    const gain = context.createGain();
+    gain.gain.setValueAtTime(cue.level, now);
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    source.connect(gain).connect(getSfxDestination(context));
+    const voice = { source, gain };
+    source.onended = () => {
+      if (cue.voice === voice) cue.voice = null;
+      try { source.disconnect(); } catch { /* already disconnected */ }
+      try { gain.disconnect(); } catch { /* already disconnected */ }
+    };
+    cue.voice = voice;
+    source.start(now + Math.max(0, Number.isFinite(delaySec) ? delaySec : 0));
+  });
+}
+
+export function playMagicSpiderAlert(): void {
+  playMagicSpiderCue(magicSpiderAlertCue);
+}
+export function playMagicSpiderPounce(delaySec = 0): void {
+  playMagicSpiderCue(magicSpiderPounceCue, true, delaySec);
+}
+export function playMagicSpiderBite(delaySec = 0): void {
+  playMagicSpiderCue(magicSpiderBiteCue, true, delaySec);
+}
+
+function fadeMagicSpiderAttackCue(cue: MagicGateCue): void {
+  const voice = cue.voice;
+  if (!voice) return;
+  cue.voice = null;
+  const { source, gain } = voice;
+  const context = source.context;
+  if (context.state !== "running") {
+    try { source.disconnect(); } catch { /* already disconnected */ }
+    try { gain.disconnect(); } catch { /* already disconnected */ }
+    try { source.stop(); } catch { /* already stopped */ }
+    return;
+  }
+  const now = context.currentTime;
+  try {
+    gain.gain.cancelScheduledValues(now);
+    gain.gain.setValueAtTime(gain.gain.value, now);
+    gain.gain.linearRampToValueAtTime(0.0001, now + 0.018);
+    source.stop(now + 0.018);
+  } catch {
+    // A voice already ending needs no further cancellation.
+  }
+}
+
+/** Cancels pending-resume attack cues and softly retires any currently audible ones. */
+export function cancelMagicSpiderAttackSfx(): void {
+  ++magicSpiderAttackGeneration;
+  fadeMagicSpiderAttackCue(magicSpiderPounceCue);
+  fadeMagicSpiderAttackCue(magicSpiderBiteCue);
+}
+
 // Switch cues share the gate's bundled WAV cache and the same ducked SFX bus.
 const MAGIC_SWITCH_FLOAT_LEVEL = 0.16;
 const MAGIC_SWITCH_EXCHANGE_LEVEL = 0.36;
