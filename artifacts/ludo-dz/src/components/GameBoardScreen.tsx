@@ -2786,6 +2786,9 @@ const PawnToken = memo(function PawnToken({
       initial={{ x: finalX, y: finalY }}
       data-magic-switch-pid={MAGIC_SWITCH_TIMING_ENABLED ? pid : undefined}
       data-spider-web-pawn={spiderWebEnabled ? pid : undefined}
+      data-spider-web-theme={spiderWebEnabled
+        ? isFlag ? 'flag' : isClassic ? 'classic' : isDz ? 'dz' : isNormal ? 'normal' : 'neon'
+        : undefined}
       onClick={() => onPieceClick(pid)}
       className={spiderPounce ? 'magic-spider-hold' : spiderArrivalHold ? 'magic-spider-arrival-hold' : undefined}
       style={{
@@ -2991,6 +2994,9 @@ const PawnToken = memo(function PawnToken({
             style={{ transformBox: 'fill-box', transformOrigin: '50% 50%' }}
           >
             <motion.g animate={liftCtrl} initial={{ y: 0, scale: 1 }} style={{ willChange: 'transform' }}>
+              {spiderWebEnabled && (
+                <g data-spider-web-rear-host={pid} pointerEvents="none" aria-hidden="true" />
+              )}
 
         {isFlag ? (
           <FlagPawn player={player} isMovable={isMovable} isPaused={!!paused} reducedMotion={!!pulseReduced} />
@@ -3227,15 +3233,16 @@ const PawnToken = memo(function PawnToken({
             />
           )}
         </AnimatePresence>
+        {spiderWebEnabled && (
+          <g data-spider-web-host={pid} pointerEvents="none" aria-hidden="true">
+            <g data-spider-web-front-host={pid} pointerEvents="none" aria-hidden="true" />
+            <rect x="-0.5" y="-0.5" width="1" height="1" fill="transparent" opacity="0" />
+          </g>
+        )}
             </motion.g>
           </motion.g>
         </motion.g>
       </motion.g>
-      {spiderWebEnabled && (
-        <g data-spider-web-host={pid} pointerEvents="none" aria-hidden="true">
-          <rect x="-0.5" y="-0.5" width="1" height="1" fill="transparent" opacity="0" />
-        </g>
-      )}
       </motion.g>
       </ImpactBodyWrapper>
       {spiderPounce ? <MagicSpiderPounceFront color={neon} angleDeg={spiderPounce.angleDeg} /> : null}

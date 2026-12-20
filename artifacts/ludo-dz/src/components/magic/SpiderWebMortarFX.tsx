@@ -31,10 +31,15 @@ interface SpiderWebMortarFXProps {
   spiderPounceActive: boolean;
 }
 
+type PawnTheme = 'neon' | 'classic' | 'dz' | 'normal' | 'flag';
+
 interface TargetWebHost {
   host: SVGGElement;
   pawn: SVGGElement;
   impactBody: SVGGElement;
+  rearHost: SVGGElement;
+  frontHost: SVGGElement;
+  theme: PawnTheme;
 }
 
 interface SourceMarker {
@@ -50,13 +55,18 @@ interface FlightGeometry {
   cellHeight: number;
   source: Point;
   target: Point;
+  targetCenter: Point;
   control: Point;
   distanceCells: number;
   height: number;
+  contact: Point;
+  theme: PawnTheme;
   viewport: ViewportSize;
   sourceActor: SVGGElement;
   targetImpactElement: SVGGElement;
   targetHost: SVGGElement;
+  rearHost: SVGGElement;
+  frontHost: SVGGElement;
   originalImpactTransform: string;
 }
 
@@ -76,22 +86,26 @@ interface TurnCycleTracker {
   pendingLaunch: boolean;
 }
 
+interface WebStrand {
+  d: string;
+  deployDelay: number;
+  releaseDelay: number;
+}
+
 interface WebGeometry {
-  structure: string;
-  mesh: string;
+  rear: WebStrand[];
+  front: WebStrand[];
+  contact: Point;
 }
 
 const BOARD_CELLS = 15;
 const CYCLES_BETWEEN_LAUNCHES = 3;
-const PREPARE_MS = 228;
-const LAUNCH_MS = 112;
-const DESCENT_MS = 116;
-const IMPACT_MS = 108;
-const UNFOLD_MS = 270;
-const RELEASE_MS = 268;
-const APEX_PROGRESS = 0.39;
-const WEB_SPOKES = 8;
-const WEB_RINGS = [0.27, 0.49, 0.71, 0.94] as const;
+const PREPARE_MS = 440;
+const LAUNCH_MS = 180;
+const IMPACT_MS = 150;
+const UNFOLD_MS = 470;
+const RELEASE_MS = 460;
+const APEX_PROGRESS = 0.43;
 const EASE = 'cubic-bezier(0.18, 0.82, 0.22, 1)';
 
 const clamp01 = (value: number) => Math.max(0, Math.min(1, value));
@@ -133,8 +147,15 @@ function findTargetWebHost(pid: string): TargetWebHost | null {
     .find((candidate) => candidate.getAttribute('data-spider-web-host') === pid) ?? null;
   const pawn = host?.closest<SVGGElement>('[data-spider-web-pawn]') ?? null;
   const impactBody = pawn?.querySelector<SVGGElement>('[data-spider-web-impact-body]') ?? null;
-  if (!host || !pawn || !impactBody) return null;
-  return { host, pawn, impactBody };
+  const rearHost = pawn?.querySelector<SVGGElement>('[data-spider-web-rear-host]') ?? null;
+  const frontHost = pawn?.querySelector<SVGGElement>('[data-spider-web-front-host]') ?? null;
+  const themeValue = pawn?.getAttribute('data-spider-web-theme');
+  const theme: PawnTheme | null = themeValue === 'classic' || themeValue === 'dz'
+    || themeValue === 'normal' || themeValue === 'flag' || themeValue === 'neon'
+    ? themeValue
+    : null;
+  if (!host || !pawn || !impactBody || !rearHost || !frontHost || !theme) return null;
+  return { host, pawn, impactBody, rearHost, frontHost, theme };
 }
 
 function rectSnapshot(rect: DOMRect): BoardRect {
@@ -162,8 +183,19 @@ function createTurnCycleTracker(
   };
 }
 
+function contactForTheme(theme: PawnTheme): Point {
+  // The contact point is on each real head shape, not the pawn's bounding-box
+  // centre: the map-pin crowns, DZ finial dome and Classic ball all differ.
+  const y = theme === 'classic' ? -0.22
+    : theme === 'dz' ? -0.29
+    : theme === 'normal' || theme === 'flag' ? -0.28
+    : -0.20;
+  return { x: 0, y };
+}
+
 function makeFlightGeometry(sourceMarker: SourceMarker, target: TargetWebHost): FlightGeometry | null {
-  if (!sourceMarker.marker.isConnected || !sourceMarker.board.isConnected || !target.host.isConnected) return null;
+  if (!sourceMarker.marker.isConnected || !sourceMarker.board.isConnected || !target.host.isConnected
+    || !target.rearHost.isConnected || !target.frontHost.isConnected) return null;
   const boardRect = rectSnapshot(sourceMarker.board.getBoundingClientRect());
   const sourceRect = sourceMarker.marker.getBoundingClientRect();
   const targetRect = target.host.getBoundingClientRect();
@@ -171,17 +203,22 @@ function makeFlightGeometry(sourceMarker: SourceMarker, target: TargetWebHost): 
 
   const cellWidth = boardRect.width / BOARD_CELLS;
   const cellHeight = boardRect.height / BOARD_CELLS;
-  // The accepted Spider faces left. Its silk visibly leaves from the back edge
-  // of the rear abdomen, not from a point floating above the character.
+  // The approved Spider faces left. The wound bundle gathers at the back edge
+  // of the actual abdomen, then leaves that silk-tether point on launch.
   const source: Point = {
     x: sourceRect.left + cellWidth * 0.82,
     y: sourceRect.top + cellHeight * 0.44,
   };
-  // The transparent one-cell host lives inside the PawnToken that owns this
-  // identity; its centre follows Framer Motion, stacking and Spider hand-offs.
-  const targetPoint: Point = {
+  // This one-cell anchor is nested with the pawn's real art transform, so its
+  // centre follows identity, stack scaling, hops and Spider hand-offs.
+  const targetCenter: Point = {
     x: targetRect.left + targetRect.width / 2,
     y: targetRect.top + targetRect.height / 2,
+  };
+  const contact = contactForTheme(target.theme);
+  const targetPoint: Point = {
+    x: targetCenter.x + contact.x * targetRect.width,
+    y: targetCenter.y + contact.y * targetRect.height,
   };
   const chord = distance(source, targetPoint);
   const nx = chord > 0.01 ? -(targetPoint.y - source.y) / chord : 0;
@@ -190,13 +227,17 @@ function makeFlightGeometry(sourceMarker: SourceMarker, target: TargetWebHost): 
   const targetColumn = Math.round((targetRect.left - boardRect.left) / cellWidth);
   const side = ((sourceRow + targetColumn) % 2 === 0) ? 1 : -1;
   const bend = Math.min(cellWidth * 0.34, Math.max(cellWidth * 0.06, chord * 0.045)) * side;
-  const safe = cellWidth * 0.12;
+  const horizontalClearance = cellWidth * 0.30;
+  const verticalClearance = cellHeight * 0.34;
   const control: Point = {
-    x: Math.max(boardRect.left + safe, Math.min(boardRect.left + boardRect.width - safe,
+    x: Math.max(boardRect.left + horizontalClearance, Math.min(boardRect.left + boardRect.width - horizontalClearance,
       (source.x + targetPoint.x) / 2 + nx * bend)),
-    y: Math.max(boardRect.top + safe, Math.min(boardRect.top + boardRect.height - safe,
+    y: Math.max(boardRect.top + verticalClearance, Math.min(boardRect.top + boardRect.height - verticalClearance,
       (source.y + targetPoint.y) / 2 + ny * bend)),
   };
+  const topGuard = boardRect.top + cellHeight * 0.36;
+  const availableRise = Math.max(cellHeight * 0.72, source.y - topGuard);
+  const height = Math.max(cellHeight * 0.72, Math.min(boardRect.height * 0.38, availableRise));
 
   return {
     boardRect,
@@ -204,82 +245,110 @@ function makeFlightGeometry(sourceMarker: SourceMarker, target: TargetWebHost): 
     cellHeight,
     source,
     target: targetPoint,
+    targetCenter,
     control,
     distanceCells: chord / Math.max(1, (cellWidth + cellHeight) / 2),
-    // Even the one-cell shot reads as a clear lob; distance adds lift so the
-    // bundle travels high above the board before gravity brings it down.
-    // The viewport guard below keeps that larger arc clear of the top UI.
-    height: Math.min(cellHeight * 4.2, cellHeight * (3.25 + Math.min(1, chord / (cellWidth * 12)) * 0.95)),
+    height,
+    contact,
+    theme: target.theme,
     viewport: { width: window.innerWidth, height: window.innerHeight },
     sourceActor: sourceMarker.actor,
     targetImpactElement: target.impactBody,
     targetHost: target.host,
+    rearHost: target.rearHost,
+    frontHost: target.frontHost,
     originalImpactTransform: target.impactBody.style.transform,
   };
 }
 
-function ellipsePoint(rx: number, ry: number, angle: number, scale = 1): Point {
-  return { x: Math.cos(angle) * rx * scale, y: Math.sin(angle) * ry * scale };
-}
+function makeWebGeometry(theme: PawnTheme): WebGeometry {
+  const contact = contactForTheme(theme);
+  const strand = (d: string, deployDelay: number, releaseDelay: number): WebStrand => ({
+    d,
+    deployDelay,
+    releaseDelay,
+  });
 
-function makeWebGeometry(cellWidth: number, cellHeight: number): WebGeometry {
-  // The outer wrap clears the widest existing pawn silhouette by a few pixels,
-  // but remains within its own cell so adjacent pawns are never netted too.
-  const rx = cellWidth * 0.37;
-  const ry = cellHeight * 0.43;
-  const structure: string[] = [];
-  const mesh: string[] = [];
-  const step = (Math.PI * 2) / WEB_SPOKES;
-
-  // Eight clean, individually readable radial cords; each has a slight natural
-  // bow rather than the hard spokes of a generic UI target icon.
-  for (let i = 0; i < WEB_SPOKES; i += 1) {
-    const angle = i * step - Math.PI / 2;
-    const end = ellipsePoint(rx, ry, angle, 0.985);
-    const tangent = { x: -Math.sin(angle), y: Math.cos(angle) };
-    const bow = (i % 2 === 0 ? 1 : -1) * cellWidth * 0.014;
-    structure.push(
-      `M 0 0 Q ${fmt(end.x * 0.52 + tangent.x * bow)} ${fmt(end.y * 0.52 + tangent.y * bow)} ${fmt(end.x)} ${fmt(end.y)}`,
-    );
+  // Each pair of side cords turns behind the pawn. They are genuinely mounted
+  // in a rear SVG layer, so the body itself occludes their middle sections.
+  // The front lacing then follows each theme's own silhouette rather than a
+  // generic circular decal.
+  if (theme === 'classic') {
+    return {
+      contact,
+      rear: [
+        strand('M 0 -0.30 C -0.27 -0.39 -0.43 -0.19 -0.38 -0.01 C -0.36 0.12 -0.31 0.23 -0.16 0.29', 0.08, 0.05),
+        strand('M 0 -0.30 C 0.27 -0.39 0.43 -0.19 0.38 -0.01 C 0.36 0.12 0.31 0.23 0.16 0.29', 0.12, 0.08),
+        strand('M 0 -0.30 C -0.08 -0.18 -0.33 0.08 -0.30 0.21 C -0.22 0.36 0.22 0.36 0.30 0.21', 0.28, 0.32),
+      ],
+      front: [
+        strand('M 0 -0.22 C -0.12 -0.29 -0.29 -0.23 -0.28 -0.08 C -0.28 0.03 -0.20 0.15 -0.14 0.22 C -0.09 0.27 -0.04 0.28 0 0.28', 0.00, 0.12),
+        strand('M 0 -0.22 C 0.12 -0.29 0.29 -0.23 0.28 -0.08 C 0.28 0.03 0.20 0.15 0.14 0.22 C 0.09 0.27 0.04 0.28 0 0.28', 0.04, 0.16),
+        strand('M 0 -0.22 C -0.02 -0.28 -0.18 -0.33 -0.25 -0.24 Q -0.08 -0.14 0 -0.15 Q 0.08 -0.14 0.25 -0.24', 0.16, 0.02),
+        strand('M 0 -0.22 C -0.10 -0.16 -0.23 -0.12 -0.27 -0.06 Q 0 0.04 0.27 -0.06', 0.22, 0.24),
+        strand('M 0 -0.22 C 0.06 -0.09 0.18 0.04 0.20 0.15 Q 0 0.25 -0.20 0.15', 0.34, 0.36),
+        strand('M 0 -0.22 C -0.03 -0.12 -0.12 -0.04 0 0.02 C 0.12 0.10 0.08 0.20 0 0.28', 0.42, 0.44),
+      ],
+    };
   }
 
-  // The perimeter and four concentric, concave connector courses make this a
-  // spider's web, not a finished web badge fading over the pawn.
-  structure.push(
-    `M ${fmt(-rx)} 0 C ${fmt(-rx)} ${fmt(-ry * 0.56)} ${fmt(-rx * 0.56)} ${fmt(-ry)} 0 ${fmt(-ry)}`
-      + ` C ${fmt(rx * 0.56)} ${fmt(-ry)} ${fmt(rx)} ${fmt(-ry * 0.56)} ${fmt(rx)} 0`
-      + ` C ${fmt(rx)} ${fmt(ry * 0.56)} ${fmt(rx * 0.56)} ${fmt(ry)} 0 ${fmt(ry)}`
-      + ` C ${fmt(-rx * 0.56)} ${fmt(ry)} ${fmt(-rx)} ${fmt(ry * 0.56)} ${fmt(-rx)} 0 Z`,
-  );
-
-  for (const ring of WEB_RINGS) {
-    for (let i = 0; i < WEB_SPOKES; i += 1) {
-      const a0 = i * step - Math.PI / 2;
-      const a1 = (i + 1) * step - Math.PI / 2;
-      const am = (a0 + a1) / 2;
-      const from = ellipsePoint(rx, ry, a0, ring);
-      const to = ellipsePoint(rx, ry, a1, ring);
-      // Pull each connector inward so the courses bow like tensioned silk.
-      const control = ellipsePoint(rx, ry, am, ring * 0.80);
-      mesh.push(
-        `M ${fmt(from.x)} ${fmt(from.y)} Q ${fmt(control.x)} ${fmt(control.y)} ${fmt(to.x)} ${fmt(to.y)}`,
-      );
-    }
+  if (theme === 'dz') {
+    return {
+      contact,
+      rear: [
+        strand('M 0 -0.37 C -0.24 -0.39 -0.39 -0.20 -0.35 -0.07 C -0.32 0.01 -0.22 0.10 -0.16 0.15', 0.08, 0.06),
+        strand('M 0 -0.37 C 0.24 -0.39 0.39 -0.20 0.35 -0.07 C 0.32 0.01 0.22 0.10 0.16 0.15', 0.12, 0.10),
+        strand('M 0 -0.37 C -0.06 -0.17 -0.30 0.04 -0.30 0.14 Q 0 0.33 0.30 0.14', 0.30, 0.34),
+      ],
+      front: [
+        strand('M 0 -0.29 C -0.13 -0.34 -0.24 -0.24 -0.30 -0.10 C -0.34 -0.01 -0.23 0.06 -0.16 0.10 C -0.11 0.13 -0.07 0.14 0 0.15', 0.00, 0.12),
+        strand('M 0 -0.29 C 0.13 -0.34 0.24 -0.24 0.30 -0.10 C 0.34 -0.01 0.23 0.06 0.16 0.10 C 0.11 0.13 0.07 0.14 0 0.15', 0.04, 0.16),
+        strand('M 0 -0.29 C -0.02 -0.32 -0.12 -0.36 -0.18 -0.28 Q 0 -0.19 0.18 -0.28', 0.14, 0.02),
+        strand('M 0 -0.29 C -0.10 -0.22 -0.26 -0.17 -0.31 -0.08 Q 0 0.00 0.31 -0.08', 0.21, 0.23),
+        strand('M 0 -0.29 C -0.07 -0.15 -0.15 -0.06 -0.17 0.03 Q 0 0.11 0.17 0.03', 0.31, 0.33),
+        strand('M 0 -0.29 C 0.06 -0.12 0.18 0.04 0.20 0.13 Q 0 0.20 -0.20 0.13', 0.39, 0.40),
+        strand('M 0 -0.29 C -0.03 -0.14 0.10 -0.02 0 0.04 C -0.10 0.10 0.07 0.18 0 0.22', 0.47, 0.46),
+      ],
+    };
   }
 
-  // Two offset corset passes cross the face and tuck around the lower edge.
-  // They are deliberately sparse: the pawn's colour and theme silhouette stay
-  // visible through the silver silk.
-  mesh.push(
-    `M ${fmt(-rx * 0.92)} ${fmt(-ry * 0.06)}`
-      + ` C ${fmt(-rx * 0.42)} ${fmt(-ry * 0.84)} ${fmt(rx * 0.16)} ${fmt(-ry * 0.50)} ${fmt(rx * 0.90)} ${fmt(ry * 0.28)}`,
-    `M ${fmt(-rx * 0.78)} ${fmt(ry * 0.43)}`
-      + ` C ${fmt(-rx * 0.14)} ${fmt(-ry * 0.26)} ${fmt(rx * 0.31)} ${fmt(ry * 0.90)} ${fmt(rx * 0.82)} ${fmt(-ry * 0.31)}`,
-    `M ${fmt(-rx * 0.48)} ${fmt(-ry * 0.67)}`
-      + ` Q 0 ${fmt(ry * 0.10)} ${fmt(rx * 0.45)} ${fmt(ry * 0.70)}`,
-  );
+  if (theme === 'normal' || theme === 'flag') {
+    return {
+      contact,
+      rear: [
+        strand('M 0 -0.39 C -0.26 -0.42 -0.37 -0.19 -0.33 -0.04 C -0.30 0.11 -0.19 0.25 -0.06 0.35', 0.08, 0.06),
+        strand('M 0 -0.39 C 0.26 -0.42 0.37 -0.19 0.33 -0.04 C 0.30 0.11 0.19 0.25 0.06 0.35', 0.12, 0.10),
+        strand('M 0 -0.39 C -0.05 -0.20 -0.27 0.08 -0.18 0.22 Q 0 0.44 0.18 0.22', 0.30, 0.34),
+      ],
+      front: [
+        strand('M 0 -0.28 C -0.15 -0.37 -0.29 -0.23 -0.27 -0.09 C -0.25 0.02 -0.16 0.20 0 0.34', 0.00, 0.12),
+        strand('M 0 -0.28 C 0.15 -0.37 0.29 -0.23 0.27 -0.09 C 0.25 0.02 0.16 0.20 0 0.34', 0.04, 0.16),
+        strand('M 0 -0.28 C -0.04 -0.35 -0.16 -0.36 -0.23 -0.27 Q 0 -0.20 0.23 -0.27', 0.15, 0.02),
+        strand('M 0 -0.28 C -0.09 -0.18 -0.22 -0.09 -0.25 -0.01 Q 0 0.06 0.25 -0.01', 0.23, 0.25),
+        strand('M 0 -0.28 C 0.04 -0.12 0.15 0.03 0.15 0.17 Q 0 0.24 -0.15 0.17', 0.34, 0.36),
+        strand('M 0 -0.28 C -0.02 -0.13 -0.10 0.03 0 0.12 C 0.09 0.21 0.05 0.29 0 0.34', 0.43, 0.44),
+      ],
+    };
+  }
 
-  return { structure: structure.join(' '), mesh: mesh.join(' ') };
+  // Neon's six-facet shell keeps its own hexagonal silhouette; the antenna stays
+  // clear while a few long laces turn around the corners and tighten at the foot.
+  return {
+    contact,
+    rear: [
+      strand('M 0 -0.32 C -0.28 -0.37 -0.42 -0.15 -0.36 0.02 C -0.31 0.18 -0.17 0.30 -0.04 0.33', 0.08, 0.06),
+      strand('M 0 -0.32 C 0.28 -0.37 0.42 -0.15 0.36 0.02 C 0.31 0.18 0.17 0.30 0.04 0.33', 0.12, 0.10),
+      strand('M 0 -0.32 C -0.08 -0.13 -0.31 0.12 -0.24 0.24 Q 0 0.40 0.24 0.24', 0.30, 0.34),
+    ],
+    front: [
+      strand('M 0 -0.20 C -0.15 -0.28 -0.29 -0.13 -0.28 0.02 C -0.24 0.16 -0.10 0.28 0 0.33', 0.00, 0.12),
+      strand('M 0 -0.20 C 0.15 -0.28 0.29 -0.13 0.28 0.02 C 0.24 0.16 0.10 0.28 0 0.33', 0.04, 0.16),
+      strand('M 0 -0.20 C -0.04 -0.26 -0.13 -0.29 -0.18 -0.20 Q 0 -0.12 0.18 -0.20', 0.15, 0.02),
+      strand('M 0 -0.20 C -0.09 -0.11 -0.22 -0.06 -0.28 0.00 Q 0 0.09 0.28 0.00', 0.23, 0.25),
+      strand('M 0 -0.20 C 0.05 -0.05 0.15 0.10 0.15 0.21 Q 0 0.28 -0.15 0.21', 0.34, 0.36),
+      strand('M 0 -0.20 C -0.02 -0.07 -0.10 0.06 0 0.12 C 0.10 0.18 0.05 0.27 0 0.33', 0.43, 0.44),
+    ],
+  };
 }
 
 function setSpiderPose(root: SVGGElement | null, pose: 'brace' | 'recoil' | 'rest'): void {
@@ -287,7 +356,7 @@ function setSpiderPose(root: SVGGElement | null, pose: 'brace' | 'recoil' | 'res
   const front = root.querySelector<SVGGElement>('[data-spider-web-part="front"]');
   const abdomen = root.querySelector<SVGGElement>('[data-spider-web-part="abdomen"]');
   const legs = Array.from(root.querySelectorAll<SVGGElement>('[data-spider-web-leg]'));
-  const duration = pose === 'brace' ? 176 : pose === 'recoil' ? 88 : 182;
+  const duration = pose === 'brace' ? 248 : pose === 'recoil' ? 112 : 220;
   const transition = `transform ${duration}ms ${EASE}`;
 
   const setPart = (node: SVGGElement | null, origin: string, transform: string) => {
@@ -299,24 +368,26 @@ function setSpiderPose(root: SVGGElement | null, pose: 'brace' | 'recoil' | 'res
   };
 
   if (pose === 'brace') {
-    setPart(front, '40px 50px', 'translate(0px, 2.6px) rotate(2.8deg) scale(1.035, 0.955)');
-    setPart(abdomen, '64px 50px', 'translate(0px, -5px) rotate(-12deg) scale(1.08, 0.94)');
+    setPart(front, '40px 50px', 'translate(0px, 3px) rotate(3.6deg) scale(1.04, 0.95)');
+    setPart(abdomen, '64px 50px', 'translate(0px, -5.5px) rotate(-14deg) scale(1.08, 0.93)');
+    // Each of the Spider's six actual leg groups gets a shoulder-specific
+    // brace angle. The lower trio is mirrored by its own SVG frame.
     legs.forEach((leg) => {
       const name = leg.getAttribute('data-spider-web-leg') ?? '';
       const index = Number(name.slice(name.indexOf('-') + 1));
-      const angles = [-9, 5, 8];
+      const angles = [-12, 5, 11];
       setPart(leg, index === 0 ? '37px 44px' : index === 1 ? '41px 43px' : '44px 44px', `rotate(${angles[index] ?? 0}deg)`);
     });
     return;
   }
 
   if (pose === 'recoil') {
-    setPart(front, '40px 50px', 'translate(-2px, -1.6px) rotate(-3.6deg) scale(0.96, 1.06)');
-    setPart(abdomen, '64px 50px', 'translate(2px, 4px) rotate(8deg) scale(0.95, 1.07)');
+    setPart(front, '40px 50px', 'translate(-2px, -1.8px) rotate(-4.2deg) scale(0.96, 1.06)');
+    setPart(abdomen, '64px 50px', 'translate(2.5px, 4.5px) rotate(9deg) scale(0.94, 1.08)');
     legs.forEach((leg) => {
       const name = leg.getAttribute('data-spider-web-leg') ?? '';
       const index = Number(name.slice(name.indexOf('-') + 1));
-      const angles = [5, -4, -7];
+      const angles = [7, -4, -9];
       setPart(leg, index === 0 ? '37px 44px' : index === 1 ? '41px 43px' : '44px 44px', `rotate(${angles[index] ?? 0}deg)`);
     });
     return;
@@ -354,9 +425,9 @@ function restoreImpactTransform(target: SVGGElement | null, originalStyle = ''):
 function pawnImpactScale(progress: number): [number, number] {
   const keyframes: readonly [number, number, number][] = [
     [0, 1, 1],
-    [0.22, 1.12, 0.82],
-    [0.48, 0.93, 1.08],
-    [0.76, 1.025, 0.98],
+    [0.22, 1.04, 0.94],
+    [0.48, 0.97, 1.035],
+    [0.76, 1.012, 0.994],
     [1, 1, 1],
   ];
   for (let i = 0; i < keyframes.length - 1; i += 1) {
@@ -374,24 +445,32 @@ function pawnImpactScale(progress: number): [number, number] {
 function SilkBall() {
   return (
     <g aria-hidden="true">
-      {/* Soft, hand-wound silk cocoon: layered cords, not a projectile shell. */}
+      {/* A small, irregular volume of wound filament: shaded core first, then
+          distinct over-under coils. At phone scale the crossing highlights keep
+          it from collapsing into a plain white bead. */}
       <path
-        d="M -3.55,-0.50 C -3.10,-2.80 -1.15,-3.85 0.75,-3.35 C 3.40,-2.65 4.05,-0.35 3.05,1.55 C 1.75,4.05 -1.80,3.75 -3.25,1.85 C -3.82,1.10 -3.92,0.25 -3.55,-0.50 Z"
-        fill="#dbe4e6"
-        stroke="#38474e"
-        strokeWidth="0.72"
+        d="M -3.48,-0.72 C -3.30,-2.66 -1.52,-3.78 0.24,-3.50 C 2.76,-3.55 4.04,-1.74 3.72,0.20 C 3.95,2.15 2.16,3.72 0.32,3.42 C -1.55,3.88 -3.42,2.35 -3.55,0.72 C -4.00,0.12 -3.88,-0.30 -3.48,-0.72 Z"
+        fill="#cbd5d7"
+        stroke="#34434a"
+        strokeWidth="0.68"
         strokeLinejoin="round"
       />
-      <path d="M -3.15,-1.00 C -1.90,-2.95 0.00,-3.35 2.65,-1.95 C 1.10,-1.75 -0.30,-1.30 -1.35,0.05 C -2.25,1.18 -1.70,2.40 0.30,3.16"
-        fill="none" stroke="#7a898e" strokeWidth="0.82" strokeLinecap="round" />
-      <path d="M -2.92,1.52 C -1.10,2.12 0.78,1.56 1.68,0.20 C 2.48,-0.94 2.02,-2.15 0.34,-2.83"
-        fill="none" stroke="#f8fbfa" strokeWidth="0.64" strokeLinecap="round" />
-      <path d="M -1.60,-2.98 C -0.05,-1.92 0.16,-0.62 -0.82,0.42 C -1.58,1.22 -1.36,2.11 -0.12,2.80"
-        fill="none" stroke="#aeb9bd" strokeWidth="0.58" strokeLinecap="round" />
-      <path d="M -2.70,-2.00 C -1.42,-1.26 1.12,-1.36 2.72,-0.08"
-        fill="none" stroke="#ffffff" strokeWidth="0.50" strokeLinecap="round" opacity="0.88" />
-      <ellipse cx="-1.84" cy="-2.18" rx="0.56" ry="0.30" transform="rotate(-28 -1.84 -2.18)"
-        fill="#ffffff" opacity="0.84" />
+      <path d="M -3.26,0.38 C -2.16,-1.62 0.16,-2.46 2.44,-1.75 C 3.28,-1.48 3.56,-0.82 3.32,-0.22 C 2.24,0.86 0.72,1.58 -1.10,2.95 C -1.98,3.42 -2.92,2.50 -3.26,0.38 Z"
+        fill="#8c9a9e" opacity="0.44" />
+      <path d="M -3.26,-1.18 C -2.03,-2.62 0.55,-3.20 2.72,-1.84 C 1.18,-1.42 -0.42,-0.89 -1.56,0.38 C -2.40,1.32 -1.65,2.33 0.54,3.11"
+        fill="none" stroke="#65757b" strokeWidth="0.78" strokeLinecap="round" />
+      <path d="M -2.86,1.72 C -1.22,2.14 0.69,1.48 1.79,0.14 C 2.63,-0.88 2.18,-2.09 0.55,-2.82"
+        fill="none" stroke="#f8fbfa" strokeWidth="0.62" strokeLinecap="round" />
+      <path d="M -1.62,-3.04 C -0.18,-1.92 0.30,-0.68 -0.74,0.36 C -1.60,1.20 -1.32,2.08 -0.08,2.78"
+        fill="none" stroke="#aab8bc" strokeWidth="0.56" strokeLinecap="round" />
+      <path d="M -2.88,-0.26 C -1.18,-1.52 1.32,-1.50 3.22,-0.18"
+        fill="none" stroke="#ffffff" strokeWidth="0.54" strokeLinecap="round" opacity="0.94" />
+      <path d="M -2.70,2.08 C -1.30,0.42 0.96,-0.10 2.84,-1.52"
+        fill="none" stroke="#e8f0f0" strokeWidth="0.52" strokeLinecap="round" opacity="0.92" />
+      <path d="M -1.70,-2.66 C -0.36,-1.22 1.38,0.68 2.18,2.62"
+        fill="none" stroke="#ffffff" strokeWidth="0.48" strokeLinecap="round" opacity="0.90" />
+      <ellipse cx="-1.92" cy="-2.24" rx="0.58" ry="0.31" transform="rotate(-27 -1.92 -2.24)"
+        fill="#ffffff" opacity="0.90" />
     </g>
   );
 }
@@ -413,6 +492,7 @@ export const SpiderWebMortarFX = memo(function SpiderWebMortarFX(props: SpiderWe
   const ballSqueezeRef = useRef<SVGGElement | null>(null);
   const tetherRef = useRef<SVGPathElement | null>(null);
   const webGroupRef = useRef<SVGGElement | null>(null);
+  const webRearGroupRef = useRef<SVGGElement | null>(null);
   const webPathRefs = useRef<SVGPathElement[]>([]);
   const webPathLengthsRef = useRef<number[]>([]);
   const lastTurnRef = useRef<TurnSnapshot>({
@@ -509,14 +589,16 @@ export const SpiderWebMortarFX = memo(function SpiderWebMortarFX(props: SpiderWe
 
   const currentGeometry = geometryRef.current;
   const webGeometry = useMemo(
-    () => currentGeometry ? makeWebGeometry(1, 1) : null,
+    () => currentGeometry ? makeWebGeometry(currentGeometry.theme) : null,
     [currentGeometry],
   );
-  // Large enough to read as a wound silk bundle at phone scale, still well
-  // inside its launch cell and restrained against the pawn at impact.
-  const silkRadius = currentGeometry ? Math.max(2.5, currentGeometry.cellWidth * 0.135) : 0;
-  const webInkWidth = 0.044;
-  const webSilkWidth = 0.022;
+  // The bundle is deliberately about twice the rejected version's diameter:
+  // a readable wound volume at phone scale, still smaller than its launch cell.
+  const silkRadius = currentGeometry
+    ? Math.max(4, Math.min(24, currentGeometry.cellWidth * 0.27))
+    : 0;
+  const webInkWidth = 0.032;
+  const webSilkWidth = 0.018;
 
   const applyBallPosition = (x: number, y: number, radiusScale: number, angle: number, sx = 1, sy = 1) => {
     const geometry = geometryRef.current;
@@ -534,9 +616,9 @@ export const SpiderWebMortarFX = memo(function SpiderWebMortarFX(props: SpiderWe
     const lift = clamp01(height / Math.max(1, maxHeight));
     shadow.setAttribute('cx', fmt(point.x));
     shadow.setAttribute('cy', fmt(point.y));
-    shadow.setAttribute('rx', fmt(geometry.cellWidth * (0.084 + lift * 0.021)));
-    shadow.setAttribute('ry', fmt(geometry.cellHeight * (0.032 + lift * 0.008)));
-    shadow.setAttribute('opacity', fmt(0.22 - lift * 0.105));
+    shadow.setAttribute('rx', fmt(geometry.cellWidth * (0.105 + lift * 0.075)));
+    shadow.setAttribute('ry', fmt(geometry.cellHeight * (0.034 + lift * 0.028)));
+    shadow.setAttribute('opacity', fmt(0.30 - lift * 0.19));
   };
 
   const setPhase = (phase: string) => {
@@ -556,10 +638,31 @@ export const SpiderWebMortarFX = memo(function SpiderWebMortarFX(props: SpiderWe
   };
 
   const setWebReveal = (progress: number) => {
-    const reveal = easeOutCubic(clamp01(progress));
     webPathRefs.current.forEach((path, index) => {
       const length = webPathLengthsRef.current[index] ?? 0;
-      path.style.strokeDashoffset = fmt(length * (1 - reveal));
+      const delay = Number(path.getAttribute('data-deploy-delay') ?? 0);
+      const local = clamp01((progress - delay) / Math.max(0.01, 1 - delay));
+      path.style.strokeDashoffset = fmt(length * (1 - easeOutCubic(local)));
+    });
+  };
+
+  const setWebScale = (scale: number) => {
+    const geometry = geometryRef.current;
+    if (!geometry) return;
+    const { x, y } = geometry.contact;
+    const transform = `translate(${fmt(x)} ${fmt(y)}) scale(${fmt(scale)}) translate(${fmt(-x)} ${fmt(-y)})`;
+    webGroupRef.current?.setAttribute('transform', transform);
+    webRearGroupRef.current?.setAttribute('transform', transform);
+  };
+
+  const restoreWebFull = () => {
+    webPathRefs.current.forEach((path) => {
+      path.style.strokeDasharray = '';
+      path.style.strokeDashoffset = '';
+    });
+    setWebScale(1);
+    [webGroupRef.current, webRearGroupRef.current].forEach((group) => {
+      if (group) group.style.opacity = '1';
     });
   };
 
@@ -569,20 +672,12 @@ export const SpiderWebMortarFX = memo(function SpiderWebMortarFX(props: SpiderWe
     if (!geometry) return undefined;
 
     const token = runTokenRef.current;
-    const reduced = prefersReducedMotion;
-    if (reduced) {
+    if (prefersReducedMotion) {
       cancelFrame();
       if (status === 'launching') {
         clearSpiderPose(geometry.sourceActor);
         restoreTarget();
-        webPathRefs.current.forEach((path) => {
-          path.style.strokeDasharray = '';
-          path.style.strokeDashoffset = '';
-        });
-        if (webGroupRef.current) {
-          webGroupRef.current.setAttribute('transform', 'scale(1)');
-          webGroupRef.current.style.opacity = '1';
-        }
+        restoreWebFull();
         setPhase('settled');
         changeStatus('trapped');
       } else {
@@ -598,13 +693,12 @@ export const SpiderWebMortarFX = memo(function SpiderWebMortarFX(props: SpiderWe
     }
 
     const start = performance.now();
-    const flightMs = Math.max(550, Math.min(740, 550 + geometry.distanceCells * 17));
-    const fullLaunchEnd = PREPARE_MS + LAUNCH_MS;
-    const flightEnd = fullLaunchEnd + flightMs;
-    const descentEnd = flightEnd + DESCENT_MS;
-    const impactEnd = descentEnd + IMPACT_MS;
+    const flightMs = Math.max(960, Math.min(1200, 960 + Math.min(13, geometry.distanceCells) * 18));
+    const launchEnd = PREPARE_MS + LAUNCH_MS;
+    const flightEnd = launchEnd + flightMs;
+    const impactEnd = flightEnd + IMPACT_MS;
     const totalMs = impactEnd + UNFOLD_MS;
-    const baseRadius = Math.max(2.5, geometry.cellWidth * 0.135);
+    const baseRadius = silkRadius;
     let phaseName = 'preparation';
     let pawnIsSquashed = false;
     const enterPhase = (phase: string) => {
@@ -615,21 +709,28 @@ export const SpiderWebMortarFX = memo(function SpiderWebMortarFX(props: SpiderWe
 
     const applyHeightPoint = (pathProgress: number, height: number) => {
       const ground = quadraticPoint(geometry.source, geometry.control, geometry.target, pathProgress);
-      // Keep the silk bundle below the top status area and inside the viewport.
-      const topGuard = Math.max(20, Math.min(geometry.viewport.height * 0.14, 74));
-      const y = Math.max(topGuard, ground.y - height);
-      return { ground, ball: { x: ground.x, y } };
+      // Keep the bundle inside the board's safe rectangle. This leaves the
+      // phone's dice/turn controls clear even when the source is on a far edge.
+      const radius = silkRadius * 1.34;
+      const minX = geometry.boardRect.left + Math.max(3, radius);
+      const maxX = geometry.boardRect.left + geometry.boardRect.width - Math.max(3, radius);
+      const minY = geometry.boardRect.top + Math.max(4, geometry.cellHeight * 0.36);
+      const maxY = geometry.boardRect.top + geometry.boardRect.height - Math.max(4, geometry.cellHeight * 0.20);
+      const x = Math.max(minX, Math.min(maxX, ground.x));
+      const y = Math.max(minY, Math.min(maxY, ground.y - height));
+      return { ground, ball: { x, y } };
     };
 
     setSpiderPose(geometry.sourceActor, 'brace');
     if (projectileRef.current) projectileRef.current.setAttribute('visibility', 'visible');
     if (shadowRef.current) shadowRef.current.setAttribute('visibility', 'visible');
     if (tetherRef.current) tetherRef.current.setAttribute('visibility', 'visible');
-    if (webGroupRef.current) {
-      webGroupRef.current.setAttribute('visibility', 'visible');
-      webGroupRef.current.style.opacity = '0';
-      webGroupRef.current.setAttribute('transform', 'scale(0.12)');
-    }
+    [webGroupRef.current, webRearGroupRef.current].forEach((group) => {
+      if (!group) return;
+      group.setAttribute('visibility', 'visible');
+      group.style.opacity = '0';
+    });
+    setWebScale(0.055);
     prepareWebPaths();
     setPhase('preparation');
 
@@ -639,28 +740,28 @@ export const SpiderWebMortarFX = memo(function SpiderWebMortarFX(props: SpiderWe
 
       if (elapsed < PREPARE_MS) {
         const p = clamp01(elapsed / PREPARE_MS);
-        const size = 0.42 + 0.58 * easeOutCubic(p);
-        applyBallPosition(geometry.source.x, geometry.source.y, size, p * 32);
-        projectileRef.current?.setAttribute('opacity', fmt(0.52 + p * 0.48));
-        tetherRef.current?.setAttribute('opacity', fmt(0.16 + p * 0.54));
+        const gather = easeOutCubic(p);
+        const size = 0.46 + 0.54 * gather;
+        applyBallPosition(geometry.source.x, geometry.source.y, size, -12 + p * 34);
+        projectileRef.current?.setAttribute('opacity', fmt(0.74 + p * 0.26));
+        tetherRef.current?.setAttribute('opacity', fmt(0.12 + gather * 0.58));
         if (shadowRef.current) shadowRef.current.setAttribute('opacity', '0');
-        if (ballSqueezeRef.current) ballSqueezeRef.current.setAttribute('transform', `scale(${fmt((baseRadius * size) / 4)} ${fmt((baseRadius * size) / 4)})`);
-      } else if (elapsed < fullLaunchEnd) {
+      } else if (elapsed < launchEnd) {
         const p = clamp01((elapsed - PREPARE_MS) / LAUNCH_MS);
         if (phaseName !== 'launch') {
           enterPhase('launch');
           setSpiderPose(geometry.sourceActor, 'recoil');
         }
         const eased = easeOutCubic(p);
-        const progress = 0.06 * eased;
-        const height = geometry.cellHeight * 0.58 * eased;
+        const progress = 0.055 * eased;
+        const height = geometry.cellHeight * 0.56 * eased;
         const { ground, ball } = applyHeightPoint(progress, height);
-        applyBallPosition(ball.x, ball.y, 1.02 + 0.12 * eased, 32 + 48 * eased);
+        applyBallPosition(ball.x, ball.y, 1 + 0.14 * eased, 22 + 58 * eased);
         projectileRef.current?.setAttribute('opacity', '1');
         updateShadow(ground, height, geometry.height);
-        tetherRef.current?.setAttribute('opacity', fmt(0.52 * (1 - eased)));
+        tetherRef.current?.setAttribute('opacity', fmt(0.70 * (1 - eased)));
       } else if (elapsed < flightEnd) {
-        const u = clamp01((elapsed - fullLaunchEnd) / flightMs);
+        const u = clamp01((elapsed - launchEnd) / flightMs);
         if (phaseName !== 'flight') {
           enterPhase('flight');
           setSpiderPose(geometry.sourceActor, 'rest');
@@ -668,34 +769,29 @@ export const SpiderWebMortarFX = memo(function SpiderWebMortarFX(props: SpiderWe
         let height: number;
         if (u <= APEX_PROGRESS) {
           const rise = u / APEX_PROGRESS;
-          const startHeight = geometry.cellHeight * 0.58;
+          const startHeight = geometry.cellHeight * 0.56;
           height = startHeight + (geometry.height - startHeight) * (1 - (1 - rise) ** 2);
         } else {
           const fall = (u - APEX_PROGRESS) / (1 - APEX_PROGRESS);
-          const endHeight = geometry.cellHeight * 0.66;
+          const endHeight = geometry.cellHeight * 0.16;
           height = endHeight + (geometry.height - endHeight) * (1 - fall * fall);
         }
-        const groundProgress = 0.06 + 0.86 * easeInOutSine(u);
+        const groundProgress = 0.055 + 0.91 * easeInOutSine(u);
         const { ground, ball } = applyHeightPoint(groundProgress, height);
-        const size = 1 + 0.42 * clamp01(height / geometry.height);
-        applyBallPosition(ball.x, ball.y, size, 80 + u * 138);
-        updateShadow(ground, height, geometry.height);
-      } else if (elapsed < descentEnd) {
-        const u = clamp01((elapsed - flightEnd) / DESCENT_MS);
-        enterPhase('descent');
-        const eased = easeInCubic(u);
-        const height = geometry.cellHeight * 0.66 * (1 - eased);
-        const groundProgress = 0.92 + 0.08 * eased;
-        const { ground, ball } = applyHeightPoint(groundProgress, height);
-        applyBallPosition(ball.x, ball.y, 1.10 - 0.10 * eased, 218 + u * 28);
+        const depth = clamp01(height / Math.max(1, geometry.height));
+        applyBallPosition(ball.x, ball.y, 0.98 + depth * 0.26, 80 + u * 76);
+        projectileRef.current?.setAttribute('opacity', '1');
         updateShadow(ground, height, geometry.height);
       } else if (elapsed < impactEnd) {
-        const p = clamp01((elapsed - descentEnd) / IMPACT_MS);
+        const p = clamp01((elapsed - flightEnd) / IMPACT_MS);
         enterPhase('impact');
+        const groundProgress = 0.965 + 0.035 * easeOutCubic(p);
+        const height = geometry.cellHeight * 0.16 * (1 - easeOutCubic(p));
+        const { ground, ball } = applyHeightPoint(groundProgress, height);
         const compression = Math.sin(Math.PI * p);
-        applyBallPosition(geometry.target.x, geometry.target.y, 1.05, 246 + p * 18,
-          1 + compression * 0.32, 1 - compression * 0.46);
-        updateShadow(geometry.target, 0, geometry.height);
+        applyBallPosition(ball.x, ball.y, 1.02, 158 + p * 16,
+          1 + compression * 0.12, 1 - compression * 0.20);
+        updateShadow(ground, height, geometry.height);
         const [sx, sy] = pawnImpactScale(p);
         setImpactTransform(geometry.targetImpactElement, geometry.originalImpactTransform, sx, sy);
         pawnIsSquashed = true;
@@ -706,25 +802,23 @@ export const SpiderWebMortarFX = memo(function SpiderWebMortarFX(props: SpiderWe
           restoreImpactTransform(geometry.targetImpactElement, geometry.originalImpactTransform);
           pawnIsSquashed = false;
         }
-        const fan = Math.max(0.12, Math.min(1.02, 0.12 + 0.90 * easeOutBack(p)));
-        webGroupRef.current?.setAttribute('transform', `scale(${fmt(fan)})`);
-        if (webGroupRef.current) webGroupRef.current.style.opacity = fmt(Math.min(1, 0.22 + p * 5));
+        const fan = Math.max(0.055, Math.min(1.035, 0.055 + 0.94 * easeOutBack(p)));
+        setWebScale(fan);
+        const visibility = fmt(Math.min(1, 0.18 + p * 1.18));
+        [webGroupRef.current, webRearGroupRef.current].forEach((group) => {
+          if (group) group.style.opacity = visibility;
+        });
         setWebReveal(p);
-        applyBallPosition(geometry.target.x, geometry.target.y, 0.98 - 0.76 * easeInCubic(p), 264 + p * 32);
-        projectileRef.current?.setAttribute('opacity', fmt(1 - easeInCubic(p)));
+        applyBallPosition(geometry.target.x, geometry.target.y, 1 - 0.72 * easeInCubic(p), 174 + p * 26);
+        projectileRef.current?.setAttribute('opacity', fmt(1 - easeOutCubic(clamp01(p / 0.72))));
         updateShadow(geometry.target, 0, geometry.height);
       } else {
-        webPathRefs.current.forEach((path, index) => {
-          path.style.strokeDashoffset = '0';
-          path.style.strokeDasharray = '';
-        });
-        webGroupRef.current?.setAttribute('transform', 'scale(1)');
-        if (webGroupRef.current) webGroupRef.current.style.opacity = '1';
+        restoreWebFull();
         if (projectileRef.current) projectileRef.current.setAttribute('visibility', 'hidden');
         if (shadowRef.current) shadowRef.current.setAttribute('visibility', 'hidden');
         if (tetherRef.current) tetherRef.current.setAttribute('visibility', 'hidden');
         restoreImpactTransform(geometry.targetImpactElement, geometry.originalImpactTransform);
-        setSpiderPose(geometry.sourceActor, 'rest');
+        clearSpiderPose(geometry.sourceActor);
         setPhase('settled');
         animationFrameRef.current = null;
         changeStatus('trapped');
@@ -817,14 +911,7 @@ export const SpiderWebMortarFX = memo(function SpiderWebMortarFX(props: SpiderWe
       if (prefersReducedMotion) {
         clearSpiderPose(geometry.sourceActor);
         restoreTarget();
-        webPathRefs.current.forEach((path) => {
-          path.style.strokeDasharray = '';
-          path.style.strokeDashoffset = '';
-        });
-        if (webGroupRef.current) {
-          webGroupRef.current.setAttribute('transform', 'scale(1)');
-          webGroupRef.current.style.opacity = '1';
-        }
+        restoreWebFull();
         setPhase('settled');
         changeStatus('trapped');
         return undefined;
@@ -848,8 +935,13 @@ export const SpiderWebMortarFX = memo(function SpiderWebMortarFX(props: SpiderWe
 
     const token = runTokenRef.current;
     setPhase('release');
-    webGroupRef.current?.setAttribute('transform', 'scale(1)');
-    webGroupRef.current && (webGroupRef.current.style.opacity = '1');
+    setWebScale(1);
+    [webGroupRef.current, webRearGroupRef.current].forEach((group) => {
+      if (group) {
+        group.setAttribute('visibility', 'visible');
+        group.style.opacity = '1';
+      }
+    });
     const paths = webPathRefs.current.filter(Boolean);
     const lengths = paths.map((path) => {
       const length = path.getTotalLength();
@@ -858,29 +950,39 @@ export const SpiderWebMortarFX = memo(function SpiderWebMortarFX(props: SpiderWe
       return length;
     });
     webPathLengthsRef.current = lengths;
-    if (projectileRef.current) projectileRef.current.setAttribute('visibility', 'visible');
-    if (projectileRef.current) projectileRef.current.setAttribute('opacity', '0');
+    if (projectileRef.current) {
+      projectileRef.current.setAttribute('visibility', 'visible');
+      projectileRef.current.setAttribute('opacity', '0');
+    }
     if (shadowRef.current) shadowRef.current.setAttribute('visibility', 'hidden');
+    if (tetherRef.current) tetherRef.current.setAttribute('visibility', 'hidden');
 
     const started = performance.now();
     const tick = (now: number) => {
       if (token !== runTokenRef.current) return;
       const p = clamp01((now - started) / RELEASE_MS);
-      const retract = easeInCubic(p);
       paths.forEach((path, index) => {
         const length = lengths[index] ?? 0;
-        const stagger = (index % 4) * 0.045;
-        const local = clamp01((p - stagger) / (1 - stagger));
-        path.style.strokeDashoffset = fmt(length * easeInCubic(local));
+        const delay = Number(path.getAttribute('data-release-delay') ?? 0);
+        const local = clamp01((p - delay) / Math.max(0.01, 1 - delay));
+        const broken = clamp01(local * 1.45);
+        const remaining = 1 - easeInCubic(local);
+        const dash = Math.max(0.001, length * remaining * (1 - broken * 0.20));
+        const gap = length * (0.045 + broken * 0.18);
+        path.style.strokeDasharray = `${fmt(dash)} ${fmt(gap)}`;
+        path.style.strokeDashoffset = fmt(length * broken * 0.12);
       });
-      if (webGroupRef.current) {
-        webGroupRef.current.setAttribute('transform', `scale(${fmt(1 - 0.08 * retract)})`);
-        webGroupRef.current.style.opacity = fmt(1 - easeInCubic(clamp01((p - 0.84) / 0.16)));
-      }
-      const knotProgress = clamp01((p - 0.18) / 0.62);
-      applyBallPosition(geometry.target.x, geometry.target.y,
-        0.04 + 0.52 * easeOutCubic(knotProgress), 296 - p * 40);
-      projectileRef.current?.setAttribute('opacity', fmt(knotProgress));
+      // A short 3.5% cinch gathers the mesh; the strands then break and
+      // withdraw individually. The web itself never fades or scales away.
+      const cinch = p < 0.18
+        ? 0.035 * easeOutCubic(p / 0.18)
+        : p < 0.40 ? 0.035 * (1 - easeOutCubic((p - 0.18) / 0.22)) : 0;
+      setWebScale(1 - cinch);
+      const gather = easeOutCubic(clamp01((p - 0.16) / 0.58));
+      const knotFade = 1 - easeInCubic(clamp01((p - 0.82) / 0.18));
+      applyBallPosition(geometry.target.x, geometry.target.y, 0.12 + 0.52 * gather, 202 + p * 25);
+      const knotOpacity = easeOutCubic(clamp01((p - 0.12) / 0.20)) * knotFade;
+      projectileRef.current?.setAttribute('opacity', fmt(knotOpacity));
 
       if (p >= 1) {
         restoreTarget();
@@ -928,10 +1030,46 @@ export const SpiderWebMortarFX = memo(function SpiderWebMortarFX(props: SpiderWe
   const isLaunching = status === 'launching';
   const isReleasing = status === 'releasing';
   const hasFlightLayer = isLaunching || isReleasing;
-  const pathItems = webGeometry
-    ? [webGeometry.structure, webGeometry.mesh, webGeometry.structure, webGeometry.mesh]
-    : [];
   const portalRoot = typeof document !== 'undefined' ? document.body : null;
+  const initialNetTransform = currentGeometry
+    ? `translate(${fmt(currentGeometry.contact.x)} ${fmt(currentGeometry.contact.y)}) scale(0.055) translate(${fmt(-currentGeometry.contact.x)} ${fmt(-currentGeometry.contact.y)})`
+    : 'scale(0.055)';
+  const renderStrands = (strands: readonly WebStrand[], layer: 'rear' | 'front') => strands.map((strand, index) => {
+    const firstPathIndex = (layer === 'rear' ? 0 : webGeometry?.rear.length ?? 0) * 2 + index * 2;
+    const common = {
+      'data-deploy-delay': strand.deployDelay,
+      'data-release-delay': strand.releaseDelay,
+      'data-spider-web-strand': `${layer}-${index}`,
+    };
+    return (
+      <g key={`${layer}-${index}`}>
+        <path
+          ref={(node) => { if (node) webPathRefs.current[firstPathIndex] = node; }}
+          {...common}
+          data-spider-web-thread="shadow"
+          d={strand.d}
+          fill="none"
+          stroke="#17242b"
+          strokeWidth={webInkWidth}
+          strokeOpacity={layer === 'rear' ? 0.48 : 0.56}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          ref={(node) => { if (node) webPathRefs.current[firstPathIndex + 1] = node; }}
+          {...common}
+          data-spider-web-thread="silk"
+          d={strand.d}
+          fill="none"
+          stroke="#f5fbfa"
+          strokeWidth={webSilkWidth}
+          strokeOpacity={layer === 'rear' ? 0.76 : 0.94}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </g>
+    );
+  });
 
   const flightPortal = portalRoot && currentGeometry && hasFlightLayer ? createPortal(
     <svg
@@ -953,7 +1091,7 @@ export const SpiderWebMortarFX = memo(function SpiderWebMortarFX(props: SpiderWe
           data-spider-web-shadow="true"
           cx={currentGeometry.source.x}
           cy={currentGeometry.source.y}
-          rx={currentGeometry.cellWidth * 0.085}
+          rx={currentGeometry.cellWidth * 0.105}
           ry={currentGeometry.cellHeight * 0.034}
           fill="#0b1317"
           opacity="0"
@@ -973,6 +1111,7 @@ export const SpiderWebMortarFX = memo(function SpiderWebMortarFX(props: SpiderWe
         <g
           ref={projectileRef}
           data-spider-web-projectile="true"
+          data-spider-web-bundle-diameter={silkRadius * 2}
           transform={`translate(${fmt(currentGeometry.source.x)} ${fmt(currentGeometry.source.y)})`}
           visibility="hidden"
           opacity="1"
@@ -988,52 +1127,54 @@ export const SpiderWebMortarFX = memo(function SpiderWebMortarFX(props: SpiderWe
     portalRoot,
   ) : null;
 
+  const webRearPortal = portalRoot && currentGeometry && status !== 'idle' && webGeometry
+    ? createPortal(
+      <g
+        ref={webRearGroupRef}
+        data-testid="spider-web-rear-net"
+        data-spider-web-layer="rear"
+        data-spider-web-status={status}
+        data-spider-web-phase={status === 'trapped' ? 'settled' : status}
+        data-spider-web-theme={currentGeometry.theme}
+        transform={initialNetTransform}
+        style={{ opacity: isLaunching ? 0 : 1 }}
+        visibility="visible"
+        pointerEvents="none"
+        aria-hidden="true"
+      >
+        {renderStrands(webGeometry.rear, 'rear')}
+      </g>,
+      currentGeometry.rearHost,
+    )
+    : null;
+
   const webPortal = portalRoot && currentGeometry && status !== 'idle' && webGeometry
     ? createPortal(
       <g
         ref={webGroupRef}
         data-testid="spider-web-net"
         data-spider-web-net="true"
+        data-spider-web-layer="front"
         data-spider-web-status={status}
         data-spider-web-phase={status === 'trapped' ? 'settled' : status}
-        transform="scale(0.12)"
+        data-spider-web-theme={currentGeometry.theme}
+        transform={initialNetTransform}
         style={{ opacity: isLaunching ? 0 : 1 }}
         visibility="visible"
         pointerEvents="none"
         aria-hidden="true"
       >
-        {pathItems.map((d, index) => {
-          const isInk = index < 2;
-          return (
-            <path
-              key={`web-${index}`}
-              ref={(node) => { if (node) webPathRefs.current[index] = node; }}
-              data-spider-web-strand={index}
-              d={d}
-              fill="none"
-              stroke={isInk ? '#17242b' : '#f5fbfa'}
-              strokeWidth={isInk ? webInkWidth : webSilkWidth}
-              strokeOpacity={isInk ? 0.56 : 0.94}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          );
-        })}
-        <circle
-          cx="0" cy="0" r="0.038"
-          fill="#dce5e7"
-          stroke="#34434a"
-          strokeWidth="0.018"
-        />
-        <path
-          d="M -0.035 0 Q 0 -0.045 0.035 0 M 0 -0.025 Q 0.035 0 0 0.025"
-          fill="none" stroke="#7d8b90" strokeWidth="0.014"
-          strokeLinecap="round"
-        />
+        {renderStrands(webGeometry.front, 'front')}
+        <g transform={`translate(${fmt(webGeometry.contact.x)} ${fmt(webGeometry.contact.y)})`} data-spider-web-knot="true">
+          <path d="M -0.040 0 C -0.018 -0.032 0.018 -0.032 0.040 0 M -0.036 0.012 C -0.014 -0.016 0.014 -0.016 0.036 0.012"
+            fill="none" stroke="#17242b" strokeWidth="0.030" strokeOpacity="0.62" strokeLinecap="round"/>
+          <path d="M -0.040 -0.002 C -0.018 -0.034 0.018 -0.034 0.040 -0.002 M -0.036 0.010 C -0.014 -0.018 0.014 -0.018 0.036 0.010"
+            fill="none" stroke="#f5fbfa" strokeWidth="0.014" strokeOpacity="0.94" strokeLinecap="round"/>
+        </g>
       </g>,
-      currentGeometry.targetHost,
+      currentGeometry.frontHost,
     )
     : null;
 
-  return <>{flightPortal}{webPortal}</>;
+  return <>{flightPortal}{webRearPortal}{webPortal}</>;
 });

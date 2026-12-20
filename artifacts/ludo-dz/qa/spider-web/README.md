@@ -4,7 +4,18 @@ These files are retained as visual reference from the former isolated Chromium f
 
 The live effect is now wired into ordinary Magic Mode matches only when the Spider tool is enabled. The historical screenshots and clip show the earlier animation rendering, but **do not** verify live turn timing, current pawn attachment, gameplay non-interference, or performance on a phone. Those require the normal-gameplay checks described in the integration report.
 
-## Evidence index
+## Current live redesign QA
+
+`redesign/` contains fresh captures from the ordinary production `/` route in Spider-only Magic Mode matches. Unlike the historical fixture archive below, these show the redesigned effect during real game turns, with deterministic rolls/target selection used only for repeatability.
+
+- `phone-*.png` — 390×844 CSS viewport at DPR 2. Red targets were checked on Classic, DZ, Flag, Neon, and Normal boards; color-specific captures also cover blue on Normal, yellow on Classic, and green on Neon.
+- `detail-classic-red.png` — 390×844 CSS viewport at DPR 3; `enlarged-classic-red.png` — 1080×1920 viewport at DPR 1.
+- `close-*.png` — close crops of settled target pawns for theme/color legibility review.
+- Normal-motion instrumentation observed preparation → launch → flight → impact → unfolding → settled over about 2.45 s; sampled projectile travel was about 117 px. Reduced-motion QA confirmed immediate settled display and release cleanup. No console/page errors occurred in these runs.
+
+These are Chromium viewport checks, not physical Android FPS, thermal, or battery evidence.
+
+## Historical evidence index
 
 - `spider-web-mortar-normal-speed.webm` — silent 390×844 WebM, 25 fps, 2.68 s, showing the earlier launch, trap hold, and release.
 - `phone-board-initial.png`, `phone-board-trapped.png`, `phone-board-release.png`, `phone-board-released.png` — earlier phone-size fixture states.
