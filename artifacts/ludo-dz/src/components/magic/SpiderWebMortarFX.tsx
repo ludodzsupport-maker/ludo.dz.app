@@ -1,23 +1,10 @@
-import {
-  forwardRef,
-  useImperativeHandle,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type RefObject,
-} from 'react';
-import { MagicSpider } from './MagicSpider';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useReducedMotion } from 'framer-motion';
 
 export type SpiderWebStatus = 'idle' | 'launching' | 'trapped' | 'releasing';
 
-export interface SpiderWebMortarHandle {
-  /** Run the complete visual-only launch and settle the web on this pawn. */
-  launch: () => boolean;
-  /** Retract a settled web. This is deliberately independent of gameplay. */
-  release: () => boolean;
-  /** Interrupt any in-flight sequence and remove the temporary web. */
-  reset: () => void;
-}
+type PieceSnapshot = { player: number; index: number; relPos: number };
 
 interface BoardRect {
   left: number;
@@ -32,14 +19,28 @@ interface ViewportSize {
 }
 
 interface SpiderWebMortarFXProps {
-  boardRootRef: RefObject<HTMLElement | null>;
-  boardRect: BoardRect | null;
-  sourceCell: readonly [number, number];
-  targetCell: readonly [number, number];
-  targetPid: string;
-  viewport: ViewportSize;
-  reducedMotion: boolean;
-  onStatusChange?: (status: SpiderWebStatus) => void;
+  activePlayer: number;
+  phase: 'rolling' | 'selecting' | 'done';
+  playerSlots: readonly number[];
+  pieces: readonly PieceSnapshot[];
+  mainTrackLimit: number;
+  finishedPosition: number;
+  matchKey: number;
+  busy: boolean;
+  matchOver: boolean;
+  spiderPounceActive: boolean;
+}
+
+interface TargetWebHost {
+  host: SVGGElement;
+  pawn: SVGGElement;
+  impactBody: SVGGElement;
+}
+
+interface SourceMarker {
+  actor: SVGGElement;
+  marker: SVGSVGElement;
+  board: SVGSVGElement;
 }
 
 interface Point { x: number; y: number }
@@ -52,9 +53,27 @@ interface FlightGeometry {
   control: Point;
   distanceCells: number;
   height: number;
-  targetElement: SVGGElement;
-  originalPawnTransform: string | null;
-  originalPawnStyleTransform: string;
+  viewport: ViewportSize;
+  sourceActor: SVGGElement;
+  targetImpactElement: SVGGElement;
+  targetHost: SVGGElement;
+  originalImpactTransform: string;
+}
+
+interface TurnSnapshot {
+  activePlayer: number;
+  phase: SpiderWebMortarFXProps['phase'];
+  matchOver: boolean;
+  matchKey: number;
+}
+
+interface TurnCycleTracker {
+  completedCycles: number;
+  expectedPlayers: Set<number>;
+  visitedPlayers: Set<number>;
+  nextLaunchCycle: number;
+  releaseCycle: number | null;
+  pendingLaunch: boolean;
 }
 
 interface WebGeometry {
@@ -63,6 +82,7 @@ interface WebGeometry {
 }
 
 const BOARD_CELLS = 15;
+const CYCLES_BETWEEN_LAUNCHES = 3;
 const PREPARE_MS = 228;
 const LAUNCH_MS = 112;
 const DESCENT_MS = 116;
@@ -101,59 +121,100 @@ function quadraticPoint(start: Point, control: Point, end: Point, t: number): Po
   };
 }
 
-function findPreviewPawn(root: HTMLElement | null, pid: string): SVGGElement | null {
-  if (!root) return null;
-  return Array.from(root.querySelectorAll<SVGGElement>('[data-spider-web-preview-pid]'))
-    .find((candidate) => candidate.getAttribute('data-spider-web-preview-pid') === pid) ?? null;
+function findSpiderSource(): SourceMarker | null {
+  const actor = document.querySelector<SVGGElement>('[data-spider-web-actor="true"]');
+  const marker = actor?.closest<SVGSVGElement>('svg[data-spider-web-source="true"]') ?? null;
+  const board = marker?.closest<SVGSVGElement>('svg[viewBox="0 0 15 15"]') ?? null;
+  return actor && marker && board ? { actor, marker, board } : null;
 }
 
-function makeFlightGeometry(
-  boardRect: BoardRect,
-  sourceCell: readonly [number, number],
-  targetCell: readonly [number, number],
-  targetElement: SVGGElement,
-): FlightGeometry {
+function findTargetWebHost(pid: string): TargetWebHost | null {
+  const host = Array.from(document.querySelectorAll<SVGGElement>('[data-spider-web-host]'))
+    .find((candidate) => candidate.getAttribute('data-spider-web-host') === pid) ?? null;
+  const pawn = host?.closest<SVGGElement>('[data-spider-web-pawn]') ?? null;
+  const impactBody = pawn?.querySelector<SVGGElement>('[data-spider-web-impact-body]') ?? null;
+  if (!host || !pawn || !impactBody) return null;
+  return { host, pawn, impactBody };
+}
+
+function rectSnapshot(rect: DOMRect): BoardRect {
+  return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+}
+
+function livePlayers(slots: readonly number[], pieces: readonly PieceSnapshot[], finishedPosition: number): Set<number> {
+  return new Set(slots.filter((player) => pieces.some(
+    (piece) => piece.player === player && piece.relPos !== finishedPosition,
+  )));
+}
+
+function createTurnCycleTracker(
+  slots: readonly number[],
+  pieces: readonly PieceSnapshot[],
+  finishedPosition: number,
+): TurnCycleTracker {
+  return {
+    completedCycles: 0,
+    expectedPlayers: livePlayers(slots, pieces, finishedPosition),
+    visitedPlayers: new Set(),
+    nextLaunchCycle: CYCLES_BETWEEN_LAUNCHES,
+    releaseCycle: null,
+    pendingLaunch: false,
+  };
+}
+
+function makeFlightGeometry(sourceMarker: SourceMarker, target: TargetWebHost): FlightGeometry | null {
+  if (!sourceMarker.marker.isConnected || !sourceMarker.board.isConnected || !target.host.isConnected) return null;
+  const boardRect = rectSnapshot(sourceMarker.board.getBoundingClientRect());
+  const sourceRect = sourceMarker.marker.getBoundingClientRect();
+  const targetRect = target.host.getBoundingClientRect();
+  if (boardRect.width <= 0 || boardRect.height <= 0 || sourceRect.width <= 0 || targetRect.width <= 0) return null;
+
   const cellWidth = boardRect.width / BOARD_CELLS;
   const cellHeight = boardRect.height / BOARD_CELLS;
   // The accepted Spider faces left. Its silk visibly leaves from the back edge
   // of the rear abdomen, not from a point floating above the character.
   const source: Point = {
-    x: boardRect.left + (sourceCell[1] + 0.82) * cellWidth,
-    y: boardRect.top + (sourceCell[0] + 0.44) * cellHeight,
+    x: sourceRect.left + cellWidth * 0.82,
+    y: sourceRect.top + cellHeight * 0.44,
   };
-  const target: Point = {
-    x: boardRect.left + (targetCell[1] + 0.5) * cellWidth,
-    y: boardRect.top + (targetCell[0] + 0.5) * cellHeight,
+  // The transparent one-cell host lives inside the PawnToken that owns this
+  // identity; its centre follows Framer Motion, stacking and Spider hand-offs.
+  const targetPoint: Point = {
+    x: targetRect.left + targetRect.width / 2,
+    y: targetRect.top + targetRect.height / 2,
   };
-  const chord = distance(source, target);
-  const nx = chord > 0.01 ? -(target.y - source.y) / chord : 0;
-  const ny = chord > 0.01 ? (target.x - source.x) / chord : -1;
-  const side = ((sourceCell[0] + targetCell[1]) % 2 === 0) ? 1 : -1;
+  const chord = distance(source, targetPoint);
+  const nx = chord > 0.01 ? -(targetPoint.y - source.y) / chord : 0;
+  const ny = chord > 0.01 ? (targetPoint.x - source.x) / chord : -1;
+  const sourceRow = Math.round((sourceRect.top - boardRect.top) / cellHeight);
+  const targetColumn = Math.round((targetRect.left - boardRect.left) / cellWidth);
+  const side = ((sourceRow + targetColumn) % 2 === 0) ? 1 : -1;
   const bend = Math.min(cellWidth * 0.34, Math.max(cellWidth * 0.06, chord * 0.045)) * side;
   const safe = cellWidth * 0.12;
   const control: Point = {
     x: Math.max(boardRect.left + safe, Math.min(boardRect.left + boardRect.width - safe,
-      (source.x + target.x) / 2 + nx * bend)),
+      (source.x + targetPoint.x) / 2 + nx * bend)),
     y: Math.max(boardRect.top + safe, Math.min(boardRect.top + boardRect.height - safe,
-      (source.y + target.y) / 2 + ny * bend)),
+      (source.y + targetPoint.y) / 2 + ny * bend)),
   };
-  const originalPawnTransform = targetElement.getAttribute('transform');
 
   return {
     boardRect,
     cellWidth,
     cellHeight,
     source,
-    target,
+    target: targetPoint,
     control,
     distanceCells: chord / Math.max(1, (cellWidth + cellHeight) / 2),
     // Even the one-cell shot reads as a clear lob; distance adds lift so the
     // bundle travels high above the board before gravity brings it down.
     // The viewport guard below keeps that larger arc clear of the top UI.
     height: Math.min(cellHeight * 4.2, cellHeight * (3.25 + Math.min(1, chord / (cellWidth * 12)) * 0.95)),
-    targetElement,
-    originalPawnTransform,
-    originalPawnStyleTransform: targetElement.style.transform,
+    viewport: { width: window.innerWidth, height: window.innerHeight },
+    sourceActor: sourceMarker.actor,
+    targetImpactElement: target.impactBody,
+    targetHost: target.host,
+    originalImpactTransform: target.impactBody.style.transform,
   };
 }
 
@@ -278,30 +339,14 @@ function clearSpiderPose(root: SVGGElement | null): void {
   });
 }
 
-function setPawnTransform(
-  target: SVGGElement,
-  originalAttribute: string | null,
-  originalStyle: string,
-  sx: number,
-  sy: number,
-): void {
-  if (originalStyle) {
-    // PawnToken's position is Framer Motion's CSS transform (not an SVG
-    // transform attribute). Append a short local squash around its existing
-    // transform-origin so the pawn stays in its exact board position.
-    target.style.transform = `${originalStyle} scale(${fmt(sx)}, ${fmt(sy)})`;
-    return;
-  }
-  const transform = originalAttribute
-    ? `${originalAttribute} scale(${fmt(sx)} ${fmt(sy)})`
-    : `scale(${fmt(sx)} ${fmt(sy)})`;
-  target.setAttribute('transform', transform);
+function setImpactTransform(target: SVGGElement, originalStyle: string, sx: number, sy: number): void {
+  // Squash only the dedicated inner art wrapper. The identity-bearing PawnToken
+  // position and every interaction/gameplay transform stay entirely untouched.
+  target.style.transform = `${originalStyle ? `${originalStyle} ` : ''}scale(${fmt(sx)}, ${fmt(sy)})`;
 }
 
-function restorePawnTransform(target: SVGGElement | null, originalAttribute: string | null, originalStyle = ''): void {
+function restoreImpactTransform(target: SVGGElement | null, originalStyle = ''): void {
   if (!target) return;
-  if (originalAttribute === null) target.removeAttribute('transform');
-  else target.setAttribute('transform', originalAttribute);
   if (originalStyle) target.style.transform = originalStyle;
   else target.style.removeProperty('transform');
 }
@@ -351,19 +396,16 @@ function SilkBall() {
   );
 }
 
-export const SpiderWebMortarFX = forwardRef<SpiderWebMortarHandle, SpiderWebMortarFXProps>(function SpiderWebMortarFX(props, ref) {
+export const SpiderWebMortarFX = memo(function SpiderWebMortarFX(props: SpiderWebMortarFXProps) {
   const [status, setStatus] = useState<SpiderWebStatus>('idle');
   const statusRef = useRef<SpiderWebStatus>('idle');
-  const commandSerial = useRef(0);
-  const [commandVersion, setCommandVersion] = useState(0);
-  const latestProps = useRef(props);
-  latestProps.current = props;
+  const latestPropsRef = useRef(props);
+  latestPropsRef.current = props;
   const geometryRef = useRef<FlightGeometry | null>(null);
   const animationFrameRef = useRef<number | null>(null);
   const runTokenRef = useRef(0);
-
+  const prefersReducedMotion = !!useReducedMotion();
   const svgRef = useRef<SVGSVGElement | null>(null);
-  const actorRef = useRef<SVGGElement | null>(null);
   const effectGroupRef = useRef<SVGGElement | null>(null);
   const shadowRef = useRef<SVGEllipseElement | null>(null);
   const projectileRef = useRef<SVGGElement | null>(null);
@@ -373,97 +415,108 @@ export const SpiderWebMortarFX = forwardRef<SpiderWebMortarHandle, SpiderWebMort
   const webGroupRef = useRef<SVGGElement | null>(null);
   const webPathRefs = useRef<SVGPathElement[]>([]);
   const webPathLengthsRef = useRef<number[]>([]);
+  const lastTurnRef = useRef<TurnSnapshot>({
+    activePlayer: props.activePlayer,
+    phase: props.phase,
+    matchOver: props.matchOver,
+    matchKey: props.matchKey,
+  });
+  const cycleRef = useRef<TurnCycleTracker | null>(null);
+  if (cycleRef.current === null) {
+    cycleRef.current = createTurnCycleTracker(props.playerSlots, props.pieces, props.finishedPosition);
+  }
 
-  const changeStatus = (next: SpiderWebStatus) => {
+  const changeStatus = useCallback((next: SpiderWebStatus) => {
     statusRef.current = next;
     setStatus(next);
-    latestProps.current.onStatusChange?.(next);
-  };
+  }, []);
 
-  const cancelFrame = () => {
+  const cancelFrame = useCallback(() => {
     if (animationFrameRef.current !== null) {
       cancelAnimationFrame(animationFrameRef.current);
       animationFrameRef.current = null;
     }
-  };
+  }, []);
 
-  const restoreTarget = () => {
+  const restoreTarget = useCallback(() => {
     const geometry = geometryRef.current;
     if (!geometry) return;
-    restorePawnTransform(geometry.targetElement, geometry.originalPawnTransform, geometry.originalPawnStyleTransform);
-  };
+    restoreImpactTransform(geometry.targetImpactElement, geometry.originalImpactTransform);
+  }, []);
 
-  const resetNow = () => {
+  const resetNow = useCallback(() => {
     runTokenRef.current += 1;
     cancelFrame();
     restoreTarget();
-    clearSpiderPose(actorRef.current);
+    clearSpiderPose(geometryRef.current?.sourceActor ?? null);
     geometryRef.current = null;
     webPathLengthsRef.current = [];
     webPathRefs.current = [];
+    const cycles = cycleRef.current;
+    if (cycles) {
+      cycles.pendingLaunch = false;
+      cycles.releaseCycle = null;
+    }
     changeStatus('idle');
-  };
+  }, [cancelFrame, changeStatus, restoreTarget]);
 
-  const launchNow = (): boolean => {
-    const current = latestProps.current;
-    if (!current.boardRect || current.boardRect.width <= 0 || current.boardRect.height <= 0) return false;
-    const targetElement = findPreviewPawn(current.boardRootRef.current, current.targetPid);
-    if (!targetElement) return false;
-
-    runTokenRef.current += 1;
-    cancelFrame();
-    restoreTarget();
-    clearSpiderPose(actorRef.current);
-    geometryRef.current = makeFlightGeometry(
-      current.boardRect,
-      current.sourceCell,
-      current.targetCell,
-      targetElement,
-    );
-    webPathLengthsRef.current = [];
-    commandSerial.current += 1;
-    changeStatus('launching');
-    setCommandVersion(commandSerial.current);
-    return true;
-  };
-
-  const releaseNow = (): boolean => {
+  const releaseNow = useCallback((): boolean => {
     if (statusRef.current !== 'trapped' || !geometryRef.current) return false;
     runTokenRef.current += 1;
     cancelFrame();
-    commandSerial.current += 1;
     changeStatus('releasing');
-    setCommandVersion(commandSerial.current);
     return true;
-  };
+  }, [cancelFrame, changeStatus]);
 
-  useImperativeHandle(ref, () => ({
-    launch: launchNow,
-    release: releaseNow,
-    reset: resetNow,
-  }), []);
+  const startPendingLaunch = useCallback((): boolean => {
+    const cycles = cycleRef.current;
+    const current = latestPropsRef.current;
+    if (!cycles?.pendingLaunch) return false;
+    if (current.matchOver || document.visibilityState === 'hidden') {
+      cycles.pendingLaunch = false;
+      return false;
+    }
+    if (current.busy || current.spiderPounceActive || statusRef.current !== 'idle') return false;
 
-  const sourceScreenPoint = (() => {
-    const { boardRect, sourceCell } = props;
-    if (!boardRect) return { x: 0, y: 0, cell: 0 };
-    const cell = boardRect.width / BOARD_CELLS;
-    return {
-      x: boardRect.left + sourceCell[1] * cell,
-      y: boardRect.top + sourceCell[0] * (boardRect.height / BOARD_CELLS),
-      cell,
-    };
-  })();
+    const targets = current.pieces.filter(
+      (piece) => piece.relPos >= 0 && piece.relPos < current.mainTrackLimit,
+    );
+    if (targets.length === 0) {
+      cycles.pendingLaunch = false;
+      return false;
+    }
+    const targetPiece = targets[Math.floor(Math.random() * targets.length)];
+    const sourceMarker = findSpiderSource();
+    const targetHost = findTargetWebHost(`${targetPiece.player}:${targetPiece.index}`);
+    const flight = sourceMarker && targetHost ? makeFlightGeometry(sourceMarker, targetHost) : null;
+    if (!flight) {
+      cycles.pendingLaunch = false;
+      return false;
+    }
+
+    cycles.pendingLaunch = false;
+    cycles.releaseCycle = cycles.completedCycles + 1;
+    runTokenRef.current += 1;
+    cancelFrame();
+    restoreTarget();
+    clearSpiderPose(flight.sourceActor);
+    geometryRef.current = flight;
+    webPathLengthsRef.current = [];
+    webPathRefs.current = [];
+    changeStatus('launching');
+    return true;
+  }, [cancelFrame, changeStatus, restoreTarget]);
+
   const currentGeometry = geometryRef.current;
-  const webGeometry = currentGeometry
-    ? makeWebGeometry(currentGeometry.cellWidth, currentGeometry.cellHeight)
-    : null;
+  const webGeometry = useMemo(
+    () => currentGeometry ? makeWebGeometry(1, 1) : null,
+    [currentGeometry],
+  );
   // Large enough to read as a wound silk bundle at phone scale, still well
   // inside its launch cell and restrained against the pawn at impact.
   const silkRadius = currentGeometry ? Math.max(2.5, currentGeometry.cellWidth * 0.135) : 0;
-  const webInkWidth = currentGeometry ? Math.max(0.9, currentGeometry.cellWidth * 0.044) : 1;
-  const webSilkWidth = currentGeometry ? Math.max(0.52, currentGeometry.cellWidth * 0.022) : 0.6;
-  const targetTetherX = currentGeometry?.source.x ?? 0;
-  const targetTetherY = currentGeometry?.source.y ?? 0;
+  const webInkWidth = 0.044;
+  const webSilkWidth = 0.022;
 
   const applyBallPosition = (x: number, y: number, radiusScale: number, angle: number, sx = 1, sy = 1) => {
     const geometry = geometryRef.current;
@@ -513,29 +566,32 @@ export const SpiderWebMortarFX = forwardRef<SpiderWebMortarHandle, SpiderWebMort
   const layoutEffectRun = () => {
     if (status === 'idle' || status === 'trapped') return undefined;
     const geometry = geometryRef.current;
-    const current = latestProps.current;
     if (!geometry) return undefined;
 
     const token = runTokenRef.current;
-    const reduced = current.reducedMotion;
+    const reduced = prefersReducedMotion;
     if (reduced) {
       cancelFrame();
       if (status === 'launching') {
-        clearSpiderPose(actorRef.current);
+        clearSpiderPose(geometry.sourceActor);
         restoreTarget();
         webPathRefs.current.forEach((path) => {
           path.style.strokeDasharray = '';
           path.style.strokeDashoffset = '';
         });
         if (webGroupRef.current) {
-          webGroupRef.current.setAttribute('transform', `translate(${fmt(geometry.target.x)} ${fmt(geometry.target.y)})`);
+          webGroupRef.current.setAttribute('transform', 'scale(1)');
           webGroupRef.current.style.opacity = '1';
         }
         setPhase('settled');
         changeStatus('trapped');
       } else {
         restoreTarget();
-        clearSpiderPose(actorRef.current);
+        clearSpiderPose(geometry.sourceActor);
+        geometryRef.current = null;
+        webPathLengthsRef.current = [];
+        webPathRefs.current = [];
+        if (cycleRef.current) cycleRef.current.releaseCycle = null;
         changeStatus('idle');
       }
       return undefined;
@@ -559,20 +615,20 @@ export const SpiderWebMortarFX = forwardRef<SpiderWebMortarHandle, SpiderWebMort
 
     const applyHeightPoint = (pathProgress: number, height: number) => {
       const ground = quadraticPoint(geometry.source, geometry.control, geometry.target, pathProgress);
-      // Keep the silhouette in the visible viewport above the board and HUD.
-      const topGuard = Math.max(20, Math.min(current.viewport.height * 0.14, 74));
+      // Keep the silk bundle below the top status area and inside the viewport.
+      const topGuard = Math.max(20, Math.min(geometry.viewport.height * 0.14, 74));
       const y = Math.max(topGuard, ground.y - height);
       return { ground, ball: { x: ground.x, y } };
     };
 
-    setSpiderPose(actorRef.current, 'brace');
+    setSpiderPose(geometry.sourceActor, 'brace');
     if (projectileRef.current) projectileRef.current.setAttribute('visibility', 'visible');
     if (shadowRef.current) shadowRef.current.setAttribute('visibility', 'visible');
     if (tetherRef.current) tetherRef.current.setAttribute('visibility', 'visible');
     if (webGroupRef.current) {
       webGroupRef.current.setAttribute('visibility', 'visible');
       webGroupRef.current.style.opacity = '0';
-      webGroupRef.current.setAttribute('transform', `translate(${fmt(geometry.target.x)} ${fmt(geometry.target.y)}) scale(0.12)`);
+      webGroupRef.current.setAttribute('transform', 'scale(0.12)');
     }
     prepareWebPaths();
     setPhase('preparation');
@@ -593,7 +649,7 @@ export const SpiderWebMortarFX = forwardRef<SpiderWebMortarHandle, SpiderWebMort
         const p = clamp01((elapsed - PREPARE_MS) / LAUNCH_MS);
         if (phaseName !== 'launch') {
           enterPhase('launch');
-          setSpiderPose(actorRef.current, 'recoil');
+          setSpiderPose(geometry.sourceActor, 'recoil');
         }
         const eased = easeOutCubic(p);
         const progress = 0.06 * eased;
@@ -607,7 +663,7 @@ export const SpiderWebMortarFX = forwardRef<SpiderWebMortarHandle, SpiderWebMort
         const u = clamp01((elapsed - fullLaunchEnd) / flightMs);
         if (phaseName !== 'flight') {
           enterPhase('flight');
-          setSpiderPose(actorRef.current, 'rest');
+          setSpiderPose(geometry.sourceActor, 'rest');
         }
         let height: number;
         if (u <= APEX_PROGRESS) {
@@ -641,17 +697,17 @@ export const SpiderWebMortarFX = forwardRef<SpiderWebMortarHandle, SpiderWebMort
           1 + compression * 0.32, 1 - compression * 0.46);
         updateShadow(geometry.target, 0, geometry.height);
         const [sx, sy] = pawnImpactScale(p);
-        setPawnTransform(geometry.targetElement, geometry.originalPawnTransform, geometry.originalPawnStyleTransform, sx, sy);
+        setImpactTransform(geometry.targetImpactElement, geometry.originalImpactTransform, sx, sy);
         pawnIsSquashed = true;
       } else if (elapsed < totalMs) {
         const p = clamp01((elapsed - impactEnd) / UNFOLD_MS);
         enterPhase('unfolding');
         if (pawnIsSquashed) {
-          restorePawnTransform(geometry.targetElement, geometry.originalPawnTransform, geometry.originalPawnStyleTransform);
+          restoreImpactTransform(geometry.targetImpactElement, geometry.originalImpactTransform);
           pawnIsSquashed = false;
         }
         const fan = Math.max(0.12, Math.min(1.02, 0.12 + 0.90 * easeOutBack(p)));
-        webGroupRef.current?.setAttribute('transform', `translate(${fmt(geometry.target.x)} ${fmt(geometry.target.y)}) scale(${fmt(fan)})`);
+        webGroupRef.current?.setAttribute('transform', `scale(${fmt(fan)})`);
         if (webGroupRef.current) webGroupRef.current.style.opacity = fmt(Math.min(1, 0.22 + p * 5));
         setWebReveal(p);
         applyBallPosition(geometry.target.x, geometry.target.y, 0.98 - 0.76 * easeInCubic(p), 264 + p * 32);
@@ -662,13 +718,13 @@ export const SpiderWebMortarFX = forwardRef<SpiderWebMortarHandle, SpiderWebMort
           path.style.strokeDashoffset = '0';
           path.style.strokeDasharray = '';
         });
-        webGroupRef.current?.setAttribute('transform', `translate(${fmt(geometry.target.x)} ${fmt(geometry.target.y)})`);
+        webGroupRef.current?.setAttribute('transform', 'scale(1)');
         if (webGroupRef.current) webGroupRef.current.style.opacity = '1';
         if (projectileRef.current) projectileRef.current.setAttribute('visibility', 'hidden');
         if (shadowRef.current) shadowRef.current.setAttribute('visibility', 'hidden');
         if (tetherRef.current) tetherRef.current.setAttribute('visibility', 'hidden');
-        restorePawnTransform(geometry.targetElement, geometry.originalPawnTransform, geometry.originalPawnStyleTransform);
-        setSpiderPose(actorRef.current, 'rest');
+        restoreImpactTransform(geometry.targetImpactElement, geometry.originalImpactTransform);
+        setSpiderPose(geometry.sourceActor, 'rest');
         setPhase('settled');
         animationFrameRef.current = null;
         changeStatus('trapped');
@@ -684,19 +740,89 @@ export const SpiderWebMortarFX = forwardRef<SpiderWebMortarHandle, SpiderWebMort
     };
   };
 
+  useEffect(() => {
+    const previous = lastTurnRef.current;
+    const currentProps = latestPropsRef.current;
+    const current: TurnSnapshot = {
+      activePlayer: currentProps.activePlayer,
+      phase: currentProps.phase,
+      matchOver: currentProps.matchOver,
+      matchKey: currentProps.matchKey,
+    };
+    lastTurnRef.current = current;
+
+    if (previous.matchKey !== current.matchKey) {
+      cycleRef.current = createTurnCycleTracker(
+        currentProps.playerSlots,
+        currentProps.pieces,
+        currentProps.finishedPosition,
+      );
+      resetNow();
+      return;
+    }
+
+    // continueAfterFinish advances from the finished player to nextPlayer, but
+    // that is the handoff of the already-counted finishing turn, not a new turn.
+    if (previous.matchOver && !current.matchOver) return;
+
+    let completedPlayer: number | null = null;
+    if (!previous.matchOver && previous.phase !== 'done'
+      && previous.activePlayer !== current.activePlayer) {
+      completedPlayer = previous.activePlayer;
+    } else if (!previous.matchOver && previous.phase !== 'done'
+      && current.phase === 'done' && current.matchOver) {
+      // doMove's finishing branch pauses on phase "done" without advancing the
+      // active player; the completed finisher still counts exactly once here.
+      completedPlayer = previous.activePlayer;
+    }
+    if (completedPlayer === null) return;
+
+    const cycles = cycleRef.current;
+    if (!cycles || !cycles.expectedPlayers.has(completedPlayer)) return;
+    cycles.visitedPlayers.add(completedPlayer);
+    if (![...cycles.expectedPlayers].every((player) => cycles.visitedPlayers.has(player))) return;
+
+    cycles.completedCycles += 1;
+    cycles.visitedPlayers.clear();
+    cycles.expectedPlayers = livePlayers(
+      currentProps.playerSlots,
+      currentProps.pieces,
+      currentProps.finishedPosition,
+    );
+
+    if (cycles.releaseCycle !== null && cycles.completedCycles >= cycles.releaseCycle) {
+      releaseNow();
+    }
+    if (cycles.completedCycles >= cycles.nextLaunchCycle) {
+      cycles.nextLaunchCycle += CYCLES_BETWEEN_LAUNCHES;
+      cycles.pendingLaunch = !current.matchOver;
+      startPendingLaunch();
+    }
+  }, [props.activePlayer, props.phase, props.matchOver, props.matchKey, releaseNow, resetNow, startPendingLaunch]);
+
+  useEffect(() => {
+    const cycles = cycleRef.current;
+    if (status === 'trapped' && cycles?.releaseCycle !== null
+      && cycles?.releaseCycle !== undefined
+      && cycles.completedCycles >= cycles.releaseCycle) {
+      releaseNow();
+    }
+    startPendingLaunch();
+  }, [status, props.busy, props.matchOver, props.spiderPounceActive, releaseNow, startPendingLaunch]);
+
   useLayoutEffect(() => {
     if (status === 'launching') {
       const geometry = geometryRef.current;
       if (!geometry) return undefined;
-      if (props.reducedMotion) {
-        clearSpiderPose(actorRef.current);
+      if (prefersReducedMotion) {
+        clearSpiderPose(geometry.sourceActor);
         restoreTarget();
         webPathRefs.current.forEach((path) => {
           path.style.strokeDasharray = '';
           path.style.strokeDashoffset = '';
         });
         if (webGroupRef.current) {
-          webGroupRef.current.setAttribute('transform', `translate(${fmt(geometry.target.x)} ${fmt(geometry.target.y)})`);
+          webGroupRef.current.setAttribute('transform', 'scale(1)');
           webGroupRef.current.style.opacity = '1';
         }
         setPhase('settled');
@@ -709,19 +835,20 @@ export const SpiderWebMortarFX = forwardRef<SpiderWebMortarHandle, SpiderWebMort
     if (status !== 'releasing') return undefined;
     const geometry = geometryRef.current;
     if (!geometry) return undefined;
-    if (props.reducedMotion) {
+    if (prefersReducedMotion) {
       restoreTarget();
-      clearSpiderPose(actorRef.current);
+      clearSpiderPose(geometry.sourceActor);
       geometryRef.current = null;
       webPathLengthsRef.current = [];
       webPathRefs.current = [];
+      if (cycleRef.current) cycleRef.current.releaseCycle = null;
       changeStatus('idle');
       return undefined;
     }
 
     const token = runTokenRef.current;
     setPhase('release');
-    webGroupRef.current?.setAttribute('transform', `translate(${fmt(geometry.target.x)} ${fmt(geometry.target.y)})`);
+    webGroupRef.current?.setAttribute('transform', 'scale(1)');
     webGroupRef.current && (webGroupRef.current.style.opacity = '1');
     const paths = webPathRefs.current.filter(Boolean);
     const lengths = paths.map((path) => {
@@ -747,7 +874,7 @@ export const SpiderWebMortarFX = forwardRef<SpiderWebMortarHandle, SpiderWebMort
         path.style.strokeDashoffset = fmt(length * easeInCubic(local));
       });
       if (webGroupRef.current) {
-        webGroupRef.current.setAttribute('transform', `translate(${fmt(geometry.target.x)} ${fmt(geometry.target.y)}) scale(${fmt(1 - 0.08 * retract)})`);
+        webGroupRef.current.setAttribute('transform', `scale(${fmt(1 - 0.08 * retract)})`);
         webGroupRef.current.style.opacity = fmt(1 - easeInCubic(clamp01((p - 0.84) / 0.16)));
       }
       const knotProgress = clamp01((p - 0.18) / 0.62);
@@ -757,11 +884,12 @@ export const SpiderWebMortarFX = forwardRef<SpiderWebMortarHandle, SpiderWebMort
 
       if (p >= 1) {
         restoreTarget();
-        clearSpiderPose(actorRef.current);
+        clearSpiderPose(geometry.sourceActor);
         geometryRef.current = null;
         webPathLengthsRef.current = [];
         webPathRefs.current = [];
         animationFrameRef.current = null;
+        if (cycleRef.current) cycleRef.current.releaseCycle = null;
         changeStatus('idle');
         return;
       }
@@ -769,160 +897,143 @@ export const SpiderWebMortarFX = forwardRef<SpiderWebMortarHandle, SpiderWebMort
     };
     animationFrameRef.current = requestAnimationFrame(tick);
     return () => cancelFrame();
-  }, [status, commandVersion, props.reducedMotion]);
+  }, [status, prefersReducedMotion, changeStatus, cancelFrame, restoreTarget]);
 
-  useLayoutEffect(() => {
-    if (status === 'idle') clearSpiderPose(actorRef.current);
-  }, [status]);
-
-  useLayoutEffect(() => {
+  useEffect(() => {
+    if (status === 'idle') return undefined;
     const handleVisibility = () => {
-      if (document.visibilityState === 'hidden' && statusRef.current !== 'idle') resetNow();
+      if (document.visibilityState === 'hidden') resetNow();
     };
     document.addEventListener('visibilitychange', handleVisibility);
     return () => document.removeEventListener('visibilitychange', handleVisibility);
-  }, []);
+  }, [status, resetNow]);
+
+  useEffect(() => {
+    if (status !== 'launching' && status !== 'releasing') return undefined;
+    const handleResize = () => resetNow();
+    window.addEventListener('resize', handleResize, { passive: true });
+    return () => window.removeEventListener('resize', handleResize);
+  }, [status, resetNow]);
 
   useLayoutEffect(() => () => {
     runTokenRef.current += 1;
     cancelFrame();
     restoreTarget();
-    clearSpiderPose(actorRef.current);
+    clearSpiderPose(geometryRef.current?.sourceActor ?? null);
     webPathLengthsRef.current = [];
     webPathRefs.current = [];
     geometryRef.current = null;
-  }, []);
+  }, [cancelFrame, restoreTarget]);
 
-  const hasEffectLayer = status !== 'idle';
-  const currentTarget = currentGeometry?.target ?? { x: 0, y: 0 };
-  const currentPaths = webGeometry;
-  const pathItems = currentPaths ? [currentPaths.structure, currentPaths.mesh, currentPaths.structure, currentPaths.mesh] : [];
   const isLaunching = status === 'launching';
-  const isTrapped = status === 'trapped';
   const isReleasing = status === 'releasing';
+  const hasFlightLayer = isLaunching || isReleasing;
+  const pathItems = webGeometry
+    ? [webGeometry.structure, webGeometry.mesh, webGeometry.structure, webGeometry.mesh]
+    : [];
+  const portalRoot = typeof document !== 'undefined' ? document.body : null;
 
-  return (
-    <>
-      <svg
-        ref={svgRef}
-        viewBox={`0 0 ${Math.max(1, props.viewport.width)} ${Math.max(1, props.viewport.height)}`}
-        preserveAspectRatio="none"
-        data-testid="spider-web-overlay"
-        data-spider-web-status={status}
-        data-spider-web-animation-active={status === 'launching' || status === 'releasing' ? 'true' : 'false'}
-        aria-hidden="true"
-        style={{
-          position: 'fixed', inset: 0, width: '100vw', height: '100vh',
-          pointerEvents: 'none', zIndex: 41, overflow: 'visible',
-        }}
-      >
+  const flightPortal = portalRoot && currentGeometry && hasFlightLayer ? createPortal(
+    <svg
+      ref={svgRef}
+      viewBox={`0 0 ${Math.max(1, currentGeometry.viewport.width)} ${Math.max(1, currentGeometry.viewport.height)}`}
+      preserveAspectRatio="none"
+      data-testid="spider-web-overlay"
+      data-spider-web-status={status}
+      data-spider-web-animation-active="true"
+      aria-hidden="true"
+      style={{
+        position: 'fixed', inset: 0, width: '100vw', height: '100vh',
+        pointerEvents: 'none', zIndex: 41, overflow: 'visible',
+      }}
+    >
+      <g ref={effectGroupRef} data-testid="spider-web-effect">
+        <ellipse
+          ref={shadowRef}
+          data-spider-web-shadow="true"
+          cx={currentGeometry.source.x}
+          cy={currentGeometry.source.y}
+          rx={currentGeometry.cellWidth * 0.085}
+          ry={currentGeometry.cellHeight * 0.034}
+          fill="#0b1317"
+          opacity="0"
+          visibility={isReleasing ? 'hidden' : 'visible'}
+        />
+        <path
+          ref={tetherRef}
+          data-spider-web-tether="true"
+          d={`M ${fmt(currentGeometry.source.x - currentGeometry.cellWidth * 0.075)} ${fmt(currentGeometry.source.y + currentGeometry.cellHeight * 0.045)} Q ${fmt(currentGeometry.source.x - currentGeometry.cellWidth * 0.025)} ${fmt(currentGeometry.source.y - currentGeometry.cellHeight * 0.01)} ${fmt(currentGeometry.source.x)} ${fmt(currentGeometry.source.y)}`}
+          fill="none"
+          stroke="#edf3f3"
+          strokeWidth={Math.max(0.55, currentGeometry.cellWidth * 0.026)}
+          strokeLinecap="round"
+          opacity="0"
+          visibility="hidden"
+        />
         <g
-          ref={actorRef}
-          data-spider-web-actor="true"
-          transform={`translate(${fmt(sourceScreenPoint.x)} ${fmt(sourceScreenPoint.y)}) scale(${fmt(sourceScreenPoint.cell / 100)})`}
+          ref={projectileRef}
+          data-spider-web-projectile="true"
+          transform={`translate(${fmt(currentGeometry.source.x)} ${fmt(currentGeometry.source.y)})`}
+          visibility="hidden"
+          opacity="1"
         >
-          <MagicSpider spiderWebPose />
-        </g>
-
-        {hasEffectLayer && currentGeometry && (
-          <g
-            ref={effectGroupRef}
-            data-testid="spider-web-effect"
-            data-spider-web-phase={isTrapped ? 'settled' : isReleasing ? 'release' : 'preparation'}
-          >
-            {(isLaunching || isReleasing) && (
-              <>
-                <ellipse
-                  ref={shadowRef}
-                  data-spider-web-shadow="true"
-                  cx={currentGeometry.source.x}
-                  cy={currentGeometry.source.y}
-                  rx={currentGeometry.cellWidth * 0.085}
-                  ry={currentGeometry.cellHeight * 0.034}
-                  fill="#0b1317"
-                  opacity="0"
-                  visibility={isReleasing ? 'hidden' : 'visible'}
-                />
-                <path
-                  ref={tetherRef}
-                  data-spider-web-tether="true"
-                  d={`M ${fmt(currentGeometry.source.x - currentGeometry.cellWidth * 0.075)} ${fmt(currentGeometry.source.y + currentGeometry.cellHeight * 0.045)} Q ${fmt(currentGeometry.source.x - currentGeometry.cellWidth * 0.025)} ${fmt(currentGeometry.source.y - currentGeometry.cellHeight * 0.01)} ${fmt(currentGeometry.source.x)} ${fmt(currentGeometry.source.y)}`}
-                  fill="none"
-                  stroke="#edf3f3"
-                  strokeWidth={Math.max(0.55, currentGeometry.cellWidth * 0.026)}
-                  strokeLinecap="round"
-                  opacity="0"
-                  visibility="hidden"
-                />
-              </>
-            )}
-
-            {currentPaths && (
-              <g
-                ref={webGroupRef}
-                data-spider-web-net="true"
-                transform={`translate(${fmt(currentTarget.x)} ${fmt(currentTarget.y)})`}
-                style={{ opacity: isTrapped || isReleasing ? 1 : 0 }}
-                visibility="visible"
-              >
-                {pathItems.map((d, index) => {
-                  const isInk = index < 2;
-                  return (
-                    <path
-                      key={`web-${index}`}
-                      ref={(node) => { if (node) webPathRefs.current[index] = node; }}
-                      data-spider-web-strand={index}
-                      d={d}
-                      fill="none"
-                      stroke={isInk ? '#17242b' : '#f5fbfa'}
-                      strokeWidth={isInk ? webInkWidth : webSilkWidth}
-                      strokeOpacity={isInk ? 0.56 : 0.94}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      vectorEffect="non-scaling-stroke"
-                    />
-                  );
-                })}
-                <circle
-                  cx="0" cy="0"
-                  r={Math.max(0.8, currentGeometry.cellWidth * 0.038)}
-                  fill="#dce5e7"
-                  stroke="#34434a"
-                  strokeWidth={Math.max(0.42, currentGeometry.cellWidth * 0.018)}
-                />
-                <path
-                  d={`M ${fmt(-currentGeometry.cellWidth * 0.035)} 0 Q 0 ${fmt(-currentGeometry.cellHeight * 0.045)} ${fmt(currentGeometry.cellWidth * 0.035)} 0 M 0 ${fmt(-currentGeometry.cellHeight * 0.025)} Q ${fmt(currentGeometry.cellWidth * 0.035)} 0 0 ${fmt(currentGeometry.cellHeight * 0.025)}`}
-                  fill="none" stroke="#7d8b90" strokeWidth={Math.max(0.38, currentGeometry.cellWidth * 0.014)}
-                  strokeLinecap="round"
-                />
-              </g>
-            )}
-
-            {(isLaunching || isReleasing) && (
-              <g
-                ref={projectileRef}
-                data-spider-web-projectile="true"
-                transform={`translate(${fmt(currentGeometry.source.x)} ${fmt(currentGeometry.source.y)})`}
-                visibility="hidden"
-                opacity="1"
-              >
-                <g ref={ballSpinRef} transform="rotate(0)">
-                  <g ref={ballSqueezeRef} transform={`scale(${fmt(silkRadius / 4)})`}>
-                    <SilkBall />
-                  </g>
-                </g>
-              </g>
-            )}
+          <g ref={ballSpinRef} transform="rotate(0)">
+            <g ref={ballSqueezeRef} transform={`scale(${fmt(silkRadius / 4)})`}>
+              <SilkBall />
+            </g>
           </g>
-        )}
-      </svg>
-      <span
-        data-testid="spider-web-status"
-        aria-live="polite"
-        style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clipPath: 'inset(50%)', whiteSpace: 'nowrap' }}
+        </g>
+      </g>
+    </svg>,
+    portalRoot,
+  ) : null;
+
+  const webPortal = portalRoot && currentGeometry && status !== 'idle' && webGeometry
+    ? createPortal(
+      <g
+        ref={webGroupRef}
+        data-testid="spider-web-net"
+        data-spider-web-net="true"
+        data-spider-web-status={status}
+        data-spider-web-phase={status === 'trapped' ? 'settled' : status}
+        transform="scale(0.12)"
+        style={{ opacity: isLaunching ? 0 : 1 }}
+        visibility="visible"
+        pointerEvents="none"
+        aria-hidden="true"
       >
-        {status}
-      </span>
-    </>
-  );
+        {pathItems.map((d, index) => {
+          const isInk = index < 2;
+          return (
+            <path
+              key={`web-${index}`}
+              ref={(node) => { if (node) webPathRefs.current[index] = node; }}
+              data-spider-web-strand={index}
+              d={d}
+              fill="none"
+              stroke={isInk ? '#17242b' : '#f5fbfa'}
+              strokeWidth={isInk ? webInkWidth : webSilkWidth}
+              strokeOpacity={isInk ? 0.56 : 0.94}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          );
+        })}
+        <circle
+          cx="0" cy="0" r="0.038"
+          fill="#dce5e7"
+          stroke="#34434a"
+          strokeWidth="0.018"
+        />
+        <path
+          d="M -0.035 0 Q 0 -0.045 0.035 0 M 0 -0.025 Q 0.035 0 0 0.025"
+          fill="none" stroke="#7d8b90" strokeWidth="0.014"
+          strokeLinecap="round"
+        />
+      </g>,
+      currentGeometry.targetHost,
+    )
+    : null;
+
+  return <>{flightPortal}{webPortal}</>;
 });

@@ -40,29 +40,40 @@ function LegSet({
   /** Marker mode only: the FIRST leg (nearest the head) is the front leg. */
   frontClass?: string;
   frontStyle?: CSSProperties;
-  /** Expose isolated mortar-pose hooks without changing the live Spider DOM. */
+  /** Expose live Web Mortar pose hooks only while the Spider tool is enabled. */
   spiderWebPose?: boolean;
 }) {
   return (
     <g transform={mirrorY ? 'translate(0 100) scale(1 -1)' : undefined}>
-      {UPPER_LEGS.map(({ d, joints }, index) => (
-        <g key={d}
-          className={index === 0 ? frontClass : undefined}
-          data-spider-web-leg={spiderWebPose ? `${mirrorY ? 'lower' : 'upper'}-${index}` : undefined}
-          style={index === 0 ? frontStyle : undefined}
-          fill="none" strokeLinecap="round" strokeLinejoin="round">
-          {/* Silver edge over a charcoal core gives the same silhouette contrast
-              on both the dark Neon/DZ boards and the pale Classic/Normal boards. */}
-          <path d={d} stroke="#d1d9d9" strokeWidth="4.8" />
-          <path d={d} stroke="#29343b" strokeWidth="3.2" />
-          {joints.map(([cx, cy]) => (
-            <g key={`${cx}-${cy}`}>
-              <circle cx={cx} cy={cy} r="2.65" fill="#d1d9d9" />
-              <circle cx={cx} cy={cy} r="1.65" fill="#29343b" />
-            </g>
-          ))}
-        </g>
-      ))}
+      {UPPER_LEGS.map(({ d, joints }, index) => {
+        const legArt = (
+          <>
+            {/* Silver edge over a charcoal core gives the same silhouette contrast
+                on both the dark Neon/DZ boards and the pale Classic/Normal boards. */}
+            <path d={d} stroke="#d1d9d9" strokeWidth="4.8" />
+            <path d={d} stroke="#29343b" strokeWidth="3.2" />
+            {joints.map(([cx, cy]) => (
+              <g key={`${cx}-${cy}`}>
+                <circle cx={cx} cy={cy} r="2.65" fill="#d1d9d9" />
+                <circle cx={cx} cy={cy} r="1.65" fill="#29343b" />
+              </g>
+            ))}
+          </>
+        );
+        return (
+          <g key={d}
+            className={index === 0 ? frontClass : undefined}
+            style={index === 0 ? frontStyle : undefined}
+            fill="none" strokeLinecap="round" strokeLinejoin="round">
+            {/* Keep the awareness front-leg style on its existing outer group;
+                the optional inner wrapper is a separate Web Mortar transform
+                layer, so the two visual effects compose rather than overwrite. */}
+            {spiderWebPose
+              ? <g data-spider-web-leg={`${mirrorY ? 'lower' : 'upper'}-${index}`}>{legArt}</g>
+              : legArt}
+          </g>
+        );
+      })}
     </g>
   );
 }
@@ -113,7 +124,7 @@ export const MagicSpider = memo(function MagicSpider({
 }: {
   alertSide?: SpiderAlertSide | null;
   alertAngle?: number;
-  /** Adds pose hooks for the isolated Stage 1 visual preview only. */
+  /** Adds dormant pose hooks only when the live Web Mortar tool is enabled. */
   spiderWebPose?: boolean;
 }) {
   // `undefined` = setup-list icon path: byte-identical legacy markup.
@@ -204,7 +215,7 @@ export const MagicSpider = memo(function MagicSpider({
   );
 
   return (
-    <g aria-hidden="true" pointerEvents="none">
+    <g aria-hidden="true" pointerEvents="none" data-spider-web-actor={spiderWebPose ? 'true' : undefined}>
       {alertMode ? <g className="msa-body" style={bodyStyle}>{body}</g> : body}
       {alertMode && (
         <g className={alert ? 'msa-mark' : 'msa-mark is-leaving'} style={markStyle}>
@@ -220,11 +231,14 @@ export const MagicSpiderMarker = memo(function MagicSpiderMarker({
   cell,
   pounceActive = false,
   alertSide = null,
+  spiderWebPose = false,
 }: {
   cell: readonly [number, number];
   pounceActive?: boolean;
   /** Which adjacent cell the Spider is watching; null = resting (State A/D). */
   alertSide?: SpiderAlertSide | null;
+  /** Expose the real marker as the live Web Mortar's source actor. */
+  spiderWebPose?: boolean;
 }) {
   const [row, column] = cell;
   const neighbor = alertSide ? spiderTrackNeighbors(cell)[alertSide === 'left' ? 0 : 1] : null;
@@ -240,8 +254,9 @@ export const MagicSpiderMarker = memo(function MagicSpiderMarker({
     <svg x={column} y={row} width="1" height="1" viewBox="0 0 100 100"
       overflow="visible" pointerEvents="none" aria-hidden="true"
       className={pounceActive ? 'magic-spider-resting-handoff' : undefined}
-      data-spider-resting={pounceActive ? 'handoff' : undefined}>
-      <MagicSpider alertSide={effectiveSide} alertAngle={facingAngle} />
+      data-spider-resting={pounceActive ? 'handoff' : undefined}
+      data-spider-web-source={spiderWebPose ? 'true' : undefined}>
+      <MagicSpider alertSide={effectiveSide} alertAngle={facingAngle} spiderWebPose={spiderWebPose} />
     </svg>
   );
 });

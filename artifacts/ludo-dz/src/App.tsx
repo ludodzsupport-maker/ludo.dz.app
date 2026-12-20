@@ -70,23 +70,6 @@ const MagicSwitchTestFixture = MAGIC_SWITCH_TEST_ENABLED
       return { default: module.MagicSwitchTestFixture };
     })
   : null;
-// The temporary Spider cinematic is available only in an explicit QA build
-// AND with a deliberate query string. Normal production builds contain neither
-// the fixture route nor its controls; dropping `?qa=spider-web` returns to the
-// regular app even in a QA deployment.
-const SPIDER_WEB_PREVIEW_ENABLED = import.meta.env.VITE_SPIDER_WEB_PREVIEW === '1';
-const SpiderWebPreviewFixture = SPIDER_WEB_PREVIEW_ENABLED
-  ? lazy(async () => {
-      const loadFixture = import.meta.glob<{
-        SpiderWebPreviewFixture: ComponentType;
-      }>('./components/magic/SpiderWebPreviewFixture.tsx')[
-        './components/magic/SpiderWebPreviewFixture.tsx'
-      ];
-      if (!loadFixture) throw new Error('Spider web preview fixture file is missing.');
-      const module = await loadFixture();
-      return { default: module.SpiderWebPreviewFixture };
-    })
-  : null;
 // Fire-and-forget warm-up; identical specifier to the import above, so Vite
 // resolves it to the same chunk. Never awaited, never retried.
 void import('@/components/GameBoardScreen').catch(() => {});
@@ -470,17 +453,6 @@ function AppContent() {
 }
 
 function App() {
-  const spiderWebPreviewRequested = SPIDER_WEB_PREVIEW_ENABLED
-    && typeof window !== 'undefined'
-    && new URLSearchParams(window.location.search).get('qa') === 'spider-web';
-  if (spiderWebPreviewRequested && SpiderWebPreviewFixture) {
-    return (
-      <Suspense fallback={null}>
-        <SpiderWebPreviewFixture />
-      </Suspense>
-    );
-  }
-
   if (MAGIC_SWITCH_TEST_ENABLED && MagicSwitchTestFixture) {
     return (
       <Suspense fallback={null}>

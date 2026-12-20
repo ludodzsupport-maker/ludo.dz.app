@@ -4,7 +4,7 @@
 // • Middle lane only colored; outer strips neutral
 // • Continuous animation-speed sliders (dice roll + pawn movement)
 
-import { memo, lazy, Suspense, useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo, useSyncExternalStore, forwardRef, useImperativeHandle } from 'react';
+import { Fragment, memo, lazy, Suspense, useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo, useSyncExternalStore, forwardRef, useImperativeHandle } from 'react';
 import { motion, AnimatePresence, useAnimationControls, useReducedMotion, type Transition } from 'framer-motion';
 import { ArrowLeft, Bot, Save, Settings, Trash2, X } from 'lucide-react';
 import { GamePiece } from './GamePiece';
@@ -116,6 +116,11 @@ import { vibrateDiceRoll, vibratePawnStep, vibrateCaptureOrWin } from '../lib/ha
 
 // The Switch artwork and its CSS are fetched only for Magic Mode matches.
 const MagicSwitchMarker = lazy(() => import('./magic/MagicSwitchMarker'));
+// The mortar is split into its own chunk and mounted only in Spider-enabled
+// matches. Ordinary games do not download or render its animation machinery.
+const SpiderWebMortarFX = lazy(() => import('./magic/SpiderWebMortarFX').then(module => ({
+  default: module.SpiderWebMortarFX,
+})));
 // Preload the controller as soon as a Magic Mode match is selected; the one
 // cached promise is also used by React.lazy for each hidden, pre-mounted pawn layer.
 let magicSwitchLandingFXModule: Promise<typeof import('./magic/MagicSwitchLandingFX')> | null = null;
@@ -2218,7 +2223,7 @@ const PawnToken = memo(function PawnToken({
   onLastHopLand, onDefeatArrived, onTeleportArrivalEnd, isClassic, isDz, isNormal, isFlag, onStepLand, onDustStep, onDzSparkleStep,
   stackScale, showSafeStar, paused, speakPulse, threatRole, escapeMarkerId, onEscapeMarkerDone,
   teleport, magicSwitchPhaseEnabled, onMagicSwitchPawnPhaseController, onMagicSwitchSwapLift,
-  spiderPounce, spiderArrivalHold, onSpiderPounceDone, onSpiderPounceStart,
+  spiderPounce, spiderArrivalHold, onSpiderPounceDone, onSpiderPounceStart, spiderWebEnabled,
 }: {
   pid: string; player: number;
   finalX: number; finalY: number;
@@ -2256,6 +2261,7 @@ const PawnToken = memo(function PawnToken({
   spiderArrivalHold: SpiderPounceEvent | null;
   onSpiderPounceDone: (id: number) => void;
   onSpiderPounceStart: (id: number) => void;
+  spiderWebEnabled: boolean;
 }) {
   const baseCtrl  = useAnimationControls();
   const arcCtrl   = useAnimationControls();
@@ -2765,6 +2771,13 @@ const PawnToken = memo(function PawnToken({
         '--spider-hold-to-y': `${finalY}px`,
       } as React.CSSProperties)
     : undefined;
+  const ImpactBodyWrapper = spiderWebEnabled ? 'g' : Fragment;
+  const impactBodyProps = spiderWebEnabled
+    ? ({
+        'data-spider-web-impact-body': pid,
+        style: { transformBox: 'view-box', transformOrigin: '0 0' },
+      } as const)
+    : {};
 
   return (
     // Outer group: tile-to-tile x/y movement — GPU-composited layer
@@ -2772,7 +2785,7 @@ const PawnToken = memo(function PawnToken({
       animate={baseCtrl}
       initial={{ x: finalX, y: finalY }}
       data-magic-switch-pid={MAGIC_SWITCH_TIMING_ENABLED ? pid : undefined}
-      data-spider-web-preview-pid={import.meta.env.VITE_SPIDER_WEB_PREVIEW === '1' ? pid : undefined}
+      data-spider-web-pawn={spiderWebEnabled ? pid : undefined}
       onClick={() => onPieceClick(pid)}
       className={spiderPounce ? 'magic-spider-hold' : spiderArrivalHold ? 'magic-spider-arrival-hold' : undefined}
       style={{
@@ -2792,6 +2805,7 @@ const PawnToken = memo(function PawnToken({
           transient landing squash/stretch — the two scales simply compose.
           Magic Mode teleports run their body animation here (see
           PAWN_TELEPORT_CSS): this group is untouched by every other system. */}
+      <ImpactBodyWrapper {...impactBodyProps}>
       <motion.g animate={scaleCtrl} initial={{ scale: stackScaleVal }}
         className={bodyAnimationClass || undefined}
         data-spider-prey={spiderPounce ? pid : undefined}
@@ -3217,7 +3231,13 @@ const PawnToken = memo(function PawnToken({
           </motion.g>
         </motion.g>
       </motion.g>
+      {spiderWebEnabled && (
+        <g data-spider-web-host={pid} pointerEvents="none" aria-hidden="true">
+          <rect x="-0.5" y="-0.5" width="1" height="1" fill="transparent" opacity="0" />
+        </g>
+      )}
       </motion.g>
+      </ImpactBodyWrapper>
       {spiderPounce ? <MagicSpiderPounceFront color={neon} angleDeg={spiderPounce.angleDeg} /> : null}
     </motion.g>
   );
@@ -5866,7 +5886,7 @@ const BoardSVG = memo(function BoardSVG({
       {/* Temporary visual-only Spider: below every existing tool and pawn,
           pointer-transparent, and completely unmounted when Magic Mode is off.
           `alertSide` is the visual-only awareness pose (never engine state). */}
-      {magicMode && spiderCell && <MagicSpiderMarker cell={spiderCell} pounceActive={spiderPounce !== null} alertSide={spiderAlertSide} />}
+      {magicMode && spiderCell && <MagicSpiderMarker cell={spiderCell} pounceActive={spiderPounce !== null} alertSide={spiderAlertSide} spiderWebPose />}
       {magicMode && spiderPounce && (
         <MagicSpiderPounceActor
           x={spiderPounce.cell[1] + 0.5}
@@ -6039,6 +6059,7 @@ const BoardSVG = memo(function BoardSVG({
             teleport={anim.teleport}
             spiderPounce={spiderPounce?.pid === pid ? spiderPounce : null}
             spiderArrivalHold={spiderArrivalHold?.pid === pid ? spiderArrivalHold : null}
+            spiderWebEnabled={magicMode}
             onSpiderPounceDone={onSpiderPounceDone}
             onSpiderPounceStart={onSpiderPounceStart}
           />
@@ -9396,6 +9417,26 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
           />
         )}
       </AnimatePresence>
+
+      {/* The live Web Mortar is isolated to matches with the Spider tool. Its
+          observer watches committed turn transitions; it never enters engine
+          resolution or the pawn's move/selection paths. */}
+      {magicSpiderOn && (
+        <Suspense fallback={null}>
+          <SpiderWebMortarFX
+            activePlayer={game.activePlayer}
+            phase={game.phase}
+            playerSlots={game.playerSlots}
+            pieces={game.pieces}
+            mainTrackLimit={E.TRACK_SIZE}
+            finishedPosition={E.FINISHED_POS}
+            matchKey={restartKey}
+            busy={rolling || isAnimating || magicBusy || appHidden || showExitConfirm}
+            matchOver={game.winner !== null}
+            spiderPounceActive={spiderPounce !== null || spiderArrivalHold !== null}
+          />
+        </Suspense>
+      )}
 
       {/* ── Settings overlay ── */}
       <AnimatePresence>
