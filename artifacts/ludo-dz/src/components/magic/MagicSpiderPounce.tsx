@@ -3,7 +3,8 @@ export const MAGIC_SPIDER_POUNCE_MS = 1800;
 /**
  * Temporary visual-only articulated Spider attack animation (1.8s).
  *
- * Mounted solely during a confirmed ordinary-dice arrival onto the Spider cell.
+ * Mounted only during a confirmed, eligible arrival onto the Spider cell; a
+ * Teleport exit mounts it only after the pawn's existing arrival animation ends.
  * Only GPU-composited `transform` and `opacity` properties are animated — zero
  * per-frame React re-renders, zero filters, zero gradients, zero raster assets.
  *
@@ -105,6 +106,12 @@ export const MAGIC_SPIDER_POUNCE_CSS = `
    of on the cell. Only this pawn's outer group ever moves: the Spider, its
    actor, the jaws and the shards stay on the cell, and nothing here changes
    any keyframe of the accepted attack itself. */
+.magic-spider-arrival-hold {
+  /* Hold the logically-eaten pawn at its final exit during the existing gate
+     arrival animation; no Spider attack begins until that animation ends. */
+  transform: translate(var(--spider-hold-from-x), var(--spider-hold-from-y)) !important;
+  will-change: transform;
+}
 .magic-spider-hold {
   animation: magic-spider-hold ${MAGIC_SPIDER_POUNCE_MS}ms linear both;
   will-change: transform;
