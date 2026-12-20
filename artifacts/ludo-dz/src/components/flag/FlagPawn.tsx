@@ -12,9 +12,10 @@ interface FlagPawnProps {
   isMovable: boolean;
   isPaused: boolean;
   reducedMotion: boolean;
+  spiderWebEnabled?: boolean;
 }
 
-export const FlagPawn = memo(function FlagPawn({ player, isMovable, isPaused, reducedMotion }: FlagPawnProps) {
+export const FlagPawn = memo(function FlagPawn({ player, isMovable, isPaused, reducedMotion, spiderWebEnabled = false }: FlagPawnProps) {
   const color = FLAG.HOME_COLORS[player as 0 | 1 | 2 | 3];
   const border = FLAG.HOME_BASE_BORDER[player as 0 | 1 | 2 | 3];
   const ink = FLAG.MARKER_INKS[player as 0 | 1 | 2 | 3];
@@ -76,7 +77,9 @@ export const FlagPawn = memo(function FlagPawn({ player, isMovable, isPaused, re
       )}
 
       {/* Body — player-colour map-pin badge */}
-      <path d={bodyD} fill={color} stroke={border} strokeWidth="0.024" strokeLinejoin="round" />
+      <path d={bodyD}
+        data-spider-web-head-shape={spiderWebEnabled ? 'true' : undefined}
+        fill={color} stroke={border} strokeWidth="0.024" strokeLinejoin="round" />
 
       {/* White inner disc (flag white field) */}
       <circle cx={0} cy={headCY} r={0.165} fill={FLAG.FLAG_WHITE} stroke="rgba(0,77,38,0.18)" strokeWidth="0.012" />

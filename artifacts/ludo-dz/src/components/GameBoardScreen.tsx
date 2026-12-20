@@ -2999,7 +2999,8 @@ const PawnToken = memo(function PawnToken({
               )}
 
         {isFlag ? (
-          <FlagPawn player={player} isMovable={isMovable} isPaused={!!paused} reducedMotion={!!pulseReduced} />
+          <FlagPawn player={player} isMovable={isMovable} isPaused={!!paused} reducedMotion={!!pulseReduced}
+            spiderWebEnabled={spiderWebEnabled} />
         ) : isClassic ? (
           <>
             {/* Ambient warm halo — mirrors the neon bloom's radius so tap/click
@@ -3009,6 +3010,7 @@ const PawnToken = memo(function PawnToken({
 
             {/* Dome / helmet body — glossy 3D ball, rich per-colour radial gradient for deep saturation */}
             <circle cx={0} cy={domeCY} r={domeR}
+              data-spider-web-head-shape={spiderWebEnabled ? 'true' : undefined}
               fill={`url(#clpawn${player})`}
               stroke={clBorder} strokeWidth="0.020" strokeOpacity="0.80"/>
 
@@ -3059,6 +3061,7 @@ const PawnToken = memo(function PawnToken({
 
             {/* Onion-dome / lantern body — the player's Algerian home colour */}
             <path d={dzDomePath(0, domeCY, domeR)}
+              data-spider-web-head-shape={spiderWebEnabled ? 'true' : undefined}
               fill={`url(#dzpawn${player})`} stroke={DZ.BORDER_GOLD} strokeWidth="0.022" strokeOpacity="0.95"/>
 
             {/* Gold belt at the dome neck */}
@@ -3096,6 +3099,7 @@ const PawnToken = memo(function PawnToken({
             {/* White map-pin body — solid, rounded head tapering to a point */}
             <path
               d={nmPath}
+              data-spider-web-head-shape={spiderWebEnabled ? 'true' : undefined}
               fill="#FFFFFF"
               stroke="rgba(0,0,0,0.28)"
               strokeWidth="0.024"
@@ -3119,6 +3123,7 @@ const PawnToken = memo(function PawnToken({
 
         {/* Neon hex rim */}
         <polygon points={hexPts} fill="none"
+          data-spider-web-head-shape={spiderWebEnabled ? 'true' : undefined}
           stroke={`url(#pgrim${player})`}
           strokeWidth={0.028}
         />
