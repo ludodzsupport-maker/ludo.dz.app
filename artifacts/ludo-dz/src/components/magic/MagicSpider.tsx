@@ -34,17 +34,21 @@ function LegSet({
   mirrorY = false,
   frontClass,
   frontStyle,
+  spiderWebPose = false,
 }: {
   mirrorY?: boolean;
   /** Marker mode only: the FIRST leg (nearest the head) is the front leg. */
   frontClass?: string;
   frontStyle?: CSSProperties;
+  /** Expose isolated mortar-pose hooks without changing the live Spider DOM. */
+  spiderWebPose?: boolean;
 }) {
   return (
     <g transform={mirrorY ? 'translate(0 100) scale(1 -1)' : undefined}>
       {UPPER_LEGS.map(({ d, joints }, index) => (
         <g key={d}
           className={index === 0 ? frontClass : undefined}
+          data-spider-web-leg={spiderWebPose ? `${mirrorY ? 'lower' : 'upper'}-${index}` : undefined}
           style={index === 0 ? frontStyle : undefined}
           fill="none" strokeLinecap="round" strokeLinejoin="round">
           {/* Silver edge over a charcoal core gives the same silhouette contrast
@@ -105,9 +109,12 @@ function SpiderAlertMark() {
 export const MagicSpider = memo(function MagicSpider({
   alertSide,
   alertAngle = 0,
+  spiderWebPose = false,
 }: {
   alertSide?: SpiderAlertSide | null;
   alertAngle?: number;
+  /** Adds pose hooks for the isolated Stage 1 visual preview only. */
+  spiderWebPose?: boolean;
 }) {
   // `undefined` = setup-list icon path: byte-identical legacy markup.
   const alertMode = alertSide !== undefined;
@@ -135,11 +142,14 @@ export const MagicSpider = memo(function MagicSpider({
       }
     : undefined;
 
-  const body = (
+  const legs = (
     <>
-      <LegSet frontClass={frontClass} frontStyle={frontStyle} />
-      <LegSet mirrorY frontClass={frontClass} frontStyle={frontStyle} />
-
+      <LegSet frontClass={frontClass} frontStyle={frontStyle} spiderWebPose={spiderWebPose} />
+      <LegSet mirrorY frontClass={frontClass} frontStyle={frontStyle} spiderWebPose={spiderWebPose} />
+    </>
+  );
+  const abdomen = (
+    <>
       {/* The larger oval abdomen sits behind the smaller, tapered head. */}
       <ellipse cx="64" cy="50" rx="17.6" ry="13.4" fill="#d1d9d9" />
       <ellipse cx="64" cy="50" rx="15.5" ry="11.8" fill="#283239" />
@@ -151,7 +161,10 @@ export const MagicSpider = memo(function MagicSpider({
         stroke="#151e23" strokeWidth="1.5" strokeLinecap="round" opacity="0.85" />
       <path d="M63 61 Q64 63 65 61" fill="none"
         stroke="#879499" strokeWidth="1" strokeLinecap="round" opacity="0.8" />
-
+    </>
+  );
+  const front = (
+    <>
       {/* Narrow waist and smaller cephalothorax; the pale rim stays subtle. */}
       <path d="M47 44 Q50 45 52 48 L52 52 Q50 55 47 56 L45 52 L45 48 Z"
         fill="#d1d9d9" />
@@ -174,6 +187,19 @@ export const MagicSpider = memo(function MagicSpider({
         fill="none" stroke="#d1d9d9" strokeWidth="2.8" strokeLinecap="round" />
       <path d="M31 48.4 Q27.5 46.6 26.8 44.8 M31 51.6 Q27.5 53.4 26.8 55.2"
         fill="none" stroke="#29343b" strokeWidth="1.55" strokeLinecap="round" />
+    </>
+  );
+  const body = spiderWebPose ? (
+    <>
+      <g data-spider-web-part="legs">{legs}</g>
+      <g data-spider-web-part="abdomen">{abdomen}</g>
+      <g data-spider-web-part="front">{front}</g>
+    </>
+  ) : (
+    <>
+      {legs}
+      {abdomen}
+      {front}
     </>
   );
 

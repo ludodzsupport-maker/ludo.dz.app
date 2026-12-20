@@ -2772,6 +2772,7 @@ const PawnToken = memo(function PawnToken({
       animate={baseCtrl}
       initial={{ x: finalX, y: finalY }}
       data-magic-switch-pid={MAGIC_SWITCH_TIMING_ENABLED ? pid : undefined}
+      data-spider-web-preview-pid={import.meta.env.VITE_SPIDER_WEB_PREVIEW === '1' ? pid : undefined}
       onClick={() => onPieceClick(pid)}
       className={spiderPounce ? 'magic-spider-hold' : spiderArrivalHold ? 'magic-spider-arrival-hold' : undefined}
       style={{
