@@ -48,6 +48,7 @@ export function createMagicGatePlacement(): MagicGatePlacement {
 export function createMagicGatePlacementSafe(
   pieces: readonly Piece[],
   magicItems: readonly { cell: readonly [number, number] }[] = [],
+  reservedCell?: readonly [number, number],
 ): MagicGatePlacement {
   const initial = createMagicGatePlacement();
   const blocked = new Set<string>();
@@ -57,9 +58,13 @@ export function createMagicGatePlacementSafe(
     if (grid) blocked.add(magicGateCellKey(grid));
   }
   for (const item of magicItems) blocked.add(magicGateCellKey(item.cell));
+  if (reservedCell) blocked.add(magicGateCellKey(reservedCell));
   if (!blocked.has(magicGateCellKey(initial.cell))) return initial;
   const free = magicGateEligibleCells().filter(c => !blocked.has(magicGateCellKey(c)));
-  const pick = free.length > 0 ? free[Math.floor(Math.random() * free.length)] : initial.cell;
+  const pick = free.length > 0 ? free[Math.floor(Math.random() * free.length)]
+    : reservedCell && magicGateCellKey(initial.cell) === magicGateCellKey(reservedCell)
+      ? magicGateEligibleCells().find(cell => magicGateCellKey(cell) !== magicGateCellKey(reservedCell))!
+      : initial.cell;
   return { cell: [pick[0], pick[1]] as [number, number] };
 }
 
@@ -138,6 +143,7 @@ export function relocateMagicGate(
   pieces: readonly Piece[],
   pawnDestination: readonly [number, number] | null,
   magicItems: readonly { cell: readonly [number, number] }[] = [],
+  reservedCell?: readonly [number, number],
 ): MagicGatePlacement {
   const currentKey = magicGateCellKey(current.cell);
   const destinationKey = pawnDestination ? magicGateCellKey(pawnDestination) : null;
@@ -151,7 +157,9 @@ export function relocateMagicGate(
   const occupiedItemCells = new Set<string>();
   for (const item of magicItems) occupiedItemCells.add(magicGateCellKey(item.cell));
 
-  const eligible = magicGateEligibleCells();
+  const eligible = reservedCell
+    ? magicGateEligibleCells().filter(cell => magicGateCellKey(cell) !== magicGateCellKey(reservedCell))
+    : magicGateEligibleCells();
   const isFreeOfPawnsAndItems = (key: string) =>
     !occupiedPawnCells.has(key) && !occupiedItemCells.has(key);
 

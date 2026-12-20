@@ -19,7 +19,8 @@ import { FlagBaseGround, FlagEmblemPlate } from './flag/FlagBase';
 import { FlagSplatLayer } from './flag/FlagSplatLayer';
 import { MagicDiceLayer } from './magic/MagicDiceLayer';
 import { MagicGate } from './magic/MagicGate';
-import { MAGIC_SPIDER_TEMP_CELL, MagicSpiderMarker, spiderAlertSideOfCell, type SpiderAlertSide } from './magic/MagicSpider';
+import { MagicSpiderMarker, spiderAlertSideOfCell, type SpiderAlertSide } from './magic/MagicSpider';
+import { chooseMagicSpiderPlacement, isValidMagicSpiderPlacement, spiderTrackNeighbors, type MagicSpiderPlacement } from '../lib/magic/magic-spider';
 import { MAGIC_SPIDER_POUNCE_CSS, MAGIC_SPIDER_POUNCE_MS, MagicSpiderPounceActor, MagicSpiderPounceFront } from './magic/MagicSpiderPounce';
 import { GateArrivalFX, GateSwallowFX } from './magic/MagicTeleportFX';
 import { MagicDieRevealOverlay } from './magic/MagicDieRevealOverlay';
@@ -182,19 +183,19 @@ function getDangerSet(pieces: E.Piece[], playerSlots: readonly number[]): Danger
 
 // ─── Spider awareness scan (visual-only) ─────────────────────────────────────
 // Which pawns currently sit on the Spider's two detection cells — the track
-// cells immediately left and right of MAGIC_SPIDER_TEMP_CELL. Read-only: it
+// cells immediately before and after the Spider on the main track. Read-only: it
 // never touches engine state, and it only runs when the committed `pieces`
 // array changes (one small scan per committed move — never per frame, never
 // while resting, never while watching). A pawn merely hopping THROUGH one of
 // these cells as an intermediate step never commits, so it can never be seen
 // here — only a pawn that actually stops counts.
-function scanSpiderAlertCells(pieces: readonly E.Piece[]): { left: string[]; right: string[] } {
+function scanSpiderAlertCells(pieces: readonly E.Piece[], neighbors: ReturnType<typeof spiderTrackNeighbors>): { left: string[]; right: string[] } {
   const left: string[] = [];
   const right: string[] = [];
   for (const piece of pieces) {
     // Home base, home column and finished pawns can never sit on a track cell.
     if (piece.relPos < 0 || piece.relPos >= E.TRACK_SIZE) continue;
-    const side = spiderAlertSideOfCell(E.getGridPos(piece.player, piece.relPos));
+    const side = spiderAlertSideOfCell(E.getGridPos(piece.player, piece.relPos), neighbors);
     if (side === 'left') left.push(E.pieceId(piece.player, piece.index));
     else if (side === 'right') right.push(E.pieceId(piece.player, piece.index));
   }
@@ -2028,7 +2029,7 @@ const SpeakingIndicator = memo(function SpeakingIndicator({ color, active }: {
 // ─── Hop animation constants ─────────────────────────────────────────────────
 interface HopStep { x: number; y: number }
 /** Visual-only Spider run; never written to the engine or a saved game. */
-interface SpiderPounceEvent { id: number; pid: string; angleDeg: number }
+interface SpiderPounceEvent { id: number; pid: string; angleDeg: number; cell: readonly [number, number] }
 /** Mount-only watchdog; replaced by the normal watchdog on animationstart. */
 const SPIDER_POUNCE_MOUNT_FAILSAFE_MS = 2500;
 // Premium cubic-bezier easing: snappy ease-out-quart for lateral movement
@@ -2750,8 +2751,8 @@ const PawnToken = memo(function PawnToken({
   // custom properties can never be missing while the animation exists.
   const spiderHoldStyle = spiderPounce
     ? ({
-        '--spider-hold-from-x': `${MAGIC_SPIDER_TEMP_CELL[1] + 0.5}px`,
-        '--spider-hold-from-y': `${MAGIC_SPIDER_TEMP_CELL[0] + 0.5}px`,
+        '--spider-hold-from-x': `${spiderPounce.cell[1] + 0.5}px`,
+        '--spider-hold-from-y': `${spiderPounce.cell[0] + 0.5}px`,
         '--spider-hold-to-x': `${finalX}px`,
         '--spider-hold-to-y': `${finalY}px`,
       } as React.CSSProperties)
@@ -3577,7 +3578,7 @@ type MagicSwitchSwapLift = (
  * and does not overlap a pawn or another enabled item; the existing "never on
  * a pawn or another item" rules run in the same gate -> dice -> switch order.
  */
-function setupMagicTools(game: E.GameState, tools: MagicToolFlags, newMatch = false): E.GameState {
+function setupMagicTools(game: E.GameState, tools: MagicToolFlags, newMatch = false, spiderCell?: readonly [number, number]): E.GameState {
   // Occupied track cells (pawns). Placement/repair must never overlap them.
   const occupiedPawnCells: [number, number][] = [];
   for (const p of game.pieces) {
@@ -3593,14 +3594,15 @@ function setupMagicTools(game: E.GameState, tools: MagicToolFlags, newMatch = fa
   let magicGate: E.GameState['magicGate'];
   if (tools.gate) {
     const savedDice = tools.dice ? game.magicDice ?? [] : [];
+    const blockedForGate = spiderCell ? [...savedDice, { cell: spiderCell }] : savedDice;
     // A new gate has no previous cell to exclude from relocation candidates.
     magicGate = game.magicGate ?? (newMatch
-      ? relocateMagicGate({ cell: [-1, -1] }, game.pieces, null, savedDice)
-      : createMagicGatePlacementSafe(game.pieces, savedDice));
+      ? relocateMagicGate({ cell: [-1, -1] }, game.pieces, null, blockedForGate, spiderCell)
+      : createMagicGatePlacementSafe(game.pieces, blockedForGate, spiderCell));
     const gateKey = cellKey(magicGate.cell);
     const onPawn = pawnKeys.has(gateKey);
     const onDie = savedDice.some(d => cellKey(d.cell) === gateKey);
-    if (onPawn || onDie) magicGate = createMagicGatePlacementSafe(game.pieces, savedDice);
+    if (onPawn || onDie) magicGate = createMagicGatePlacementSafe(game.pieces, blockedForGate, spiderCell);
   }
 
   // Magic dice: keep saved valid dice when they don't overlap pawns / gate /
@@ -3623,7 +3625,8 @@ function setupMagicTools(game: E.GameState, tools: MagicToolFlags, newMatch = fa
       magicDice = createMagicDicePlacements([
         ...(magicGate ? [magicGate.cell] : []),
         ...occupiedPawnCells,
-      ]);
+        ...(spiderCell ? [spiderCell] : []),
+      ], spiderCell);
     }
   }
 
@@ -3634,6 +3637,7 @@ function setupMagicTools(game: E.GameState, tools: MagicToolFlags, newMatch = fa
     const blockedItems = [
       ...(magicGate ? [magicGate.cell] : []),
       ...(magicDice ?? []).map(d => d.cell),
+      ...(spiderCell ? [spiderCell] : []),
     ];
     const switchOverlapsItem = game.magicSwitch && blockedItems.some(
       cell => cellKey(cell) === cellKey(game.magicSwitch!.cell),
@@ -3743,6 +3747,7 @@ interface BoardSVGProps {
   hiddenMagicKind?: 'normal' | 'red' | null;
   /** Match-level visual gate for the temporary Spider decoration. */
   magicMode: boolean;
+  spiderCell: readonly [number, number] | null;
   /** One ordinary arrival currently playing the visual-only Spider pounce. */
   spiderPounce: SpiderPounceEvent | null;
   onSpiderPounceDone: (id: number) => void;
@@ -4065,7 +4070,7 @@ const BoardSVG = memo(function BoardSVG({
   onDzSparkleStep,
   boardStyle, paused, splatSoundMuted, captureSpeakPulse,
   escapeMarkers, onEscapeMarkerDone,
-  hiddenMagicKind, magicMode, spiderPounce, onSpiderPounceDone, onSpiderPounceStart, spiderAlertSide, magicDiceOn, magicGateOn, magicSwitchOn, switchLanding, switchTargets, switchTargetsFading, switchOrbitBackLayerRef,
+  hiddenMagicKind, magicMode, spiderCell, spiderPounce, onSpiderPounceDone, onSpiderPounceStart, spiderAlertSide, magicDiceOn, magicGateOn, magicSwitchOn, switchLanding, switchTargets, switchTargetsFading, switchOrbitBackLayerRef,
   onSwitchPawnPhaseController, onSwitchSwapLift, onSwitchMarkerHandoffController,
   gateSwallow, gateArrival, onGateSwallowDone, onGateArrivalDone, gatePhase,
 }: BoardSVGProps) {
@@ -5851,11 +5856,11 @@ const BoardSVG = memo(function BoardSVG({
       {/* Temporary visual-only Spider: below every existing tool and pawn,
           pointer-transparent, and completely unmounted when Magic Mode is off.
           `alertSide` is the visual-only awareness pose (never engine state). */}
-      {magicMode && <MagicSpiderMarker pounceActive={spiderPounce !== null} alertSide={spiderAlertSide} />}
+      {magicMode && spiderCell && <MagicSpiderMarker cell={spiderCell} pounceActive={spiderPounce !== null} alertSide={spiderAlertSide} />}
       {magicMode && spiderPounce && (
         <MagicSpiderPounceActor
-          x={MAGIC_SPIDER_TEMP_CELL[1] + 0.5}
-          y={MAGIC_SPIDER_TEMP_CELL[0] + 0.5}
+          x={spiderPounce.cell[1] + 0.5}
+          y={spiderPounce.cell[0] + 0.5}
           angleDeg={spiderPounce.angleDeg}
         />
       )}
@@ -6429,14 +6434,31 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     () => E.resolvePlayerSlots(config.players, config.humanColor, config.excludedColor),
     [config.players, config.humanColor, config.excludedColor],
   );
-  const initialGame = useMemo(() => {
+  const [initialMatch] = useState(() => {
     const normalized = initialSnapshot?.game
       ? E.normalizeGameState(initialSnapshot.game, playerSlots)
       : E.createGame(config.players, config.rule === 'quick' ? 2 : 4, playerSlots);
-    if (!config.magicMode) return normalized;
-    return setupMagicTools(normalized, magicTools, !initialSnapshot?.game);
-  }, [initialSnapshot, config.players, config.rule, config.magicMode, magicTools, playerSlots]);
-  const [game, setGame]             = useState<E.GameState>(() => initialGame);
+    if (!config.magicMode) return { game: normalized, spider: null };
+    const savedSpider = magicTools.spider && isValidMagicSpiderPlacement(initialSnapshot?.magicSpider)
+      ? initialSnapshot.magicSpider : undefined;
+    // For a restore, preserve existing tools and reserve the chosen Spider cell
+    // before missing tools are repaired. New matches choose after tool setup.
+    const restoredSpider = initialSnapshot && magicTools.spider
+      ? chooseMagicSpiderPlacement({
+          ...normalized,
+          magicDice: magicTools.dice ? normalized.magicDice : undefined,
+          magicGate: magicTools.gate ? normalized.magicGate : undefined,
+          magicSwitch: magicTools.switch ? normalized.magicSwitch : undefined,
+        }, true, savedSpider)
+      : null;
+    const game = setupMagicTools(normalized, magicTools, !initialSnapshot?.game, restoredSpider?.cell);
+    const spider = restoredSpider ?? (magicTools.spider ? chooseMagicSpiderPlacement(game, false) : null);
+    return { game, spider };
+  });
+  const [game, setGame]             = useState<E.GameState>(() => initialMatch.game);
+  const [spider, setSpider] = useState<MagicSpiderPlacement | null>(() => initialMatch.spider);
+  const spiderCell = spider?.cell ?? null;
+  const spiderNeighbors = useMemo(() => spiderCell ? spiderTrackNeighbors(spiderCell) : null, [spiderCell]);
   const [rolling, setRolling]       = useState(false);
   const [animDice, setAnimDice]     = useState(() => initialSnapshot?.game.dice || 1);
   const [justLanded, setJustLanded] = useState(false);
@@ -6913,7 +6935,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     // reachable on a real board) keeps the tile where it is.
     const previousSwitch = resolution.state.magicSwitch;
     const relocatedSwitch = previousSwitch
-      ? relocateMagicSwitchAfterSwap(resolution.state, previousSwitch.cell)
+      ? relocateMagicSwitchAfterSwap(resolution.state, previousSwitch.cell, Math.random, spiderCell ?? undefined)
       : null;
     const committed = relocatedSwitch
       ? { ...resolution.state, magicSwitch: relocatedSwitch }
@@ -6949,7 +6971,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
         return next;
       });
     }
-  }, []);
+  }, [spiderCell]);
 
   const finishMagicSwitchSwap = useCallback((runId: number) => {
     const run = switchSwapRunRef.current;
@@ -7199,8 +7221,10 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   }, []);
 
   const recomputeSpiderAlert = useCallback(
-    (pieces: readonly E.Piece[]) => applySpiderAlert(scanSpiderAlertCells(pieces), pieces),
-    [applySpiderAlert],
+    (pieces: readonly E.Piece[]) => {
+      if (spiderNeighbors) applySpiderAlert(scanSpiderAlertCells(pieces, spiderNeighbors), pieces);
+    },
+    [applySpiderAlert, spiderNeighbors],
   );
 
   // Arrival side of the two detection cells. A layout effect so the reaction
@@ -7208,12 +7232,12 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   // happens in onLastHop). Runs once per committed piece change; the body is
   // a no-op unless a pawn actually stopped on one of the two cells.
   useLayoutEffect(() => {
-    if (!magicSpiderOn) {
+    if (!magicSpiderOn || !spiderNeighbors) {
       spiderAlertPrevRef.current = null;
       setSpiderAlertSide(null);
       return;
     }
-    const occ = scanSpiderAlertCells(game.pieces);
+    const occ = scanSpiderAlertCells(game.pieces, spiderNeighbors);
     const prev = spiderAlertPrevRef.current;
     spiderAlertPrevRef.current = occ;
     if (prev) {
@@ -7224,7 +7248,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       if (occ.right.some(id => !prev.right.includes(id))) clock.right = ++clock.n;
     }
     applySpiderAlert(occ, game.pieces);
-  }, [magicSpiderOn, game.pieces, applySpiderAlert]);
+  }, [magicSpiderOn, spiderNeighbors, game.pieces, applySpiderAlert]);
 
   // Gate teleport cues are fetched + decoded only while the gate tool is on.
   useEffect(() => {
@@ -7534,6 +7558,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       // A teleport whose gate has already begun to fade at its old cell must
       // persist its final state too — the pre-move gate cell on screen is
       // purely decorative by then.
+      ...(spider ? { magicSpider: spider } : {}),
       game: moveCommitRef.current?.teleported
         && (isAnimatingRef.current || gateFxRef.current || gateAwaitingArrivalRef.current)
         ? moveCommitRef.current.state
@@ -7544,7 +7569,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       stats: { moveCount, captureCounts, matchDurationMs: elapsedMs },
     };
     writeSavedGame(snapshot);
-  }, [diceSpeed, pawnSpeed, boardStyle, captureCounts, config, lastDice, moveCount, disableSavedGamePersistence]);
+  }, [diceSpeed, pawnSpeed, boardStyle, captureCounts, config, lastDice, moveCount, disableSavedGamePersistence, spider]);
 
   const handleSaveAndExit = useCallback(() => {
     if (!disableSavedGamePersistence) {
@@ -7828,7 +7853,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
           message: '',
         };
         const gateResult = applyMagicGatePostMove(redBase, redRawNext, {
-          pid, pFrom, pTo: rawToRel, magicMode: magicGateOn,
+          pid, pFrom, pTo: rawToRel, magicMode: magicGateOn, spiderCell: spiderCell ?? undefined,
           forcedMoveEarnedExtra: forcedMove?.earnedExtra ?? false,
         });
         if (gateResult.teleported && gateResult.toRel !== null) {
@@ -7839,7 +7864,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
             pid,
             pFrom: gateResult.fromRel ?? rawToRel,
             pTo,
-            magicMode: magicDiceOn,
+            magicMode: magicDiceOn, spiderCell: spiderCell ?? undefined,
           }));
           steps = buildBackwardHopPath(ps, fromRel, rawToRel);
         } else {
@@ -7848,7 +7873,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
             pid,
             pFrom: redResult.fromRel,
             pTo: redResult.toRel,
-            magicMode: magicDiceOn,
+            magicMode: magicDiceOn, spiderCell: spiderCell ?? undefined,
           }));
           pTo = redResult.toRel;
           animationToRel = pTo;
@@ -7878,7 +7903,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
         // six-streak), whether the gate fired or not.
         if (magicGateOn || magicDiceOn) {
           const gateResult = applyMagicGatePostMove(currentGame, rawNext, {
-            pid, pFrom, pTo: rawPTo, magicMode: magicGateOn,
+            pid, pFrom, pTo: rawPTo, magicMode: magicGateOn, spiderCell: spiderCell ?? undefined,
             forcedMoveEarnedExtra: forcedMove?.earnedExtra ?? false,
           });
           teleported = gateResult.teleported;
@@ -7889,12 +7914,12 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
               pid,
               pFrom: gateResult.fromRel ?? rawPTo,
               pTo,
-              magicMode: magicDiceOn,
+              magicMode: magicDiceOn, spiderCell: spiderCell ?? undefined,
             }));
           } else {
             const resolved = resolveMagicForcedMove(currentGame, rawNext, forcedMove?.earnedExtra);
             ({ state: nextState, magicValue } = applyMagicPostMove(currentGame, resolved, {
-              pid, pFrom, pTo: rawPTo, magicMode: magicDiceOn,
+              pid, pFrom, pTo: rawPTo, magicMode: magicDiceOn, spiderCell: spiderCell ?? undefined,
             }));
           }
         } else {
@@ -7908,7 +7933,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
         // today's direct landing seam with no gate work at all.
         if (magicGateOn || magicDiceOn) {
           const gateResult = applyMagicGatePostMove(currentGame, rawNext, {
-            pid, pFrom, pTo: rawPTo, magicMode: magicGateOn,
+            pid, pFrom, pTo: rawPTo, magicMode: magicGateOn, spiderCell: spiderCell ?? undefined,
           });
           teleported = gateResult.teleported;
           if (teleported && gateResult.toRel !== null) {
@@ -7918,11 +7943,11 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
               pid,
               pFrom: gateResult.fromRel ?? rawPTo,
               pTo,
-              magicMode: magicDiceOn,
+              magicMode: magicDiceOn, spiderCell: spiderCell ?? undefined,
             }));
           } else {
             ({ state: nextState, magicValue } = applyMagicPostMove(currentGame, rawNext, {
-              pid, pFrom, pTo: rawPTo, magicMode: magicDiceOn,
+              pid, pFrom, pTo: rawPTo, magicMode: magicDiceOn, spiderCell: spiderCell ?? undefined,
             }));
           }
         } else {
@@ -7994,8 +8019,9 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       magicSpiderOn && !forcedMove && !magicForcedNow && !teleported
       && magicValue === null && !switchLandingForMove && steps.length > 0
       && spiderLandingCell !== null
-      && spiderLandingCell[0] === MAGIC_SPIDER_TEMP_CELL[0]
-      && spiderLandingCell[1] === MAGIC_SPIDER_TEMP_CELL[1];
+      && spiderCell !== null
+      && spiderLandingCell[0] === spiderCell[0]
+      && spiderLandingCell[1] === spiderCell[1];
     // ── The eating rule (gameplay, not visuals) ──────────────────────────────
     // The mover's committed destination becomes its OWN yard: relPos -1, the
     // engine's existing yard representation, written as a pure state rewrite
@@ -8026,7 +8052,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       const angleDeg = (dx === 0 && dy === 0)
         ? 0
         : Math.round(((Math.atan2(dy, dx) * 180) / Math.PI) - 180);
-      return { id: moveSeq, pid, angleDeg };
+      return { id: moveSeq, pid, angleDeg, cell: spiderCell! };
     })();
 
     // ── Magic gate teleport: the two visual anchors ───────────────────────────
@@ -8490,12 +8516,12 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     // attention glides across instead of relaxing in between (State E). A
     // teleport masks the departure only — its destination appears a beat later
     // with the arrival dressing, so it is never pre-claimed.
-    if (magicSpiderOn) {
-      const spiderDepartSide = spiderAlertSideOfCell(E.getGridPos(ps, pFrom));
+    if (magicSpiderOn && spiderNeighbors) {
+      const spiderDepartSide = spiderAlertSideOfCell(E.getGridPos(ps, pFrom), spiderNeighbors);
       if (spiderDepartSide) {
         const spiderLandSide = teleported
           ? null
-          : spiderAlertSideOfCell(E.getGridPos(ps, pTo));
+          : spiderAlertSideOfCell(E.getGridPos(ps, pTo), spiderNeighbors);
         spiderAlertMaskRef.current = { side: spiderDepartSide, pieces: currentGame.pieces };
         if (spiderLandSide && spiderLandSide !== spiderDepartSide) {
           const spiderClock = spiderAlertClockRef.current;
@@ -8521,7 +8547,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     // timer, so the saved snapshot already carries the final state (see
     // saveGameState) for the whole sequence.
     setPieceAnims(initAnims);
-  }, [clearMoveRecoveryTimer, clearGateArrivalTimer, pawnTiming.hopMs, isClassic, unlockMoveInteraction, spawnEscapeMarker, triggerMagicReveal, magicGateOn, magicDiceOn, magicSpiderOn, magicSwitchOn, runGateArrivalCascade, beginMagicSwitchLanding, recomputeSpiderAlert]); // stable — reads game/isAnimating via refs
+  }, [clearMoveRecoveryTimer, clearGateArrivalTimer, pawnTiming.hopMs, isClassic, unlockMoveInteraction, spawnEscapeMarker, triggerMagicReveal, magicGateOn, magicDiceOn, magicSpiderOn, spiderCell, spiderNeighbors, magicSwitchOn, runGateArrivalCascade, beginMagicSwitchLanding, recomputeSpiderAlert]); // stable — reads game/isAnimating via refs
 
   // ── Piece click ───────────────────────────────────────────────────────────
   // Non-movable pawns no longer swallow the tap — their onClick now calls here
@@ -8863,6 +8889,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     const freshGame = E.createGame(config.players, config.rule === 'quick' ? 2 : 4, playerSlots);
     const newGame = config.magicMode ? setupMagicTools(freshGame, magicTools, true) : freshGame;
     setGame(newGame);
+    setSpider(magicTools.spider ? chooseMagicSpiderPlacement(newGame, false) : null);
     dangerPiecesRef.current = getDangerSet(newGame.pieces, newGame.playerSlots);
     threatPairsRef.current = E.detectThreats(newGame.pieces);
     captureStreakRef.current = null;
@@ -9065,6 +9092,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
               onEscapeMarkerDone={removeEscapeMarker}
               hiddenMagicKind={magicRevealController.active?.kind ?? null}
               magicMode={magicSpiderOn}
+              spiderCell={spiderCell}
               spiderPounce={spiderPounce}
               onSpiderPounceDone={completeSpiderPounce}
               onSpiderPounceStart={startSpiderPounce}

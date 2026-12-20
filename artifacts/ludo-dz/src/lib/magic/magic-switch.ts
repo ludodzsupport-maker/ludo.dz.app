@@ -243,6 +243,7 @@ export function relocateMagicSwitchAfterSwap(
   state: Pick<GameState, "pieces" | "magicGate" | "magicDice">,
   previousCell: MagicSwitchCell,
   random: MagicSwitchRandomSource = Math.random,
+  spiderCell?: MagicSwitchCell,
 ): MagicSwitchPlacement | null {
   const blocked: MagicSwitchCell[] = [];
   for (const piece of state.pieces) {
@@ -250,6 +251,7 @@ export function relocateMagicSwitchAfterSwap(
     const cell = getGridPos(piece.player, piece.relPos);
     if (cell) blocked.push(cell);
   }
+  if (spiderCell) blocked.push(spiderCell);
   if (state.magicGate) blocked.push(state.magicGate.cell);
   for (const die of state.magicDice ?? []) blocked.push(die.cell);
   return pickMagicSwitchPlacement(random, blocked, previousCell);

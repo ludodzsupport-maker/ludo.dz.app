@@ -5,6 +5,7 @@ import { isValidMagicDicePlacements, type MagicForcedMove } from './magic/magic-
 import { isValidMagicGatePlacement } from './magic/magic-gate';
 import { isValidMagicSwitchPlacement } from './magic/magic-switch';
 import { isValidMagicToolFlags } from './magic/magic-tools';
+import { isValidMagicSpiderPlacement, type MagicSpiderPlacement } from './magic/magic-spider';
 import { SPEED_MIN, SPEED_MAX, type LegacyAnimSpeed } from './anim-speed';
 
 export const SAVED_GAME_STORAGE_KEY = 'ludo-dz:saved-game';
@@ -16,6 +17,8 @@ export interface SavedGameSnapshot {
   config: GameConfig;
   boardStyle?: BoardStyle;
   game: GameState;
+  /** Stationary Spider location; absent in older saves and when disabled. */
+  magicSpider?: MagicSpiderPlacement;
   lastDice: number[];
   /**
    * Legacy three-mode animation speed from pre-slider builds. Read-only:
@@ -113,6 +116,7 @@ export function validateSavedGameSnapshot(value: unknown): SavedGameSnapshot | n
   if (value.version !== SAVED_GAME_VERSION) return null;
   if (typeof value.savedAt !== 'string' || Number.isNaN(Date.parse(value.savedAt))) return null;
   if (!isValidGameConfig(value.config) || !isValidGameState(value.game)) return null;
+  if (value.magicSpider !== undefined && !isValidMagicSpiderPlacement(value.magicSpider)) return null;
   if (value.boardStyle !== undefined && value.boardStyle !== 'neon' && value.boardStyle !== 'classic' && value.boardStyle !== 'dz' && value.boardStyle !== 'normal' && value.boardStyle !== 'flag') return null;
   if (!Array.isArray(value.lastDice) || !value.lastDice.every(die => Number.isInteger(die))) return null;
   // Speed fields: accept the new continuous sliders (0–100), the retired

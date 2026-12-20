@@ -1,32 +1,22 @@
 import { memo, useRef, type CSSProperties } from 'react';
 import './magic-spider-alert.css';
+import { spiderTrackNeighbors } from '../../lib/magic/magic-spider';
 
-// Temporary visual-only decoration. This is deliberately not match state: the
-// cell is a regular, non-safe, non-start track square and no placement logic
-// reads or writes it.
-export const MAGIC_SPIDER_TEMP_CELL = [6, 11] as const;
-
-// ─── Awareness (visual-only hunting instinct) ────────────────────────────────
-// The two horizontally adjacent cells the Spider notices a pawn on. "left" and
-// "right" are SCREEN sides: the board SVG places column 0 at the left edge, so
-// the left detection cell is column − 1 and the right one is column + 1. The
-// resting artwork already faces −X (left), so watching the left cell needs no
-// turn at all — only the right cell turns the body.
+// The two connected track neighbors; the names preserve the existing priority
+// clock (previous / next), rather than describing screen directions.
 export type SpiderAlertSide = 'left' | 'right';
 
 export function spiderAlertSideOfCell(
   cell: readonly [number, number] | null | undefined,
+  neighbors: ReturnType<typeof spiderTrackNeighbors>,
 ): SpiderAlertSide | null {
-  if (!cell || cell[0] !== MAGIC_SPIDER_TEMP_CELL[0]) return null;
-  if (cell[1] === MAGIC_SPIDER_TEMP_CELL[1] - 1) return 'left';
-  if (cell[1] === MAGIC_SPIDER_TEMP_CELL[1] + 1) return 'right';
+  if (!cell) return null;
+  const [previous, next] = neighbors;
+  if (cell[0] === previous[0] && cell[1] === previous[1]) return 'left';
+  if (cell[0] === next[0] && cell[1] === next[1]) return 'right';
   return null;
 }
 
-/** Body turn per side (deg, SVG/CSS clockwise). Rest faces left → 0. */
-const ALERT_TURN: Record<SpiderAlertSide, number> = { left: 0, right: 180 };
-/** Exclamation-mark anchor (viewBox units) — above the head on each side. */
-const ALERT_MARK_X: Record<SpiderAlertSide, number> = { left: 39.5, right: 60.5 };
 const ALERT_MARK_Y = 14;
 /** Subtle "perk": the alert posture reads a few percent larger than rest. */
 const ALERT_BODY_SCALE = 1.045;
@@ -114,16 +104,18 @@ function SpiderAlertMark() {
  */
 export const MagicSpider = memo(function MagicSpider({
   alertSide,
+  alertAngle = 0,
 }: {
   alertSide?: SpiderAlertSide | null;
+  alertAngle?: number;
 }) {
   // `undefined` = setup-list icon path: byte-identical legacy markup.
   const alertMode = alertSide !== undefined;
   const alert = alertMode && alertSide !== null;
   // The mark keeps its last real side across an attack suppression so it never
   // slides back to a default while it is hidden.
-  const lastSideRef = useRef<SpiderAlertSide>('left');
-  if (alertSide != null) lastSideRef.current = alertSide;
+  const lastAngleRef = useRef(0);
+  if (alertSide != null) lastAngleRef.current = alertAngle;
 
   const frontClass = alertMode ? 'msa-frontleg' : undefined;
   const frontStyle: CSSProperties | undefined = alertMode
@@ -131,13 +123,13 @@ export const MagicSpider = memo(function MagicSpider({
     : undefined;
   const bodyStyle: CSSProperties | undefined = alertMode
     ? {
-        transform: `rotate(${alert && alertSide ? ALERT_TURN[alertSide] : 0}deg)`
+        transform: `rotate(${alert && alertSide ? alertAngle : 0}deg)`
           + ` scale(${alert ? ALERT_BODY_SCALE : 1})`,
       }
     : undefined;
   const markStyle: CSSProperties | undefined = alertMode
     ? {
-        transform: `translate(${ALERT_MARK_X[alertSide ?? lastSideRef.current]}px, ${ALERT_MARK_Y}px)`
+        transform: `translate(${50 - 10.5 * Math.cos((alertSide != null ? alertAngle : lastAngleRef.current) * Math.PI / 180)}px, ${ALERT_MARK_Y}px)`
           + ` scale(${alert ? 1 : 0})`,
         opacity: alert ? 1 : 0,
       }
@@ -199,14 +191,20 @@ export const MagicSpider = memo(function MagicSpider({
 
 /** One-cell, pointer-transparent board marker; the same artwork as the list icon. */
 export const MagicSpiderMarker = memo(function MagicSpiderMarker({
+  cell,
   pounceActive = false,
   alertSide = null,
 }: {
+  cell: readonly [number, number];
   pounceActive?: boolean;
   /** Which adjacent cell the Spider is watching; null = resting (State A/D). */
   alertSide?: SpiderAlertSide | null;
 }) {
-  const [row, column] = MAGIC_SPIDER_TEMP_CELL;
+  const [row, column] = cell;
+  const neighbor = alertSide ? spiderTrackNeighbors(cell)[alertSide === 'left' ? 0 : 1] : null;
+  const turn = neighbor ? Math.atan2(neighbor[0] - row, neighbor[1] - column) * 180 / Math.PI - 180 : 0;
+  const alertAngle = ((turn + 540) % 360) - 180 || 0;
+  const facingAngle = alertAngle === -180 ? 180 : alertAngle;
   // State F — the attack owns the board: the pose relaxes and the mark drops
   // the instant the pounce mounts, and when it ends the pose re-establishes
   // from the current detection-cell state (no re-derivation needed here: the
@@ -217,7 +215,7 @@ export const MagicSpiderMarker = memo(function MagicSpiderMarker({
       overflow="visible" pointerEvents="none" aria-hidden="true"
       className={pounceActive ? 'magic-spider-resting-handoff' : undefined}
       data-spider-resting={pounceActive ? 'handoff' : undefined}>
-      <MagicSpider alertSide={effectiveSide} />
+      <MagicSpider alertSide={effectiveSide} alertAngle={facingAngle} />
     </svg>
   );
 });

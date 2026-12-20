@@ -84,9 +84,13 @@ export function rollMagicDieValue(): MagicDieFace {
  */
 export function createMagicDicePlacements(
   blockedCells: readonly (readonly [number, number])[] = [],
+  reservedCell?: readonly [number, number],
 ): readonly MagicDiePlacement[] {
   const blocked = new Set(blockedCells.map(magicGateCellKey));
-  const free = magicDieEligibleCells().filter(cell => !blocked.has(magicGateCellKey(cell)));
+  const eligible = reservedCell
+    ? magicDieEligibleCells().filter(cell => magicGateCellKey(cell) !== magicGateCellKey(reservedCell))
+    : magicDieEligibleCells();
+  const free = eligible.filter(cell => !blocked.has(magicGateCellKey(cell)));
   // Hard rule: never place on a blocked cell (gate / pawn / item).
   // Defensive fallback (should never happen on a real board): relax only when
   // there are literally not two free cells left, keeping the gate out first.
@@ -95,9 +99,9 @@ export function createMagicDicePlacements(
     : (() => {
         const gateKey = blockedCells.length > 0 ? magicGateCellKey(blockedCells[0]) : null;
         const withoutGate = gateKey
-          ? magicDieEligibleCells().filter(c => magicGateCellKey(c) !== gateKey)
-          : [...magicDieEligibleCells()];
-        return withoutGate.length >= 2 ? withoutGate : [...magicDieEligibleCells()];
+          ? eligible.filter(c => magicGateCellKey(c) !== gateKey)
+          : [...eligible];
+        return withoutGate.length >= 2 ? withoutGate : [...eligible];
       })();
   const normalIndex = Math.floor(Math.random() * source.length);
   const [normalCell] = source.splice(normalIndex, 1);
