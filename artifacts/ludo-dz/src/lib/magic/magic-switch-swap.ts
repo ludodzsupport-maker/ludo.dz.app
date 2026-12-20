@@ -127,9 +127,23 @@ export function resolveMagicSwitchSwap(
     }
   });
 
-  // Turn resolution, byte-identical to doMove's own rule, evaluated with the
-  // roll that produced this landing (not the already-cleared base.dice).
-  const forfeit = landingDice === 6 && base.consecutiveSixes >= 3;
+  // Turn resolution — anchored at the MOVER, re-evaluated with the roll that
+  // produced this landing (not the already-cleared base.dice).
+  //
+  // `base` is the COMMITTED result of doMove (or the gate / forced-move
+  // equivalent): whenever the ordinary landing earned no extra turn,
+  // `base.activePlayer` has ALREADY been advanced to the next player. Every
+  // decision here must therefore anchor at the mover — exactly how
+  // applyMagicGatePostMove anchors at prevState.activePlayer — so the swap
+  // advances the turn exactly once instead of skipping that next player.
+  //
+  // A third consecutive six has ALREADY forfeited inside doMove (which also
+  // reset the streak), so the forfeit is recognised as "the roll was a 6 and
+  // the landing nevertheless passed the turn". The magic-forced move caps its
+  // carried streak below the forfeit edge, so a voided magic 6 — which passes
+  // the turn the same way — reaches the same outcome it always had.
+  const landingPassed = base.activePlayer !== mover.player;
+  const forfeit = landingDice === 6 && landingPassed;
   const extraTurn = (landingDice === 6 || capture.captured) && !forfeit;
 
   const pieces: Piece[] = capture.pieces;
@@ -138,11 +152,11 @@ export function resolveMagicSwitchSwap(
     .every((piece) => piece.relPos === FINISHED_POS);
 
   const won = moverFinished && !base.winner;
-  const message = capture.captured
-    ? '🎯 Capturé !'
-    : forfeit
-      ? '3 fois 6 — tour forfait'
-      : base.message;
+  // Status text is unchanged from before the turn-anchor correction: a
+  // capture says so, and a genuine third-six forfeit already carries its
+  // text in base.message (doMove/the gate wrote it when the forfeit
+  // happened), so the outcome text is identical in every reachable case.
+  const message = capture.captured ? '🎯 Capturé !' : base.message;
 
   const state: GameState = won
     ? {
@@ -160,11 +174,22 @@ export function resolveMagicSwitchSwap(
         ...base,
         pieces,
         // Same shape as an ordinary landing: keep the turn when it was earned,
-        // otherwise hand it on exactly as doMove does.
+        // otherwise hand it on exactly once.
         ...(extraTurn
-          ? { dice: 0, diceRolled: false, movable: [], phase: 'rolling' as const }
+          ? // Earned (a 6, or the swap's own capture): the mover keeps the
+            // turn explicitly — never by inheriting base.activePlayer, which
+            // is already the next player whenever the landing earned nothing.
+            {
+              activePlayer: mover.player,
+              dice: 0,
+              diceRolled: false,
+              movable: [],
+              phase: 'rolling' as const,
+            }
           : {
-              activePlayer: nextPlayer(pieces, base.activePlayer, base.playerSlots),
+              activePlayer: landingPassed
+                ? base.activePlayer // the landing already passed — keep its decision
+                : nextPlayer(pieces, mover.player, base.playerSlots), // kept by the landing — pass it on once
               dice: 0,
               diceRolled: false,
               movable: [],
