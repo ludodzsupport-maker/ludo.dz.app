@@ -20,16 +20,19 @@ const samples = seconds => new Float64Array(Math.round(seconds * SR));
 // makes a soft spectral shelf; it has no narrow shell/metal resonances.
 function addBand(dst, at, duration, level, lowHz, highHz, {
   attack = 0.0005, decay = duration * 0.34, tailFade = 0.002,
-  envelope = null, peakAt = null, forcePeak = false,
+  envelope = null,
 } = {}) {
   const start = Math.max(0, Math.round(at * SR));
   const count = Math.min(Math.round(duration * SR), dst.length - start);
   if (count <= 0) return;
-  const aHi = 1 - Math.exp(-TAU * highHz / SR);
-  const aLo = 1 - Math.exp(-TAU * lowHz / SR);
   const shaped = new Float64Array(count);
   let hi = 0, lo = 0, energy = 0;
   for (let i = 0; i < count; i++) {
+    const u = i / Math.max(1, count - 1);
+    const low = typeof lowHz === 'function' ? lowHz(u) : lowHz;
+    const high = typeof highHz === 'function' ? highHz(u) : highHz;
+    const aHi = 1 - Math.exp(-TAU * high / SR);
+    const aLo = 1 - Math.exp(-TAU * low / SR);
     const white = rand() * 2 - 1;
     hi += aHi * (white - hi);
     lo += aLo * (white - lo);
@@ -37,40 +40,59 @@ function addBand(dst, at, duration, level, lowHz, highHz, {
     energy += shaped[i] * shaped[i];
   }
   const rms = Math.sqrt(energy / count) || 1;
-  const anchor = peakAt === null ? -1 : clamp(Math.round((peakAt - at) * SR), 0, count - 1);
   for (let i = 0; i < count; i++) {
     const t = i / SR;
     const edgeIn = Math.min(1, t / attack);
     const edgeOut = Math.min(1, (duration - t) / tailFade);
     let env = edgeIn * edgeOut * Math.exp(-t / decay);
     if (envelope) env *= envelope(t, duration);
-    let value = shaped[i] / rms;
-    // A reproducible, very short broadband fracture apex. Neighboring noise
-    // remains intact, so this reads as a crack transient, not a lone click.
-    if (forcePeak && i === anchor) value = value < 0 ? -1 : 1;
-    dst[start + i] += level * env * value;
+    dst[start + i] += level * env * shaped[i] / rms;
+  }
+}
+
+function addMaterialSnap(dst, peakSec, level, modes, pre = 0.0036, post = 0.018) {
+  // A compact, deliberately inharmonic material impulse: several short,
+  // heavily damped partials share one smooth apex. The tiny noise grains around
+  // it provide fracture detail, so the coherent body never reads as a beep.
+  const start = Math.max(0, Math.round((peakSec - pre) * SR));
+  const end = Math.min(dst.length, Math.round((peakSec + post) * SR));
+  const norm = modes.reduce((sum, [, weight]) => sum + weight, 0) || 1;
+  for (let i = start; i < end; i++) {
+    const t = i / SR - peakSec;
+    const env = t < 0
+      ? Math.exp(-0.5 * (t / (pre * 0.58)) ** 2)
+      : Math.exp(-t / post) * Math.exp(-0.5 * (t / (post * 0.76)) ** 2);
+    let body = 0;
+    for (const [hz, weight, phase = 0] of modes) {
+      body += weight * Math.cos(TAU * hz * t + phase);
+    }
+    dst[i] += level * env * body / norm;
   }
 }
 
 function addVocalInflection(dst, at, duration, level, f0Start, f0End) {
   const start = Math.round(at * SR), count = Math.min(Math.round(duration * SR), dst.length - start);
   let phase = rand() * TAU;
-  const jitter = 0.012;
   for (let i = 0; i < count; i++) {
     const t = i / SR, u = t / duration;
-    const edge = Math.min(1, t / 0.007, (duration - t) / 0.022);
-    const env = Math.max(0, edge) * Math.exp(-t / 0.075);
-    const f0 = f0Start * (f0End / f0Start) ** u * (1 + jitter * Math.sin(TAU * 19 * t + 0.4));
+    const edge = Math.min(1, t / 0.006, (duration - t) / 0.017);
+    const syllable = Math.sin(Math.PI * u) ** 0.45;
+    const env = Math.max(0, edge) * syllable * Math.exp(-t / 0.11);
+    // A quick curious lift that relaxes before the end, with tiny organic
+    // flutter rather than a steady oscillator sweep.
+    const arc = Math.sin(Math.PI * u * 0.82);
+    const f0 = f0Start * (f0End / f0Start) ** u
+      * (1 + 0.008 * Math.sin(TAU * 17 * t + 0.4) + 0.035 * arc * (1 - u));
     phase += TAU * f0 / SR;
-    // A deliberately soft, vowel-like glottal spectrum with broad formant
-    // weighting. It is a tiny nonverbal character inflection, not a beep.
     let voiced = 0;
-    for (let h = 1; h <= 7; h++) {
+    for (let h = 1; h <= 9; h++) {
       const f = h * f0;
-      const formant = 0.85 * Math.exp(-0.5 * ((f - 620) / 430) ** 2)
-        + 0.52 * Math.exp(-0.5 * ((f - 1420) / 660) ** 2)
-        + 0.16 * Math.exp(-0.5 * ((f - 2550) / 900) ** 2);
-      voiced += formant * Math.sin(h * phase + 0.09 * h * h) / h;
+      const formant1 = 610 + 170 * Math.sin(Math.PI * u * 0.85);
+      const formant2 = 1450 + 260 * Math.sin(Math.PI * u);
+      const formant = 0.92 * Math.exp(-0.5 * ((f - formant1) / 470) ** 2)
+        + 0.48 * Math.exp(-0.5 * ((f - formant2) / 720) ** 2)
+        + 0.14 * Math.exp(-0.5 * ((f - 2780) / 1050) ** 2);
+      voiced += formant * Math.sin(h * phase + 0.07 * h * h) / h ** 0.92;
     }
     dst[start + i] += level * env * voiced;
   }
@@ -90,119 +112,159 @@ function addRoundedPop(dst, at, level, duration = 0.036) {
 
 function renderAlert() {
   const x = samples(0.19);
-  // Soft little "bup" followed by a rounded, upward nonverbal discovery
-  // inflection and a smaller pop accent: curious, not a metallic tick.
-  addRoundedPop(x, 0.001, 0.48, 0.041);
-  addBand(x, 0.008, 0.025, 0.065, 240, 720, { attack: 0.001, decay: 0.009, tailFade: 0.003 });
-  addVocalInflection(x, 0.043, 0.105, 0.105, 355, 535);
-  addBand(x, 0.050, 0.055, 0.027, 760, 2050, { attack: 0.003, decay: 0.028, tailFade: 0.006 });
-  addRoundedPop(x, 0.119, 0.19, 0.024);
+  // A tiny, breath-softened "pup? pip" discovery: warm body first, then a
+  // nimble two-part vocal lift and a restrained closing lip-pop. The shape is
+  // intentionally asymmetric so it feels like a creature noticing prey.
+  addRoundedPop(x, 0.001, 0.43, 0.044);
+  addBand(x, 0.004, 0.040, 0.068, 210, 840, {
+    attack: 0.0012, decay: 0.014, tailFade: 0.004,
+    envelope: t => 0.72 + 0.28 * Math.exp(-t / 0.006),
+  });
+  addBand(x, 0.020, 0.105, 0.024, 1200, 3650, {
+    attack: 0.012, decay: 0.052, tailFade: 0.014,
+    envelope: t => 0.45 + 0.55 * Math.sin(Math.PI * t / 0.105) ** 2,
+  });
+  addVocalInflection(x, 0.027, 0.073, 0.115, 340, 595);
+  addVocalInflection(x, 0.086, 0.057, 0.060, 525, 410);
+  addRoundedPop(x, 0.125, 0.135, 0.026);
   return x;
 }
 
 function renderPounce() {
   const x = samples(0.29);
-  // Accelerating close-up paw/rubber movement: three soft friction flutters,
-  // weighted toward contact. Broad bands avoid the airy hiss of a whoosh.
-  addBand(x, 0.0005, 0.040, 0.115, 230, 1050, {
-    attack: 0.001, decay: 0.023, tailFade: 0.004,
-    envelope: (t) => 0.52 + 0.48 * (t / 0.040),
+  // Three rapidly closing rubbery leg scrapes, each narrower and brighter than
+  // the last; moving filter edges create approach without a stock airy whoosh.
+  addBand(x, 0.0005, 0.039, 0.13,
+    u => 185 + 125 * u, u => 950 + 1180 * u, {
+      attack: 0.001, decay: 0.030, tailFade: 0.004,
+      envelope: t => (0.48 + 0.52 * t / 0.039) * (0.78 + 0.22 * Math.cos(TAU * 8 * t)),
+    });
+  addBand(x, 0.011, 0.027, 0.075,
+    u => 300 + 250 * u, u => 1500 + 1750 * u, {
+      attack: 0.0008, decay: 0.017, tailFade: 0.003,
+      envelope: t => 0.50 + 0.50 * t / 0.027,
+    });
+  addBand(x, 0.023, 0.018, 0.056, 430, 3650, {
+    attack: 0.0005, decay: 0.009, tailFade: 0.0025,
+    envelope: t => 0.70 + 0.30 * Math.sin(Math.PI * t / 0.018),
   });
-  addBand(x, 0.009, 0.033, 0.052, 680, 2350, {
-    attack: 0.001, decay: 0.016, tailFade: 0.003,
-    envelope: (t) => 0.45 + 0.55 * (t / 0.033),
-  });
-  addBand(x, 0.021, 0.025, 0.042, 310, 1520, { attack: 0.001, decay: 0.013, tailFade: 0.003 });
-  // Exact accepted timing: the dominant padded grip transient peaks at
-  // 38.6 ms, matching the current Web Audio scheduling offset.
+
+  // Soft, low-Q paw-and-pawn material snap. The nonharmonic body modes share
+  // one broad physical apex at the accepted 38.6 ms animation offset; no
+  // single-sample spike or narrow ringing is used.
   const gripAt = 0.0386;
-  addBand(x, gripAt - 0.009, 0.041, 0.48, 105, 620, {
-    attack: 0.0085, decay: 0.018, tailFade: 0.006,
-    envelope: (t, d) => Math.exp(-0.5 * ((t - 0.009) / 0.0058) ** 2),
-    peakAt: gripAt, forcePeak: true,
+  addMaterialSnap(x, gripAt, 0.70, [
+    [145, 0.24], [238, 0.28], [385, 0.25], [625, 0.17], [1010, 0.11], [1760, 0.055],
+  ], 0.0042, 0.016);
+  addBand(x, gripAt - 0.006, 0.031, 0.22, 120, 760, {
+    attack: 0.004, decay: 0.013, tailFade: 0.005,
+    envelope: t => Math.exp(-0.5 * ((t - 0.006) / 0.005) ** 2),
   });
-  addBand(x, gripAt - 0.006, 0.030, 0.43, 360, 1760, {
-    attack: 0.0055, decay: 0.011, tailFade: 0.004,
-    envelope: (t) => Math.exp(-0.5 * ((t - 0.006) / 0.0045) ** 2),
-    peakAt: gripAt, forcePeak: true,
+  addBand(x, gripAt - 0.0035, 0.024, 0.13, 650, 3600, {
+    attack: 0.0025, decay: 0.007, tailFade: 0.003,
+    envelope: t => Math.exp(-0.5 * ((t - 0.0035) / 0.0035) ** 2),
   });
-  addBand(x, gripAt - 0.003, 0.022, 0.12, 1250, 4200, {
-    attack: 0.0025, decay: 0.006, tailFade: 0.003,
-    envelope: (t) => Math.exp(-0.5 * ((t - 0.003) / 0.003) ** 2),
-    peakAt: gripAt, forcePeak: true,
+  addBand(x, 0.040, 0.083, 0.18, 125, 640, {
+    attack: 0.002, decay: 0.029, tailFade: 0.009,
+    envelope: t => 0.72 + 0.28 * Math.exp(-t / 0.010),
   });
-  // Small padded settling pull after the catch; no long boing or debris tail.
-  addBand(x, 0.083, 0.115, 0.11, 125, 560, { attack: 0.004, decay: 0.046, tailFade: 0.010 });
-  addBand(x, 0.091, 0.082, 0.045, 340, 1180, { attack: 0.003, decay: 0.030, tailFade: 0.008 });
+  // Tacky spring-back, then a short lower, slower settling wobble: elasticity
+  // from changing friction density, not a hollow boing or pitched drop.
+  addBand(x, 0.066, 0.125, 0.15,
+    u => 270 - 115 * u, u => 1020 - 390 * u, {
+      attack: 0.003, decay: 0.052, tailFade: 0.012,
+      envelope: (t, d) => Math.exp(-t / 0.062)
+        * (0.76 + 0.24 * Math.cos(TAU * (15 * t - 23 * t * t))),
+    });
+  addBand(x, 0.073, 0.092, 0.053, 820, 2450, {
+    attack: 0.002, decay: 0.029, tailFade: 0.008,
+    envelope: t => Math.exp(-t / 0.036) * (0.7 + 0.3 * Math.cos(TAU * 12 * t)),
+  });
   return x;
 }
 
 function addFractureCluster(dst, start, end, count, strength) {
   for (let i = 0; i < count; i++) {
-    const u = (i + 0.20 + rand() * 0.60) / count;
+    const u = (i + 0.12 + rand() * 0.76) / count;
     const at = start + u * (end - start);
-    const duration = 0.0022 + rand() * 0.0085;
-    const energyShape = Math.exp(-u * 1.65) * (0.58 + rand() * 0.62);
-    const low = 280 + rand() * 1500;
-    const high = Math.min(6900, low + 850 + rand() * 2600);
-    addBand(dst, at, duration, strength * energyShape, low, high, {
-      attack: 0.00018 + rand() * 0.0007,
-      decay: duration * (0.20 + rand() * 0.24),
-      tailFade: 0.0012,
+    const duration = 0.0026 + rand() * 0.010;
+    const energyShape = Math.exp(-u * 1.48) * (0.52 + rand() * 0.72);
+    const low = 210 + rand() * 1160;
+    const high = Math.min(6100, low + 1150 + rand() * 2650);
+    const grain = strength * energyShape;
+    // Each splinter has a meaty, short-lived core plus a smaller brittle edge.
+    // Their slightly offset envelopes make a crunch cluster, not white-noise
+    // pips or a repeated identical click.
+    addBand(dst, at, duration, grain * 0.72, low, Math.min(high, 1850 + rand() * 550), {
+      attack: 0.00024 + rand() * 0.00075,
+      decay: duration * (0.26 + rand() * 0.28),
+      tailFade: 0.0016,
+      envelope: t => 0.70 + 0.30 * Math.exp(-t / (duration * 0.12)),
     });
+    addBand(dst, at + 0.00025, duration * (0.55 + rand() * 0.25), grain * 0.46,
+      Math.max(760, low * 0.88), high, {
+        attack: 0.00020 + rand() * 0.00055,
+        decay: duration * (0.13 + rand() * 0.20),
+        tailFade: 0.0011,
+      });
   }
 }
 
 function renderBite() {
   const x = samples(0.40);
-  // Dry jaw compression: rounded 150–900 Hz pressure with a dense, short
-  // midrange crush bed. It has no resonant shell modes or wet mouth sounds.
-  addBand(x, 0.000, 0.105, 0.31, 110, 700, {
-    attack: 0.00035, decay: 0.044, tailFade: 0.008,
-    envelope: (t) => 0.72 + 0.28 * Math.exp(-t / 0.012),
+  // Bite-through is built as pressure, fracture, crush and release: a compact
+  // bark of brittle outer shell over a dense, dry crumbly body. The low layer
+  // carries on small speakers; restrained upper grit gives the bite its edge.
+  addBand(x, 0.000, 0.175, 0.235, 105, 640, {
+    attack: 0.0005, decay: 0.071, tailFade: 0.012,
+    envelope: t => 0.72 + 0.28 * Math.exp(-t / 0.014),
   });
-  addBand(x, 0.001, 0.205, 0.16, 360, 1850, {
-    attack: 0.0005, decay: 0.090, tailFade: 0.012,
-    envelope: (t) => 0.77 + 0.23 * Math.exp(-t / 0.018),
+  addBand(x, 0.002, 0.245, 0.155, 310, 1640, {
+    attack: 0.0007, decay: 0.105, tailFade: 0.016,
+    envelope: t => 0.68 + 0.32 * Math.exp(-t / 0.020),
   });
-  addBand(x, 0.003, 0.164, 0.085, 1000, 4400, {
-    attack: 0.00045, decay: 0.055, tailFade: 0.010,
-    envelope: (t) => 0.78 + 0.22 * Math.exp(-t / 0.014),
+  addBand(x, 0.003, 0.125, 0.058, 920, 3400, {
+    attack: 0.0008, decay: 0.047, tailFade: 0.012,
+    envelope: t => 0.68 + 0.32 * Math.exp(-t / 0.012),
   });
 
-  // Main fracture envelope ramps into one broad, crunchy crack. The forced
-  // apex is at 8.3 ms because the existing attack scheduler already accounts
-  // for that offset; the audio integration stays untouched.
+  // Broad, highly damped inharmonic modes make a single believable material
+  // fracture, centered exactly on the existing 8.3 ms scheduler compensation.
+  // This replaces the old one-sample peak with a smooth, composite snap.
   const crackAt = 0.0083;
-  addBand(x, 0.001, 0.027, 0.62, 430, 2300, {
-    attack: 0.0073, decay: 0.0065, tailFade: 0.004,
-    envelope: (t) => Math.exp(-0.5 * ((t - 0.0073) / 0.0022) ** 2),
-    peakAt: crackAt, forcePeak: true,
+  // Bright-but-soft fracture modes stay in the midrange where small speakers
+  // reproduce a crisp snap; low frequencies are supplied by the separate body
+  // layer. This avoids the phase lag and hollow ring of a low shell resonance.
+  addMaterialSnap(x, crackAt, 1.30, [
+    [380, 0.12], [610, 0.20], [930, 0.24], [1430, 0.22],
+    [2190, 0.17], [3280, 0.11], [4720, 0.055],
+  ], 0.0045, 0.004);
+  addBand(x, 0.0021, 0.019, 0.16, 480, 3050, {
+    attack: 0.002, decay: 0.009, tailFade: 0.003,
+    envelope: t => Math.exp(-0.5 * ((t - 0.0062) / 0.0025) ** 2),
   });
-  addBand(x, 0.002, 0.025, 0.39, 1500, 5700, {
-    attack: 0.0063, decay: 0.0048, tailFade: 0.003,
-    envelope: (t) => Math.exp(-0.5 * ((t - 0.0063) / 0.0019) ** 2),
-    peakAt: crackAt, forcePeak: true,
-  });
-  addBand(x, 0.003, 0.028, 0.30, 130, 560, {
-    attack: 0.0053, decay: 0.010, tailFade: 0.004,
-    envelope: (t) => Math.exp(-0.5 * ((t - 0.0053) / 0.0031) ** 2),
-    peakAt: crackAt, forcePeak: true,
+  addBand(x, 0.0028, 0.017, 0.11, 1650, 5400, {
+    attack: 0.0017, decay: 0.006, tailFade: 0.0025,
+    envelope: t => Math.exp(-0.5 * ((t - 0.0055) / 0.0021) ** 2),
   });
 
-  // Crunch is a continuous, pressure-shaped granular bed with four irregular
-  // fracture clusters. Each grain is broadband and very short; no grain rings
-  // on its own, so the mass reads as one biscuit/resin pawn breaking apart.
-  addBand(x, 0.014, 0.270, 0.10, 420, 2700, {
-    attack: 0.001, decay: 0.108, tailFade: 0.018,
-    envelope: (t) => 0.64 + 0.36 * Math.sin(Math.PI * Math.min(1, t / 0.27)) ** 2,
+  // A continuous crushed-grain bed supplies density; shaped micro-fractures
+  // split into staggered core and edge layers, then get finer and softer as the
+  // pawn comes apart. Irregular timing/brightness prevents a repeated rattle.
+  addBand(x, 0.014, 0.282, 0.180, 330, 2850, {
+    attack: 0.0012, decay: 0.128, tailFade: 0.022,
+    envelope: t => 0.58 + 0.42 * Math.sin(Math.PI * Math.min(1, t / 0.282)) ** 2,
   });
-  addFractureCluster(x, 0.012, 0.072, 12, 0.18);
-  addFractureCluster(x, 0.062, 0.155, 18, 0.15);
-  addFractureCluster(x, 0.145, 0.245, 15, 0.11);
-  addFractureCluster(x, 0.238, 0.335, 10, 0.065);
-  // A tight, dry fragment falloff; the last few soft ticks die into the fade.
-  addFractureCluster(x, 0.315, 0.365, 5, 0.035);
+  addBand(x, 0.025, 0.224, 0.082, 170, 720, {
+    attack: 0.002, decay: 0.092, tailFade: 0.018,
+    envelope: t => (0.65 + 0.35 * Math.cos(TAU * (10 * t - 13 * t * t)))
+      * (0.78 + 0.22 * Math.exp(-t / 0.02)),
+  });
+  addFractureCluster(x, 0.014, 0.078, 13, 0.178);
+  addFractureCluster(x, 0.061, 0.158, 21, 0.159);
+  addFractureCluster(x, 0.142, 0.247, 20, 0.121);
+  addFractureCluster(x, 0.229, 0.337, 16, 0.077);
+  addFractureCluster(x, 0.316, 0.374, 7, 0.039);
   return x;
 }
 
