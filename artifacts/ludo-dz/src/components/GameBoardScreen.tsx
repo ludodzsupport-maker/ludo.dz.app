@@ -2030,6 +2030,7 @@ const SpeakingIndicator = memo(function SpeakingIndicator({ color, active }: {
 interface HopStep { x: number; y: number }
 /** Visual-only Spider run; never written to the engine or a saved game. */
 interface SpiderPounceEvent { id: number; pid: string; angleDeg: number; cell: readonly [number, number] }
+type SpiderTeleportPhase = 'arriving' | 'attacking' | 'complete';
 /** Mount-only watchdog; replaced by the normal watchdog on animationstart. */
 const SPIDER_POUNCE_MOUNT_FAILSAFE_MS = 2500;
 // Premium cubic-bezier easing: snappy ease-out-quart for lateral movement
@@ -2212,7 +2213,7 @@ const PawnToken = memo(function PawnToken({
   onLastHopLand, onDefeatArrived, onTeleportArrivalEnd, isClassic, isDz, isNormal, isFlag, onStepLand, onDustStep, onDzSparkleStep,
   stackScale, showSafeStar, paused, speakPulse, threatRole, escapeMarkerId, onEscapeMarkerDone,
   teleport, magicSwitchPhaseEnabled, onMagicSwitchPawnPhaseController, onMagicSwitchSwapLift,
-  spiderPounce, onSpiderPounceDone, onSpiderPounceStart,
+  spiderPounce, spiderArrivalHold, onSpiderPounceDone, onSpiderPounceStart,
 }: {
   pid: string; player: number;
   finalX: number; finalY: number;
@@ -2245,8 +2246,9 @@ const PawnToken = memo(function PawnToken({
   onMagicSwitchPawnPhaseController: (pid: string, handler: MagicSwitchPhaseHandler | null) => void;
   /** Step 4: registers this pawn's swap-lift write channel (null on unmount). */
   onMagicSwitchSwapLift: (pid: string, lift: MagicSwitchPawnLift | null) => void;
-  /** Only the ordinary arrival on the Spider cell receives this temporary class. */
+  /** Eligible Spider arrivals receive this temporary prey/attack class. */
   spiderPounce: SpiderPounceEvent | null;
+  spiderArrivalHold: SpiderPounceEvent | null;
   onSpiderPounceDone: (id: number) => void;
   onSpiderPounceStart: (id: number) => void;
 }) {
@@ -2749,10 +2751,11 @@ const PawnToken = memo(function PawnToken({
   // fade-back restores the pawn in its yard and releasing the class changes
   // nothing. Both endpoints are supplied together with the class, so the
   // custom properties can never be missing while the animation exists.
-  const spiderHoldStyle = spiderPounce
+  const spiderVisualHold = spiderPounce ?? spiderArrivalHold;
+  const spiderHoldStyle = spiderVisualHold
     ? ({
-        '--spider-hold-from-x': `${spiderPounce.cell[1] + 0.5}px`,
-        '--spider-hold-from-y': `${spiderPounce.cell[0] + 0.5}px`,
+        '--spider-hold-from-x': `${spiderVisualHold.cell[1] + 0.5}px`,
+        '--spider-hold-from-y': `${spiderVisualHold.cell[0] + 0.5}px`,
         '--spider-hold-to-x': `${finalX}px`,
         '--spider-hold-to-y': `${finalY}px`,
       } as React.CSSProperties)
@@ -2765,7 +2768,7 @@ const PawnToken = memo(function PawnToken({
       initial={{ x: finalX, y: finalY }}
       data-magic-switch-pid={MAGIC_SWITCH_TIMING_ENABLED ? pid : undefined}
       onClick={() => onPieceClick(pid)}
-      className={spiderPounce ? 'magic-spider-hold' : undefined}
+      className={spiderPounce ? 'magic-spider-hold' : spiderArrivalHold ? 'magic-spider-arrival-hold' : undefined}
       style={{
         cursor: isMovable ? 'pointer' : 'default',
         willChange: 'transform',
@@ -3748,8 +3751,9 @@ interface BoardSVGProps {
   /** Match-level visual gate for the temporary Spider decoration. */
   magicMode: boolean;
   spiderCell: readonly [number, number] | null;
-  /** One ordinary arrival currently playing the visual-only Spider pounce. */
+  /** One eligible arrival currently playing the visual-only Spider pounce. */
   spiderPounce: SpiderPounceEvent | null;
+  spiderArrivalHold: SpiderPounceEvent | null;
   onSpiderPounceDone: (id: number) => void;
   onSpiderPounceStart: (id: number) => void;
   /**
@@ -4070,7 +4074,7 @@ const BoardSVG = memo(function BoardSVG({
   onDzSparkleStep,
   boardStyle, paused, splatSoundMuted, captureSpeakPulse,
   escapeMarkers, onEscapeMarkerDone,
-  hiddenMagicKind, magicMode, spiderCell, spiderPounce, onSpiderPounceDone, onSpiderPounceStart, spiderAlertSide, magicDiceOn, magicGateOn, magicSwitchOn, switchLanding, switchTargets, switchTargetsFading, switchOrbitBackLayerRef,
+  hiddenMagicKind, magicMode, spiderCell, spiderPounce, spiderArrivalHold, onSpiderPounceDone, onSpiderPounceStart, spiderAlertSide, magicDiceOn, magicGateOn, magicSwitchOn, switchLanding, switchTargets, switchTargetsFading, switchOrbitBackLayerRef,
   onSwitchPawnPhaseController, onSwitchSwapLift, onSwitchMarkerHandoffController,
   gateSwallow, gateArrival, onGateSwallowDone, onGateArrivalDone, gatePhase,
 }: BoardSVGProps) {
@@ -6028,6 +6032,7 @@ const BoardSVG = memo(function BoardSVG({
             onEscapeMarkerDone={onEscapeMarkerDone}
             teleport={anim.teleport}
             spiderPounce={spiderPounce?.pid === pid ? spiderPounce : null}
+            spiderArrivalHold={spiderArrivalHold?.pid === pid ? spiderArrivalHold : null}
             onSpiderPounceDone={onSpiderPounceDone}
             onSpiderPounceStart={onSpiderPounceStart}
           />
@@ -6048,7 +6053,7 @@ const BoardSVG = memo(function BoardSVG({
   // One shared style element covers Neon's separate SVG layers as well as the
   // single-SVG themes. It unmounts on the pawn's animationend, leaving no CSS
   // animation, fill, timer, or effect-owned node behind at rest.
-  const spiderPounceStyle = spiderPounce ? (
+  const spiderPounceStyle = spiderPounce || spiderArrivalHold ? (
     <style data-spider-pounce-style="active">{MAGIC_SPIDER_POUNCE_CSS}</style>
   ) : null;
 
@@ -6553,6 +6558,14 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   // Two visual-only commits (start/end), never a per-frame React state write.
   // This record is deliberately absent from GameState and saved snapshots.
   const [spiderPounce, setSpiderPounce] = useState<SpiderPounceEvent | null>(null);
+  // A teleported Spider prey is logically in its yard immediately, but this
+  // visual-only hold keeps it at the exit through the existing arrival beat.
+  const [spiderArrivalHold, setSpiderArrivalHold] = useState<SpiderPounceEvent | null>(null);
+  // Teleport-specific visual lifecycle. It survives the Neon pause's movement
+  // sequence invalidation, but is replaced on a new move so old callbacks can
+  // never resume or clear a newer Spider arrival.
+  const spiderTeleportPhaseRef = useRef<{ id: number; phase: SpiderTeleportPhase } | null>(null);
+  const spiderTeleportResumeIdRef = useRef<number | null>(null);
   const spiderPounceFallbackRef = useRef<number | null>(null);
   const spiderPounceRunRef = useRef<{ id: number; started: boolean } | null>(null);
   // Track the run synchronously so a late event from an older pawn cannot
@@ -6565,6 +6578,10 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     spiderPounceRunRef.current = null;
   }
   const completeSpiderPounce = useCallback((id: number) => {
+    if (spiderTeleportPhaseRef.current?.id === id
+      && spiderTeleportPhaseRef.current.phase === 'attacking') {
+      spiderTeleportPhaseRef.current.phase = 'complete';
+    }
     setSpiderPounce(current => current?.id === id ? null : current);
   }, []);
   const clearSpiderPounceFallback = useCallback(() => {
@@ -7794,6 +7811,9 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     isAnimatingRef.current = true;
     // A new move owns the visual layer. This also cancels an older pounce if
     // a very fast player starts another move before its 1.5 s tail has ended.
+    spiderTeleportPhaseRef.current = null;
+    spiderTeleportResumeIdRef.current = null;
+    setSpiderArrivalHold(null);
     if (magicSpiderOn) setSpiderPounce(null);
 
     const currentGame = forcedMove?.preState ?? gameRef.current;
@@ -7999,29 +8019,31 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
         }
       : null;
 
-    // Spider stage: ordinary dice arrivals only. Teleport, Switch, forced/red
-    // moves and magic-die landings keep their existing choreography untouched.
-    // The effect starts in finishMoveVisuals, on the same physical last-hop
-    // callback that already resolves every ordinary landing.
+    // Spider eligibility uses the actual resolved endpoint (including a gate
+    // exit). Ordinary dice keeps its established rule; the two magic-die forced
+    // movement kinds and a teleport exit are the only additional paths.
     const spiderLandingCell = E.getGridPos(ps, pTo);
     // Reduced motion skips this decoration completely. The app-wide reduced
     // rule also shortens the existing hop, so attaching even a fade here could
     // start before the pawn's outer SVG group reaches its final cell.
     const spiderReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    // ONE shared eligibility test — and it IS the eating rule, not a visual
-    // gate: a pawn that actually STOPS (never merely passes over) on the
-    // Spider cell in an ordinary dice move is broken. Every special path stays
-    // excluded exactly as before — teleport, Switch, forced/red moves and
-    // magic-die landings — and reduced motion is deliberately NOT part of
-    // this: accessibility only skips the decoration below, never the gameplay
-    // consequence.
-    const spiderEligibleLanding =
-      magicSpiderOn && !forcedMove && !magicForcedNow && !teleported
-      && magicValue === null && !switchLandingForMove && steps.length > 0
-      && spiderLandingCell !== null
+    // Passing over never qualifies: compare only the actual post-resolution
+    // destination. Keep Switch excluded, preserve ordinary-dice eligibility,
+    // and add only white/red magic forced moves plus Teleport exits.
+    const arrivedOnSpiderCell = spiderLandingCell !== null
       && spiderCell !== null
       && spiderLandingCell[0] === spiderCell[0]
       && spiderLandingCell[1] === spiderCell[1];
+    const ordinarySpiderArrival = !forcedMove && !magicForcedNow && !teleported
+      && magicValue === null;
+    const magicDieSpiderArrival = !!forcedMove && !!magicForcedNow
+      && magicForcedNow.pawnId === pid
+      && (magicForcedNow.kind === 'normal' || magicForcedNow.kind === 'red')
+      && !teleported && magicValue === null;
+    const teleportSpiderArrival = teleported;
+    const spiderEligibleLanding = magicSpiderOn && !switchLandingForMove
+      && steps.length > 0 && arrivedOnSpiderCell
+      && (ordinarySpiderArrival || magicDieSpiderArrival || teleportSpiderArrival);
     // ── The eating rule (gameplay, not visuals) ──────────────────────────────
     // The mover's committed destination becomes its OWN yard: relPos -1, the
     // engine's existing yard representation, written as a pure state rewrite
@@ -8041,9 +8063,10 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
         ),
       };
     }
-    // The attack itself: visual only, and the one part reduced motion skips.
-    const spiderPounceForMove: SpiderPounceEvent | null = (() => {
-      if (!spiderEligibleLanding || spiderReducedMotion) return null;
+    // The attack itself is visual only. Reduced motion skips the pounce, but
+    // keeps the exit-position hold until the existing reduced arrival fade ends.
+    const spiderArrivalEvent: SpiderPounceEvent | null = (() => {
+      if (!spiderEligibleLanding) return null;
       const last = steps[steps.length - 1];
       const prev = steps.length >= 2 ? steps[steps.length - 2] : { x: startX, y: startY };
       const dx = prev.x - last.x;
@@ -8054,8 +8077,13 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
         : Math.round(((Math.atan2(dy, dx) * 180) / Math.PI) - 180);
       return { id: moveSeq, pid, angleDeg, cell: spiderCell! };
     })();
+    const spiderPounceForMove = spiderReducedMotion ? null : spiderArrivalEvent;
+    const spiderTeleportHoldForMove = teleported ? spiderArrivalEvent : null;
+    if (spiderTeleportHoldForMove) {
+      spiderTeleportPhaseRef.current = { id: moveSeq, phase: 'arriving' };
+    }
 
-    // ── Magic gate teleport: the two visual anchors ───────────────────────────
+    // ── Magic gate teleport: the two visual anchors ─────────────────────────
     // The gate's cell BEFORE it swallows (prevState) and the pawn's final
     // landing cell (nextState) — both already decided by the pure post-move
     // seam above, so the animation never has to re-roll anything.
@@ -8120,7 +8148,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     const finishMoveVisuals = () => {
       visualsDone = true;
       // Visual only: no engine write, capture, turn, sound, voice, or busy lock.
-      if (spiderPounceForMove) setSpiderPounce(spiderPounceForMove);
+      if (spiderPounceForMove && !teleported) setSpiderPounce(spiderPounceForMove);
       // Magic gate teleport — the arrival dressing. The pawn is standing on
       // its destination by now: one flash at the landing cell, the pawn
       // scaling up from nothing, the gate's relocation cascade, and only then
@@ -8128,6 +8156,11 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       // the pawn has arrived).
       if (teleported) {
         const arrival = { x: arrivalX, y: arrivalY };
+        const spiderPhase = spiderTeleportPhaseRef.current;
+        const resumeSpiderArrival = spiderTeleportHoldForMove !== null
+          && spiderPhase?.id === moveSeq
+          && spiderPhase.phase === 'arriving';
+        if (resumeSpiderArrival) setSpiderArrivalHold(spiderTeleportHoldForMove);
         gateFxRef.current = true;
         gateAwaitingArrivalRef.current = false;
         setGateSwallow(null);
@@ -8151,6 +8184,21 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
           ? { pid: capturedPid, player: capturedP.player, index: capturedP.index }
           : null;
         if (switchLandingForMove) pendingSwitchArrivalRef.current = moveSeq;
+        const spiderArrivalComplete = resumeSpiderArrival
+          ? () => {
+              const phase = spiderTeleportPhaseRef.current;
+              if (phase?.id !== moveSeq || phase.phase !== 'arriving') return;
+              // Only this Spider arrival receives a one-shot continuation token
+              // when the Neon pause invalidates its ordinary movement sequence.
+              const resumedSpiderArrival = spiderTeleportResumeIdRef.current === moveSeq;
+              if (moveSequenceRef.current !== moveSeq && !resumedSpiderArrival) return;
+              if (resumedSpiderArrival) spiderTeleportResumeIdRef.current = null;
+              phase.phase = 'attacking';
+              setSpiderArrivalHold(null);
+              if (spiderPounceForMove) setSpiderPounce(spiderPounceForMove);
+            }
+          : undefined;
+        // Keep the existing Switch arrival callback and its guard unchanged.
         const onTeleportArrivalEnd = switchLandingForMove
           ? () => {
               if (pendingSwitchArrivalRef.current !== moveSeq) return;
@@ -8162,7 +8210,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
                 switchLandingForMove.position,
               );
             }
-          : undefined;
+          : spiderArrivalComplete;
         setPieceAnims(prev => ({
           ...prev,
           ...(defeatTarget
@@ -8460,6 +8508,8 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       if (!resolvedCommitted) commitResolvedMove();
       if (!visualsDone) finishMoveVisuals();
       setPieceAnims({});
+      setSpiderArrivalHold(null);
+      setSpiderPounce(null);
       setHomeImpact(null);
       unlockMoveInteraction();
     }, recoveryMs);
@@ -8828,7 +8878,17 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       setShockwave(null);
       setHomeImpact(null);
       setHomeFinishVFX(null);
+      const spiderTeleportPhase = spiderTeleportPhaseRef.current;
+      if (spiderTeleportPhase?.phase === 'arriving') {
+        spiderTeleportResumeIdRef.current = spiderTeleportPhase.id;
+      } else if (spiderTeleportPhase?.phase === 'attacking') {
+        // The attack has already started; resume the authoritative yard state
+        // without replaying the Spider or keeping the pawn held at the exit.
+        spiderTeleportPhase.phase = 'complete';
+        spiderTeleportResumeIdRef.current = null;
+      }
       setSpiderPounce(null);
+      setSpiderArrivalHold(null);
       hopBurstLayerRef.current?.clear();
       // Teleport FX must not run behind the modal: stop the pending arrival and
       // drop the flashes. The gate is left at rest; on close the move is
@@ -9094,6 +9154,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
               magicMode={magicSpiderOn}
               spiderCell={spiderCell}
               spiderPounce={spiderPounce}
+              spiderArrivalHold={spiderArrivalHold}
               onSpiderPounceDone={completeSpiderPounce}
               onSpiderPounceStart={startSpiderPounce}
               spiderAlertSide={spiderAlertSide}
