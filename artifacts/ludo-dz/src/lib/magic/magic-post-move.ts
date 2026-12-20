@@ -52,6 +52,8 @@ export interface MagicPostMoveContext {
   pTo: number;
   /** The game config's Magic Mode flag. False → byte-for-byte inert. */
   magicMode: boolean;
+  /** Cell reserved by the active Spider for marker placement only. */
+  spiderCell?: readonly [number, number];
   /**
    * Present only when this move is the execution of a pending magic forced move
    * (4A normal / 4B red). Carries the rule-3/4 (a) flag: the landing move had
@@ -92,6 +94,7 @@ function relocateMagicDie(
   destRel: number | null,
   gateCell?: readonly [number, number],
   switchCell?: readonly [number, number],
+  spiderCell?: readonly [number, number],
 ): readonly MagicDiePlacement[] {
   const target = placements.find(d => d.kind === kind);
   if (!target) return placements;
@@ -103,6 +106,7 @@ function relocateMagicDie(
   }
   if (gateCell) hardBlocked.add(cellKey(gateCell));
   if (switchCell) hardBlocked.add(cellKey(switchCell));
+  if (spiderCell) hardBlocked.add(cellKey(spiderCell));
   for (const p of pieces) {
     if (p.relPos < 0 || p.relPos >= TRACK_SIZE) continue;
     const cell = getGridPos(p.player, p.relPos);
@@ -231,6 +235,7 @@ export function applyMagicGatePostMove(
     nextState.magicSwitch
       ? [...(nextState.magicDice ?? []), nextState.magicSwitch]
       : nextState.magicDice ?? [],
+    ctx.spiderCell,
   );
 
   // Reapply turn rules for the actual landing cell. The gate itself never
@@ -539,7 +544,7 @@ export function applyMagicPostMove(
   if (nextChain > MAX_MAGIC_CHAIN) {
     const placements = nextState.magicDice ?? prevState.magicDice;
     const magicDice = relocateMagicDie(
-      placements ?? [], kind, nextState.pieces, mover, ctx.pFrom, null, nextState.magicGate?.cell, nextState.magicSwitch?.cell,
+      placements ?? [], kind, nextState.pieces, mover, ctx.pFrom, null, nextState.magicGate?.cell, nextState.magicSwitch?.cell, ctx.spiderCell,
     );
     return { state: { ...nextState, magicDice }, magicValue: null };
   }
@@ -561,6 +566,7 @@ export function applyMagicPostMove(
     destRel >= 0 && destRel < TRACK_SIZE ? destRel : null,
     nextState.magicGate?.cell,
     nextState.magicSwitch?.cell,
+    ctx.spiderCell,
   );
   const magicForced: MagicForcedMove = {
     pawnId: ctx.pid,
