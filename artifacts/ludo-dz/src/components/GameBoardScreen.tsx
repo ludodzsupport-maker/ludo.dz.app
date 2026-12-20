@@ -89,6 +89,11 @@ import {
   playIconTap,
   playMagicGateSwallow,
   playMagicGateTeleport,
+  preloadMagicSpiderSfx,
+  playMagicSpiderAlert,
+  playMagicSpiderPounce,
+  playMagicSpiderBite,
+  cancelMagicSpiderAttackSfx,
   playNeonClick,
   playNavBack,
   playNeonDiceRoll,
@@ -6600,11 +6605,18 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   }, [clearSpiderPounceFallback, completeSpiderPounce]);
   const startSpiderPounce = useCallback((id: number) => {
     const run = spiderPounceRunRef.current;
-    if (!run || run.id !== id) return;
+    if (!run || run.id !== id || run.started) return;
     run.started = true;
     // The compositor can deliver the first frame late on a busy device. Start
     // the normal watchdog from the actual animationstart, not from DOM mount.
     armSpiderPounceFallback(id, MAGIC_SPIDER_POUNCE_MS + 120);
+    if (!spiderSoundAllowedRef.current) return;
+    // Schedule from the CSS animationstart on the shared Web Audio clock, not
+    // with wall-clock timers. The pounce WAV's peak is 38.6 ms after its onset;
+    // the bite peak is 8.3 ms after onset. Those offsets place both impacts on
+    // the accepted 36% grip and 70% bite/break keyframes despite timer jitter.
+    playMagicSpiderPounce((MAGIC_SPIDER_POUNCE_MS * 0.36 - 38.6) / 1000);
+    playMagicSpiderBite((MAGIC_SPIDER_POUNCE_MS * 0.70 - 8.3) / 1000);
   }, [armSpiderPounceFallback]);
   // One in-flight Switch landing request. The overlay owns phase timing; the
   // target pawn is addressed through refs so phase changes never re-render this screen.
@@ -7168,6 +7180,9 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   const magicDiceOn = magicTools.dice;
   const magicGateOn = magicTools.gate;
   const magicSpiderOn = magicTools.spider === true;
+  const spiderSoundAllowed = magicSpiderOn && !showExitConfirm && !showSettings && !appHidden && game.winner === null;
+  const spiderSoundAllowedRef = useRef(spiderSoundAllowed);
+  spiderSoundAllowedRef.current = spiderSoundAllowed;
   // The pawn's animationend is the normal cleanup path. One active-only
   // watchdog releases the class/style if that event is interrupted. The mount
   // failsafe allows a busy compositor to deliver animationstart; that event
@@ -7190,6 +7205,18 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     );
     return clearSpiderPounceFallback;
   }, [spiderPounce, magicSpiderOn, armSpiderPounceFallback, clearSpiderPounceFallback]);
+
+  // Delayed attack cues are run-scoped. A pause, interruption, feature toggle,
+  // completed attack, or unmount cancels any not-yet-fired cue and fades any
+  // attack audio that is still audible; an old callback cannot survive recovery.
+  useEffect(() => {
+    if (!spiderPounce) return;
+    if (!spiderSoundAllowed) {
+      cancelMagicSpiderAttackSfx();
+      return;
+    }
+    return cancelMagicSpiderAttackSfx;
+  }, [spiderPounce?.id, spiderSoundAllowed]);
 
   // ── Spider awareness — visual-only hunting instinct (States B–E) ───────────
   // Event-driven by construction: the ONLY state this feature owns is which
@@ -7261,8 +7288,18 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       // A genuinely NEW pawn on a cell stamps that side as most recent.
       // Simultaneous swaps stamp left first, then right — deterministic.
       const clock = spiderAlertClockRef.current;
-      if (occ.left.some(id => !prev.left.includes(id))) clock.left = ++clock.n;
-      if (occ.right.some(id => !prev.right.includes(id))) clock.right = ++clock.n;
+      const newLeft = occ.left.some(id => !prev.left.includes(id));
+      const newRight = occ.right.some(id => !prev.right.includes(id));
+      if (newLeft) clock.left = ++clock.n;
+      if (newRight) clock.right = ++clock.n;
+      // Only a real rest→awareness transition makes the one-shot. Existing
+      // occupants merely changing the watched side do not chirp, and the null
+      // initial `prev` deliberately suppresses sounds on load/mount.
+      const wasResting = prev.left.length === 0 && prev.right.length === 0;
+      const isAlerting = occ.left.length > 0 || occ.right.length > 0;
+      if (wasResting && isAlerting && (newLeft || newRight) && spiderSoundAllowedRef.current) {
+        playMagicSpiderAlert();
+      }
     }
     applySpiderAlert(occ, game.pieces);
   }, [magicSpiderOn, spiderNeighbors, game.pieces, applySpiderAlert]);
@@ -7271,6 +7308,9 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   useEffect(() => {
     if (magicGateOn) preloadMagicGateSfx();
   }, [magicGateOn]);
+  useEffect(() => {
+    if (magicSpiderOn) preloadMagicSpiderSfx();
+  }, [magicSpiderOn]);
   // The gate cues stay silent while the board is paused (exit sheet, app in the
   // background) — the same contract as the Flag splat's soundMuted. Read through
   // a ref so the move callbacks always see the current value.
