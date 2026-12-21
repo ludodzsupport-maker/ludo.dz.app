@@ -165,7 +165,7 @@ export const SILK_FLIGHT = {
   MS_PER_DIST: 40,
   MS_MIN: 700,
   MS_MAX: 1000,
-  IMPACT_MS: 180,
+  IMPACT_MS: 220,
 } as const;
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
@@ -284,13 +284,20 @@ export function silkBuildFlight(from: readonly [number, number], to: readonly [n
   };
 }
 
-/** Impact squash-and-fade (u ∈ [0,1] over 180 ms), anchored at the contact point. */
+/**
+ * Impact (u ∈ [0,1] over IMPACT_MS), anchored at the contact point: the ball
+ * compresses naturally on the head, then opens outward while it hands over to
+ * the silk net unfolding on the pawn. The ball stays fully visible through the
+ * compression and only fades in the second half — after the net's strands are
+ * already emerging — so the projectile visibly becomes the net instead of
+ * disappearing before it.
+ */
 export function silkImpactAt(u: number, to: readonly [number, number], rFinal: number): {
   x: number; y: number; rx: number; ry: number; opacity: number;
 } {
   const uu = clamp01(u);
-  const sx = uu < 0.35 ? 1 + 0.16 * (uu / 0.35) : 1.16 - 0.11 * ((uu - 0.35) / 0.65);
-  const sy = uu < 0.35 ? 1 - 0.28 * (uu / 0.35) : 0.72 + 0.18 * ((uu - 0.35) / 0.65);
-  const opacity = uu < 0.25 ? 1 : 1 - Math.pow((uu - 0.25) / 0.75, 1.25);
+  const sx = uu < 0.45 ? 1 + 0.22 * (uu / 0.45) : 1.22 + 0.4 * ((uu - 0.45) / 0.55);
+  const sy = uu < 0.45 ? 1 - 0.34 * (uu / 0.45) : 0.66 - 0.14 * ((uu - 0.45) / 0.55);
+  const opacity = uu < 0.5 ? 1 : 1 - Math.pow((uu - 0.5) / 0.5, 1.2);
   return { x: to[0], y: to[1] - rFinal * sy, rx: rFinal * sx, ry: rFinal * sy, opacity };
 }

@@ -1,15 +1,23 @@
-// ─── Spider silk shot — deterministic target selection ───────────────────────
+// ─── Spider silk shot — random target selection ──────────────────────────────
 //
-// Visual-only: picks which pawn the Spider throws at. No RNG, no rule, no
-// engine write — the decision is a pure function of the committed board state,
-// so the same state always produces the same target.
+// Visual-only: picks which pawn the Spider throws at. No rule, no engine write.
+//
+// Selection is genuinely uniform random over the eligible INDIVIDUAL pawns:
+// every eligible pawn has exactly the same probability of being chosen, no
+// matter its distance from the Spider, its owner or its colour; distant pawns
+// are never excluded and the same pawn may be chosen on consecutive shots.
+// The draw happens ONCE per genuine activation (the caller builds one run per
+// shot), never per render.
+//
+// Randomness comes from an isolated lightweight PRNG (mulberry32) seeded once
+// at module load from the wall clock. It is a private stream: it never touches
+// the gameplay dice RNG, the AI RNG or Math.random(), so a silk shot can never
+// disturb any gameplay sequence.
 //
 // Valid targets are pawns standing on the SHARED MAIN TRACK (relPos 0…50):
 // home-base, home-column and finished pawns are not on the track the Spider
 // watches. A pawn sitting on the Spider's own cell is skipped (it belongs to
-// the pounce, not to the silk shot). Among the valid pawns the nearest one to
-// the Spider's cell wins (squared grid distance), with a stable tie-break on
-// (player, index) — never random.
+// the pounce, not to the silk shot).
 
 import { TRACK_SIZE, getGridPos, type GameState } from '../ludo-engine';
 
@@ -20,29 +28,41 @@ export interface MagicSpiderSilkTarget {
   readonly cell: readonly [number, number];
 }
 
-/** Deterministic nearest-main-track-pawn selection; null when none is valid. */
+// ── Isolated randomness source (mulberry32) ──────────────────────────────────
+// Seeded once per session from the wall clock only — no external RNG is
+// consumed, so gameplay streams are untouched. Visual-only decisions.
+let silkRngState = (Date.now() ^ 0x9e3779b9) >>> 0;
+
+/** Next float of the silk-only PRNG stream, uniform in [0, 1). */
+export function silkRandom(): number {
+  silkRngState = (silkRngState + 0x6d2b79f5) >>> 0;
+  let t = silkRngState;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+
+/**
+ * Uniform random selection among individual eligible main-track pawns; null
+ * when none is valid. Called exactly once per genuine silk activation.
+ */
 export function chooseMagicSpiderSilkTarget(
   state: GameState,
   spiderCell: readonly [number, number],
 ): MagicSpiderSilkTarget | null {
   const [sr, sc] = spiderCell;
-  let best: { player: number; index: number; cell: [number, number]; d: number } | null = null;
+  const eligible: MagicSpiderSilkTarget[] = [];
   for (const piece of state.pieces) {
     if (piece.relPos < 0 || piece.relPos >= TRACK_SIZE) continue;
     const cell = getGridPos(piece.player, piece.relPos);
     if (!cell) continue;
     const [r, c] = cell;
     if (r === sr && c === sc) continue;
-    const d = (r - sr) * (r - sr) + (c - sc) * (c - sc);
-    if (
-      best === null
-      || d < best.d
-      || (d === best.d && (piece.player < best.player || (piece.player === best.player && piece.index < best.index)))
-    ) {
-      best = { player: piece.player, index: piece.index, cell: [r, c], d };
-    }
+    eligible.push({ player: piece.player, index: piece.index, cell: [r, c] });
   }
-  return best ? { player: best.player, index: best.index, cell: best.cell } : null;
+  if (eligible.length === 0) return null;
+  const k = Math.min(eligible.length - 1, Math.floor(silkRandom() * eligible.length));
+  return eligible[k];
 }
 
 /**
