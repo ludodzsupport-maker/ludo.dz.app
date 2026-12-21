@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 import { motion, AnimatePresence, useReducedMotion, type MotionProps } from "framer-motion";
-import { RotateCcw, X, Check } from "lucide-react";
+import * as Dialog from "@radix-ui/react-dialog";
+import { ArrowRight, ChevronLeft, ChevronRight, RotateCcw, X, Check } from "lucide-react";
 import { playIconTap, playNavBack, playSelection, playStartPress, playToggleClick } from "../lib/sound-manager";
 import { supportsDvh } from "../lib/utils";
 import { readSavedGame, type SavedGameSnapshot } from "../lib/saved-game";
@@ -97,6 +98,8 @@ const T = {
     turnPassSub:    "Jouer les pions du partenaire après victoire",
     magicMode:      "Mode Magique",
     magicModeSub:   "Des objets utiles et des pièges apparaissent sur le plateau",
+    captureEffects: "Effets de capture",
+    captureOriginal: "Original",
     magicDice:      "Dés magiques",
     magicGate:      "Portail de téléportation",
     magicSwitch:    "Échange",
@@ -139,6 +142,8 @@ const T = {
     turnPassSub:    "تحريك قطع الشريك بعد إيصال كل قطعه للبيت",
     magicMode:      "الأدوات السحرية",
     magicModeSub:   "أدوات مفيدة ومعرقلة تظهر على البورد",
+    captureEffects: "تأثيرات الأكل",
+    captureOriginal: "الأصلي",
     magicDice:      "النرد السحري",
     magicGate:      "بوابة الانتقال",
     magicSwitch:    "التبديل",
@@ -577,6 +582,96 @@ function PawnSilhouette({ color, size = 10 }: { color: string; size?: number }) 
   );
 }
 
+// Setup UI only. This registry deliberately has no runtime effect or saved-game field.
+const CAPTURE_EFFECTS = ["original"] as const;
+type CaptureEffect = (typeof CAPTURE_EFFECTS)[number];
+
+/** A static capture mark composed from the existing menu pawn silhouette. */
+function CaptureEffectsIcon() {
+  return (
+    <span aria-hidden="true" className="flex items-end justify-center gap-0.5" dir="ltr">
+      <PawnSilhouette color="#e2e8f0" size={10}/>
+      <ArrowRight size={10} className="self-center text-white/70" strokeWidth={2}/>
+      <span className="opacity-45" style={{ transform: "rotate(28deg)", transformOrigin: "bottom center" }}>
+        <PawnSilhouette color="#e2e8f0" size={8}/>
+      </span>
+    </span>
+  );
+}
+
+function CaptureEffectsSetting({ lang, value, onChange }: {
+  lang: "fr" | "ar";
+  value: CaptureEffect;
+  onChange: (value: CaptureEffect) => void;
+}) {
+  const t = T[lang];
+  const [open, setOpen] = useState(false);
+  const titleId = useId();
+  const radioName = useId();
+  const labels: Record<CaptureEffect, string> = { original: t.captureOriginal };
+  const Chevron = lang === "ar" ? ChevronLeft : ChevronRight;
+  return (
+    <Dialog.Root open={open} onOpenChange={next => {
+      if (next) playIconTap(); else playNavBack();
+      setOpen(next);
+    }}>
+      <Dialog.Trigger asChild>
+        <motion.button
+          type="button"
+          whileTap={{ scale: 0.987 }}
+          className="flex items-center gap-3.5 px-4 py-3.5 rounded-2xl shrink-0 text-start focus-visible:outline-2 focus-visible:outline-white/80"
+          style={{ background: "rgba(255,255,255,0.045)", border: "1px solid rgba(255,255,255,0.14)" }}
+        >
+          <span className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0" style={{ background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.14)" }}>
+            <CaptureEffectsIcon/>
+          </span>
+          <span className="flex-1 min-w-0">
+            <span className="block font-heading font-bold text-white leading-tight" style={{ fontSize: "13px", letterSpacing: "0.04em" }}>{t.captureEffects}</span>
+            <span className="block font-sans text-white/70 mt-0.5" style={{ fontSize: "11px" }}>{labels[value]}</span>
+          </span>
+          <Chevron size={16} className="text-white/70 shrink-0" aria-hidden="true"/>
+        </motion.button>
+      </Dialog.Trigger>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-[60] bg-black/70 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:fade-in-0 data-[state=closed]:fade-out-0 duration-150 motion-reduce:data-[state=open]:animate-none motion-reduce:data-[state=closed]:animate-none"/>
+        <Dialog.Content
+          dir={lang === "ar" ? "rtl" : "ltr"}
+          aria-describedby={undefined}
+          aria-labelledby={titleId}
+          className="fixed left-1/2 top-1/2 z-[60] w-[calc(100%-40px)] max-w-[350px] -translate-x-1/2 -translate-y-1/2 rounded-3xl p-4 text-white shadow-2xl data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:fade-in-0 data-[state=closed]:fade-out-0 data-[state=open]:zoom-in-95 data-[state=closed]:zoom-out-95 duration-150 motion-reduce:data-[state=open]:animate-none motion-reduce:data-[state=closed]:animate-none"
+          style={{ background: "linear-gradient(145deg,#15132b,#101a2b)", border: "1px solid rgba(255,255,255,0.16)" }}
+        >
+          <div className="flex items-center justify-between gap-3 pb-3 mb-3 border-b border-white/10">
+            <Dialog.Title id={titleId} className="font-heading font-bold text-[14px] tracking-[0.04em]">{t.captureEffects}</Dialog.Title>
+            <Dialog.Close aria-label={t.colorBack} className="w-9 h-9 rounded-full flex items-center justify-center bg-white/[0.07] border border-white/15 text-white/80 hover:bg-white/10 active:scale-95 focus-visible:outline-2 focus-visible:outline-white/80">
+              <X size={16}/>
+            </Dialog.Close>
+          </div>
+          <div role="radiogroup" aria-labelledby={titleId} className="grid gap-2">
+            {CAPTURE_EFFECTS.map(effect => (
+              <label key={effect} className="relative flex items-center gap-3 rounded-2xl p-4 cursor-pointer border border-white/25 bg-white/[0.07] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-white/80 active:bg-white/10">
+                <input
+                  type="radio"
+                  name={radioName}
+                  value={effect}
+                  checked={value === effect}
+                  onChange={() => { playSelection(); onChange(effect); }}
+                  className="sr-only"
+                />
+                <CaptureEffectsIcon/>
+                <span className="flex-1 font-heading font-bold text-[13px]">{labels[effect]}</span>
+                <span aria-hidden="true" className="w-5 h-5 rounded-full border border-white/50 flex items-center justify-center">
+                  {value === effect && <Check size={13} strokeWidth={3}/>}
+                </span>
+              </label>
+            ))}
+          </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
 // Player colour palette
 const PLAYER_COLORS = ["#DC143C", "#1E90FF", "#FFD700", "#00A550"];
 const CLASSIC_PLAYER_COLORS = ["#C31024", "#1542B0", "#E8A800", "#1C6B2E"];
@@ -605,6 +700,8 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
   // switch stays protected, and a fourth tool cannot be enabled in setup.
   const [magicTools, setMagicTools] = useState<MagicToolFlags>(DEFAULT_NEW_MATCH_MAGIC_TOOLS);
   const [showSettings, setShowSettings] = useState(false);
+  // Intentionally never passed to onStart, the board, or persistence in Stage 1.
+  const [captureEffect, setCaptureEffect] = useState<CaptureEffect>("original");
   // A paused game is surfaced only inside the mode it belongs to. The sheet is
   // mounted fresh each time a mode is opened, so this read is always current.
   const [savedGame] = useState<SavedGameSnapshot | null>(() => {
@@ -1326,6 +1423,8 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
                     </div>
                     <ConfigToggle value={turnPass} onChange={setTurnPass} neon={RULES[2].neon}/>
                   </motion.div>
+
+                  <CaptureEffectsSetting lang={lang} value={captureEffect} onChange={setCaptureEffect}/>
 
                   {/* Magic Mode — when enabled, this row heads the single grouped tool card.
                       The wrapper is always the same flex box (same structure, same styles);
