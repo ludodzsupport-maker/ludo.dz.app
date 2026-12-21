@@ -5,6 +5,7 @@ import { isValidMagicDicePlacements, type MagicForcedMove } from './magic/magic-
 import { isValidMagicGatePlacement } from './magic/magic-gate';
 import { isValidMagicSwitchPlacement } from './magic/magic-switch';
 import { isValidMagicToolFlags } from './magic/magic-tools';
+import { isCaptureFxId } from './capture-fx';
 import { isValidMagicSpiderPlacement, type MagicSpiderPlacement } from './magic/magic-spider';
 import { SPEED_MIN, SPEED_MAX, type LegacyAnimSpeed } from './anim-speed';
 
@@ -54,7 +55,11 @@ function isValidGameConfig(value: unknown): value is GameConfig {
     && (value.magicMode === undefined || typeof value.magicMode === 'boolean')
     // Per-tool Magic Mode selection: absent in older saves (accepted as all
     // tools active), rejected only when present but malformed.
-    && (value.magicTools === undefined || isValidMagicToolFlags(value.magicTools));
+    && (value.magicTools === undefined || isValidMagicToolFlags(value.magicTools))
+    // Capture Effect selection: absent in older saves (accepted as
+    // "original" — Original capture visuals untouched), rejected only when
+    // present but not a known effect id.
+    && (value.captureFx === undefined || isCaptureFxId(value.captureFx));
 }
 
 /**

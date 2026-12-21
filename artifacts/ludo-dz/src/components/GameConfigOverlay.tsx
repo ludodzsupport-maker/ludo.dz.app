@@ -13,6 +13,7 @@ import { BoardThemeThumbnail, BOARD_THEME_ACCENTS } from "./BoardThemeThumbnail"
 import { MascotCharacter } from "./MascotCharacter";
 import { GamePiece } from "./GamePiece";
 import { DEFAULT_NEW_MATCH_MAGIC_TOOLS, normalizeNewMatchMagicTools, type MagicToolFlags } from "../lib/magic/magic-tools";
+import { DEFAULT_CAPTURE_FX, type CaptureFxId } from "../lib/capture-fx";
 import type { MagicDiePlacement } from "../lib/magic/magic-dice";
 import { MagicDiceLayer } from "./magic/MagicDiceLayer";
 import { MagicGate } from "./magic/MagicGate";
@@ -45,6 +46,12 @@ export interface GameConfig {
    * all four tools active (see lib/magic/magic-tools).
    */
   magicTools?: MagicToolFlags;
+  /**
+   * Which Capture Effect plays on an ordinary pawn capture. Optional: saves
+   * written before this field existed omit it and resolve to "original",
+   * keeping the Original capture visuals untouched (see lib/capture-fx).
+   */
+  captureFx?: CaptureFxId;
 }
 
 interface GameConfigOverlayProps {
@@ -106,6 +113,8 @@ const T = {
     captureFxSub:   "Choisissez l'animation jouée lors d'une capture",
     captureFxOriginal: "Original",
     captureFxOriginalSub: "Le pion capturé tournoie et regagne sa base",
+    captureFxShotgun: "Double canon",
+    captureFxShotgunSub: "Tir double avant la prise",
   },
   ar: {
     configTitle:    "الإعداد",
@@ -152,6 +161,8 @@ const T = {
     captureFxSub:   "اختر الحركة التي تظهر عند أكل قطعة الخصم",
     captureFxOriginal: "الأصلي",
     captureFxOriginalSub: "القطعة المأكولة تدور وتعود إلى قاعدتها",
+    captureFxShotgun: "البارود",
+    captureFxShotgunSub: "طلقة مزدوجة قبل الأكل",
   },
 } as const;
 
@@ -446,6 +457,59 @@ function CaptureFxIcon({ size = 24 }: { size?: number }) {
   );
 }
 
+// ─── Capture Effects icon: Double canon / البارود ────────────────────────────
+// Original artwork: a stylized cartoon double-barrel shotgun in clean side
+// profile, muzzle to the right — two parallel barrel tubes with twin muzzle
+// bores (the "double" read), a break-action receiver with hinge pin, and a
+// warm walnut stock and fore-end. STRICTLY no hands, no arms, no gloves: it
+// is a floating prop, exactly as the capture effect will present it beside
+// the capturing pawn. Calibrated for a 30 px well on a dark card: bold 2-unit
+// near-black outlines, high-contrast steel/wood fills, minimal fine detail.
+// Static SVG only: flat fills + two tiny gradients, no filters, no animation.
+function CaptureFxShotgunIcon({ size = 24 }: { size?: number }) {
+  return (
+    <svg viewBox="0 0 64 64" width={size} height={size} fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style={{ display: "block" }}>
+      <defs>
+        <linearGradient id="cfx-sg-steel" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#c9d2e2"/>
+          <stop offset="1" stopColor="#5f6a80"/>
+        </linearGradient>
+        <linearGradient id="cfx-sg-wood" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#b06a34"/>
+          <stop offset="1" stopColor="#5e3314"/>
+        </linearGradient>
+      </defs>
+      <g transform="rotate(-16 32 32)" stroke="#0a0c11" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round">
+        {/* Stock — walnut L-shape: comb, butt, pistol-grip underside (empty
+            grip: no hands). Drawn first so the receiver overlaps its joint. */}
+        <path d="M13.6 19.4 C9.6 20.4 5.8 22.2 3.8 25.2 L2.9 38.8 C2.8 40.1 4.2 41.2 5.8 41.3 L8 41 C11.4 40.2 13.2 37.2 13.8 33 Z" fill="url(#cfx-sg-wood)"/>
+        {/* Butt plate */}
+        <path d="M4.8 26.4 L3.1 38.7 C3.05 39.8 4 40.7 5.3 40.85 L5.2 39.1 C4.55 39 4.2 38.55 4.2 37.8 L4.95 27 Z" fill="#1c2028" strokeWidth="1.3"/>
+        {/* Trigger guard + trigger (parts of the gun only) */}
+        <path d="M18.6 33.2 C19.4 37 22.6 38.2 25 35.8" fill="none"/>
+        <path d="M21.2 34 C21.5 35.2 21.7 35.9 22.1 36.5" strokeWidth="1.8" fill="none"/>
+        {/* Fore-end — walnut, clamping the barrels from below */}
+        <rect x="28" y="29.4" width="11" height="5.2" rx="2.2" fill="url(#cfx-sg-wood)"/>
+        {/* Receiver — break-action block with hinge pin */}
+        <rect x="13.4" y="18.2" width="13.2" height="15" rx="2.8" fill="url(#cfx-sg-steel)"/>
+        <circle cx="17.2" cy="30.2" r="2" fill="#2c3342" strokeWidth="1.4"/>
+        {/* Barrel pair — two parallel tubes, the double-barrel read */}
+        <rect x="25" y="18.4" width="36" height="4.7" rx="2" fill="url(#cfx-sg-steel)"/>
+        <rect x="25" y="24.8" width="36" height="4.7" rx="2" fill="url(#cfx-sg-steel)"/>
+        <path d="M26.5 23.95 L59 23.95" stroke="#39414f" strokeWidth="1"/>
+        <rect x="26.9" y="19.3" width="32.4" height="1.3" rx="0.65" fill="#eef3fa" stroke="none" opacity="0.9"/>
+        <rect x="26.9" y="25.7" width="32.4" height="1.3" rx="0.65" fill="#b9c4d6" stroke="none" opacity="0.8"/>
+        {/* Muzzle face + twin bores */}
+        <ellipse cx="60.6" cy="23.9" rx="1.8" ry="5.7" fill="#39414f" strokeWidth="1.6"/>
+        <circle cx="60.7" cy="20.9" r="1.45" fill="#0a0c11" strokeWidth="1"/>
+        <circle cx="60.7" cy="26.9" r="1.45" fill="#0a0c11" strokeWidth="1"/>
+        {/* Brass bead sight */}
+        <circle cx="55.4" cy="17.2" r="1.3" fill="#e8c168" strokeWidth="1.2"/>
+      </g>
+    </svg>
+  );
+}
+
 // ─── Config toggle (used inside team options rows) ────────────────────────────
 // RTL fix: the sheet sets dir="rtl" for Arabic. Without isolation the knob's
 // static position for the absolutely-positioned thumb is computed against the
@@ -648,9 +712,11 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
   const [magicTools, setMagicTools] = useState<MagicToolFlags>(DEFAULT_NEW_MATCH_MAGIC_TOOLS);
   // Capture Effects — independent of Magic Mode and its tool limit. The picker
   // opens under its own row; the choice lives for the whole setup session and
-  // is UI-only for now (no config field, no gameplay wiring at this stage).
+  // is carried on GameConfig (and therefore in the saved-game snapshot).
+  // Stage 1 wires selection + config/save only: capture gameplay visuals are
+  // still 100% Original regardless of this choice.
   const [captureFxOpen, setCaptureFxOpen] = useState(false);
-  const [captureFx, setCaptureFx] = useState<"original">("original");
+  const [captureFx, setCaptureFx] = useState<CaptureFxId>(DEFAULT_CAPTURE_FX);
   const [showSettings, setShowSettings] = useState(false);
   // A paused game is surfaced only inside the mode it belongs to. The sheet is
   // mounted fresh each time a mode is opened, so this read is always current.
@@ -863,7 +929,7 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
                 </div>
               </>}
 
-              <motion.button whileHover={{ scale: 1.018, y: -2 }} whileTap={{ scale: 0.978 }} onClick={() => { playStartPress(); onStart({ rule: mode.id === "teamup" ? "teamup" : rule, players: mode.id === "teamup" ? 4 : players, modeId: mode.id, humanColor: showHumanColor ? humanColor : undefined, excludedColor: players < 4 ? resolvedExcludedColor : undefined, ...magicConfig }); }} className="relative rounded-2xl overflow-hidden mt-6 w-full" style={{ background: `linear-gradient(135deg, ${mode.neon}38 0%, ${mode.neon}12 100%)`, border: `1.5px solid ${mode.neon}70`, boxShadow: `0 10px 30px rgba(0,0,0,0.52), 0 0 26px ${mode.neon}35`, padding: "16px 24px" }}><span className="font-heading font-bold text-white" style={{ fontSize: "15px", letterSpacing: "0.10em" }}>{t.start}</span></motion.button>
+              <motion.button whileHover={{ scale: 1.018, y: -2 }} whileTap={{ scale: 0.978 }} onClick={() => { playStartPress(); onStart({ rule: mode.id === "teamup" ? "teamup" : rule, players: mode.id === "teamup" ? 4 : players, modeId: mode.id, humanColor: showHumanColor ? humanColor : undefined, excludedColor: players < 4 ? resolvedExcludedColor : undefined, captureFx, ...magicConfig }); }} className="relative rounded-2xl overflow-hidden mt-6 w-full" style={{ background: `linear-gradient(135deg, ${mode.neon}38 0%, ${mode.neon}12 100%)`, border: `1.5px solid ${mode.neon}70`, boxShadow: `0 10px 30px rgba(0,0,0,0.52), 0 0 26px ${mode.neon}35`, padding: "16px 24px" }}><span className="font-heading font-bold text-white" style={{ fontSize: "15px", letterSpacing: "0.10em" }}>{t.start}</span></motion.button>
               <button onClick={() => { playNavBack(); setShowColorPicker(false); }} className="font-heading font-bold text-white/55 mt-2 py-2" style={{ fontSize: "12px", letterSpacing: "0.08em" }}>← {t.colorBack}</button>
             </motion.div>          ) : (
           <>
@@ -1157,6 +1223,7 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
                 modeId:  mode.id,
                 humanColor: mode.id === "computer" ? humanColor : undefined,
                 excludedColor: players < 4 ? resolvedExcludedColor : undefined,
+                captureFx,
                 ...magicConfig,
               });
             }}
@@ -1551,7 +1618,7 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
                           border: `1px solid ${RULES[2].neon}35`,
                         }}
                       >
-                        {t.captureFxOriginal}
+                        {captureFx === "shotgun" ? t.captureFxShotgun : t.captureFxOriginal}
                       </span>
                       <span
                         className="flex-shrink-0 flex"
@@ -1585,8 +1652,9 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
                           transition={reduceMotion ? { duration: 0 } : MAGIC_CARD_MOTION}
                           style={{ overflow: "hidden" }}
                         >
-                          {/* One effect for now, laid out so future effects
-                              drop in as sibling tiles of the same selection. */}
+                          {/* The effects are laid out as sibling tiles of the
+                              same single-select group; future effects drop in
+                              the same way. */}
                           <motion.button
                             type="button"
                             role="radio"
@@ -1595,7 +1663,7 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
                             whileTap={{ scale: 0.97 }}
                             className="flex items-center gap-3.5 text-start rounded-2xl"
                             style={{
-                              margin: "10px 12px 12px",
+                              margin: "10px 12px 5px",
                               width: "calc(100% - 24px)",
                               padding: "11px 12px",
                               background: captureFx === "original"
@@ -1618,6 +1686,49 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
                               <p className="font-sans text-white/45 leading-snug mt-0.5" style={{ fontSize: "10px" }}>{t.captureFxOriginalSub}</p>
                             </div>
                             {captureFx === "original" && (
+                              <motion.span
+                                aria-hidden="true"
+                                className="w-[18px] h-[18px] rounded-full flex items-center justify-center flex-shrink-0"
+                                style={{ background: RULES[2].neon, boxShadow: `0 0 8px ${RULES[2].neon}90` }}
+                                initial={{ scale: 0 }}
+                                animate={{ scale: 1 }}
+                                transition={reduceMotion ? { duration: 0 } : { type: "spring", stiffness: 500, damping: 22 }}
+                              >
+                                <Check className="text-white" style={{ width: 11, height: 11 }} strokeWidth={3}/>
+                              </motion.span>
+                            )}
+                          </motion.button>
+                          <motion.button
+                            type="button"
+                            role="radio"
+                            aria-checked={captureFx === "shotgun"}
+                            onClick={() => { playSelection(); setCaptureFx("shotgun"); setCaptureFxOpen(false); }}
+                            whileTap={{ scale: 0.97 }}
+                            className="flex items-center gap-3.5 text-start rounded-2xl"
+                            style={{
+                              margin: "5px 12px 12px",
+                              width: "calc(100% - 24px)",
+                              padding: "11px 12px",
+                              background: captureFx === "shotgun"
+                                ? `linear-gradient(135deg, ${RULES[2].neon}2e, ${RULES[2].neon}10)`
+                                : "rgba(255,255,255,0.04)",
+                              border: `1.5px solid ${captureFx === "shotgun" ? RULES[2].neon : "rgba(255,255,255,0.10)"}`,
+                              boxShadow: captureFx === "shotgun"
+                                ? `0 0 22px ${RULES[2].neon}38, inset 0 1px 0 rgba(255,255,255,0.10)`
+                                : "none",
+                            }}
+                          >
+                            <div
+                              className="w-11 h-11 rounded-xl flex items-center justify-center flex-shrink-0"
+                              style={{ background: "rgba(0,0,0,0.20)", border: "1px solid rgba(255,255,255,0.08)" }}
+                            >
+                              <CaptureFxShotgunIcon size={30}/>
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <p className="font-heading font-bold text-white leading-tight" style={{ fontSize: "13px", letterSpacing: "0.04em" }}>{t.captureFxShotgun}</p>
+                              <p className="font-sans text-white/45 leading-snug mt-0.5" style={{ fontSize: "10px" }}>{t.captureFxShotgunSub}</p>
+                            </div>
+                            {captureFx === "shotgun" && (
                               <motion.span
                                 aria-hidden="true"
                                 className="w-[18px] h-[18px] rounded-full flex items-center justify-center flex-shrink-0"
