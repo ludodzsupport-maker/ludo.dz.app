@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
 import { motion, AnimatePresence, useReducedMotion, type MotionProps } from "framer-motion";
-import { RotateCcw, X, Check } from "lucide-react";
+import { RotateCcw, X, Check, ChevronRight } from "lucide-react";
 import { playIconTap, playNavBack, playSelection, playStartPress, playToggleClick } from "../lib/sound-manager";
 import { supportsDvh } from "../lib/utils";
 import { readSavedGame, type SavedGameSnapshot } from "../lib/saved-game";
@@ -11,6 +11,7 @@ import * as NM from "../lib/board-theme-normal";
 import * as FLAG from "../lib/board-theme-flag";
 import { BoardThemeThumbnail, BOARD_THEME_ACCENTS } from "./BoardThemeThumbnail";
 import { MascotCharacter } from "./MascotCharacter";
+import { GamePiece } from "./GamePiece";
 import { DEFAULT_NEW_MATCH_MAGIC_TOOLS, normalizeNewMatchMagicTools, type MagicToolFlags } from "../lib/magic/magic-tools";
 import type { MagicDiePlacement } from "../lib/magic/magic-dice";
 import { MagicDiceLayer } from "./magic/MagicDiceLayer";
@@ -101,6 +102,10 @@ const T = {
     magicGate:      "Portail de téléportation",
     magicSwitch:    "Échange",
     magicSpider:    "Araignée",
+    captureFx:      "Effets de capture",
+    captureFxSub:   "Choisissez l'animation jouée lors d'une capture",
+    captureFxOriginal: "Original",
+    captureFxOriginalSub: "Le pion capturé tournoie et regagne sa base",
   },
   ar: {
     configTitle:    "الإعداد",
@@ -143,6 +148,10 @@ const T = {
     magicGate:      "بوابة الانتقال",
     magicSwitch:    "التبديل",
     magicSpider:    "العنكبوت",
+    captureFx:      "تأثيرات الأكل",
+    captureFxSub:   "اختر الحركة التي تظهر عند أكل قطعة الخصم",
+    captureFxOriginal: "الأصلي",
+    captureFxOriginalSub: "القطعة المأكولة تدور وتعود إلى قاعدتها",
   },
 } as const;
 
@@ -404,6 +413,39 @@ function MagicSpiderIcon() {
   );
 }
 
+// ─── Capture Effects icon ─────────────────────────────────────────────────────
+// Original artwork: two REAL game pawns (the same <GamePiece> the board and the
+// menu cards draw) frozen at the capture moment — the captor leaning into the
+// strike while the captured pawn is knocked off its seat, with a white impact
+// spark in the collision gap. Each pawn is the untouched board artwork nested
+// via its own viewBox and placed by a transform, so the silhouettes, gradients
+// and highlights are literally the pieces players recognise from the board.
+// Static SVG only: no filters, no CSS animation, no idle work.
+function CaptureFxIcon({ size = 24 }: { size?: number }) {
+  return (
+    <svg viewBox="0 0 64 64" width={size} height={size} fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style={{ display: "block" }}>
+      {/* Ground shadows — under both pieces */}
+      <ellipse cx="24" cy="58" rx="15" ry="3.2" fill="rgba(0,0,0,0.35)"/>
+      <ellipse cx="45" cy="56.5" rx="11" ry="2.6" fill="rgba(0,0,0,0.25)"/>
+      {/* Captured pawn — knocked back on its seat */}
+      <g transform="translate(46 57) rotate(26) scale(0.47) translate(-32 -63)">
+        <GamePiece color="#1E90FF"/>
+      </g>
+      {/* Captor — planted, leaning into the strike */}
+      <g transform="translate(22 58) rotate(9) scale(0.55) translate(-32 -63)">
+        <GamePiece color="#DC143C"/>
+      </g>
+      {/* Impact spark in the collision gap */}
+      <path d="M 39 22.5 Q 39.9 26.1 43 27 Q 39.9 27.9 39 31.5 Q 38.1 27.9 35 27 Q 38.1 26.1 39 22.5 Z"
+        fill="white" opacity="0.97"/>
+      <circle cx="44.5" cy="19.5" r="1.15" fill="#FFD700" opacity="0.92"/>
+      <circle cx="33" cy="20.5" r="0.9" fill="white" opacity="0.85"/>
+      <circle cx="43.5" cy="33.5" r="0.85" fill="#FFD700" opacity="0.55"/>
+      <circle cx="34" cy="35" r="0.75" fill="white" opacity="0.45"/>
+    </svg>
+  );
+}
+
 // ─── Config toggle (used inside team options rows) ────────────────────────────
 // RTL fix: the sheet sets dir="rtl" for Arabic. Without isolation the knob's
 // static position for the absolutely-positioned thumb is computed against the
@@ -604,6 +646,11 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
   // New matches start with the approved three-tool selection. The last active
   // switch stays protected, and a fourth tool cannot be enabled in setup.
   const [magicTools, setMagicTools] = useState<MagicToolFlags>(DEFAULT_NEW_MATCH_MAGIC_TOOLS);
+  // Capture Effects — independent of Magic Mode and its tool limit. The picker
+  // opens under its own row; the choice lives for the whole setup session and
+  // is UI-only for now (no config field, no gameplay wiring at this stage).
+  const [captureFxOpen, setCaptureFxOpen] = useState(false);
+  const [captureFx, setCaptureFx] = useState<"original">("original");
   const [showSettings, setShowSettings] = useState(false);
   // A paused game is surfaced only inside the mode it belongs to. The sheet is
   // mounted fresh each time a mode is opened, so this read is always current.
@@ -1442,6 +1489,147 @@ export function GameConfigOverlay({ mode, lang, onClose, onStart, onResume, boar
                               </motion.div>
                             );
                           })}
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
+
+                  {/* Capture Effects — its own grouped card, immediately
+                      adjacent to the Magic Tools control and functionally
+                      independent of it: visible with Magic Mode on or off,
+                      outside the tool list and the three-tool limit. The header
+                      row is the button (value badge + chevron, the sheet's
+                      picker vocabulary); it opens a single-select panel with
+                      the same calm height move as the tool list. The choice
+                      persists for the whole setup session. */}
+                  <div
+                    className="gco-capture-card"
+                    style={{
+                      display: "flex",
+                      flexDirection: "column",
+                      flexShrink: 0,
+                      overflow: "hidden",
+                      borderRadius: "16px",
+                      background: "linear-gradient(145deg,#1c0008 0%,#2a0012 100%)",
+                      border: `1px solid ${captureFxOpen ? `${RULES[2].neon}45` : "rgba(255,255,255,0.08)"}`,
+                      transition: reduceMotion
+                        ? "none"
+                        : `border-color ${MAGIC_CARD_MOTION.duration}s cubic-bezier(${MAGIC_CARD_MOTION.ease.join(",")})`,
+                    }}
+                  >
+                    <motion.button
+                      type="button"
+                      aria-expanded={captureFxOpen}
+                      aria-controls="gco-capture-list"
+                      className="flex items-center gap-3.5 px-4 py-3.5 w-full text-start"
+                      style={{
+                        background: "transparent",
+                        borderBottom: captureFxOpen ? "1px solid rgba(255,40,85,0.24)" : "none",
+                        borderRadius: captureFxOpen ? "15px 15px 0 0" : undefined,
+                      }}
+                      whileTap={{ scale: 0.987 }}
+                      onClick={() => { playSelection(); setCaptureFxOpen(v => !v); }}
+                    >
+                      <div
+                        className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0"
+                        style={{ background: `${RULES[2].neon}14`, border: `1px solid ${RULES[2].neon}30` }}
+                      >
+                        <CaptureFxIcon size={24}/>
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="font-heading font-bold text-white leading-tight" style={{ fontSize: "13px", letterSpacing: "0.04em" }}>{t.captureFx}</p>
+                        <p className="font-sans text-white/45 leading-snug mt-0.5" style={{ fontSize: "10px" }}>{t.captureFxSub}</p>
+                      </div>
+                      <span
+                        className="flex-shrink-0 font-heading font-bold rounded-full whitespace-nowrap"
+                        style={{
+                          fontSize: "11px",
+                          letterSpacing: "0.08em",
+                          padding: "4px 10px",
+                          background: `${RULES[2].neon}20`,
+                          color: RULES[2].neon,
+                          border: `1px solid ${RULES[2].neon}35`,
+                        }}
+                      >
+                        {t.captureFxOriginal}
+                      </span>
+                      <span
+                        className="flex-shrink-0 flex"
+                        style={{ transform: dir === "rtl" ? "scaleX(-1)" : undefined }}
+                      >
+                        <motion.span
+                          className="flex"
+                          style={{ willChange: "transform" }}
+                          animate={{ rotate: captureFxOpen ? 90 : 0 }}
+                          initial={false}
+                          transition={reduceMotion ? { duration: 0 } : { duration: 0.2 }}
+                        >
+                          <ChevronRight className="w-4 h-4 text-white/40"/>
+                        </motion.span>
+                      </span>
+                    </motion.button>
+
+                    {/* The panel mounts/unmounts through AnimatePresence so it
+                        glides open on the exact motion constants the Magic
+                        Tools list uses; the wrapper clips both directions. */}
+                    <AnimatePresence initial={false}>
+                      {captureFxOpen && (
+                        <motion.div
+                          id="gco-capture-list"
+                          key="gco-capture-list"
+                          role="radiogroup"
+                          aria-label={t.captureFx}
+                          initial={{ height: 0 }}
+                          animate={{ height: "auto" }}
+                          exit={{ height: 0 }}
+                          transition={reduceMotion ? { duration: 0 } : MAGIC_CARD_MOTION}
+                          style={{ overflow: "hidden" }}
+                        >
+                          {/* One effect for now, laid out so future effects
+                              drop in as sibling tiles of the same selection. */}
+                          <motion.button
+                            type="button"
+                            role="radio"
+                            aria-checked={captureFx === "original"}
+                            onClick={() => { playSelection(); setCaptureFx("original"); setCaptureFxOpen(false); }}
+                            whileTap={{ scale: 0.97 }}
+                            className="flex items-center gap-3.5 text-start rounded-2xl"
+                            style={{
+                              margin: "10px 12px 12px",
+                              width: "calc(100% - 24px)",
+                              padding: "11px 12px",
+                              background: captureFx === "original"
+                                ? `linear-gradient(135deg, ${RULES[2].neon}2e, ${RULES[2].neon}10)`
+                                : "rgba(255,255,255,0.04)",
+                              border: `1.5px solid ${captureFx === "original" ? RULES[2].neon : "rgba(255,255,255,0.10)"}`,
+                              boxShadow: captureFx === "original"
+                                ? `0 0 22px ${RULES[2].neon}38, inset 0 1px 0 rgba(255,255,255,0.10)`
+                                : "none",
+                            }}
+                          >
+                            <div
+                              className="w-11 h-11 rounded-xl flex items-center justify-center flex-shrink-0"
+                              style={{ background: "rgba(0,0,0,0.20)", border: "1px solid rgba(255,255,255,0.08)" }}
+                            >
+                              <CaptureFxIcon size={30}/>
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <p className="font-heading font-bold text-white leading-tight" style={{ fontSize: "13px", letterSpacing: "0.04em" }}>{t.captureFxOriginal}</p>
+                              <p className="font-sans text-white/45 leading-snug mt-0.5" style={{ fontSize: "10px" }}>{t.captureFxOriginalSub}</p>
+                            </div>
+                            {captureFx === "original" && (
+                              <motion.span
+                                aria-hidden="true"
+                                className="w-[18px] h-[18px] rounded-full flex items-center justify-center flex-shrink-0"
+                                style={{ background: RULES[2].neon, boxShadow: `0 0 8px ${RULES[2].neon}90` }}
+                                initial={{ scale: 0 }}
+                                animate={{ scale: 1 }}
+                                transition={reduceMotion ? { duration: 0 } : { type: "spring", stiffness: 500, damping: 22 }}
+                              >
+                                <Check className="text-white" style={{ width: 11, height: 11 }} strokeWidth={3}/>
+                              </motion.span>
+                            )}
+                          </motion.button>
                         </motion.div>
                       )}
                     </AnimatePresence>
