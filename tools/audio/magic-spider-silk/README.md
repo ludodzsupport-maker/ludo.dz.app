@@ -4,16 +4,14 @@ Offline renderer for the three original silk-shooting effects of Magic Mode's
 Spider. The app consumes only the rendered WAVs in
 `artifacts/ludo-dz/public/sounds/`:
 
-- `magic-spider-silk-weave.wav` — five weaving strokes + pat/check, played at
-  overlay mount (`MagicSpiderSilkOverlay`).
-- `magic-spider-silk-launch.wav` — elastic tension → release snap → air
-  whoosh. Its release transient peaks **180 ms** into the file, so playback
-  starts 180 ms before `SILK_T.release` (2441 ms) and the snap lands exactly
-  on detachment.
-- `magic-spider-silk-impact.wav` — impact thock → net unfold → tightening.
-  Its contact apex sits **12 ms** into the file, so playback starts 12 ms
-  before the contact instant (`flightEnd`, which already varies with flight
-  distance — never a fixed delay).
+- `magic-spider-silk-weave.wav` — five secretion-and-gather gestures + pat,
+  played at overlay mount (`MagicSpiderSilkOverlay`).
+- `magic-spider-silk-launch.wav` — pressure → organic expulsion → departure.
+  Its expulsion transient peaks **180 ms** into the file, so playback starts
+  180 ms before `SILK_T.release` (2441 ms) and lands exactly on detachment.
+- `magic-spider-silk-impact.wav` — splat → adhesive spreading → sticky
+  tightening. Its contact apex sits **12 ms** into the file, so playback
+  starts 12 ms before the contact instant (`flightEnd`, distance-dependent).
 
 This folder (generator, this README) is never imported or shipped.
 
@@ -24,40 +22,44 @@ node tools/audio/magic-spider-silk/generate.mjs   # no dependencies, determinist
 ```
 
 Formats: mono, 22.05 kHz, 16-bit PCM WAV — the same convention as the approved
-Spider alert/pounce/bite (`tools/audio/magic-spider`). Peak targets: weave
-−7 dBFS, launch −3 dBFS, impact −3.5 dBFS. In-engine levels are independent
-constants in `src/lib/sound-manager.ts` (`MAGIC_SPIDER_SILK_WEAVE_LEVEL` 0.28,
-`MAGIC_SPIDER_SILK_LAUNCH_LEVEL` 0.44, `MAGIC_SPIDER_SILK_IMPACT_LEVEL` 0.40),
-giving in-engine peaks ≈ −18 / −10 / −11.5 dBFS beside bite ≈ −11.4 dBFS.
+Spider alert/pounce/bite. File peaks unchanged from generation 1 (weave
+−7 dBFS, launch −3 dBFS, impact −3.5 dBFS; durations 1.720 / 0.580 / 0.900 s;
+75,896 / 25,622 / 39,734 B) and the in-engine levels in `sound-manager.ts`
+(0.28 / 0.44 / 0.40) are untouched — only the acoustic identity changed.
 
-## What the sounds are
+## Generation 2 — what changed and why
 
-A coherent silk family — fine fibrous friction (shaped noise bands), elastic
-thread tension (quiet, heavily damped inharmonic partials, always under a
-noise bed), and adhesive strand grains. No borrowed samples, no sustained
-tones, no whistles, no spring FM, no metallic resonances; a 6.3 kHz master
-low-pass keeps them smooth on phone speakers.
+Generation 1 was rejected on a real phone: it read as dry textile friction
+and generic projectile noise (noise-led band sweeps; >4 kHz energy 12–16%).
+Generation 2 is sticky creature Foley built from different primitives —
+filtered noise is now only a lowpassed, grain-enveloped bed under:
 
-- **Weave (1.72 s, 75,896 B):** near-silent wake rustle, a tiny seed tack at
-  160 ms, then five friction-sweep strokes on the accepted 220 ms grid
-  (340 + 220k ms) that grow in level (+4 dB) and brightness stroke by stroke
-  as the ball densifies, over a sub-threshold continuity bed so joins dip
-  without silence; a soft fibrous pat/check at 1440–1660 ms ends the build.
-- **Launch (0.58 s, 25,622 B):** rising elastic strain (0–180 ms), the
-  release snap at 180 ms (damped modes 204/337/556/903/1478 Hz over a soft
-  burst — ≈10 dB above the tension RMS), a compact 190 ms upward whoosh,
-  and a faint ring-down. No flight sound beyond the whoosh.
-- **Impact (0.90 s, 39,734 B):** soft elastic-adhesive thock at contact
-  (apex 12 ms), tack grains, then the unfold (≈60–650 ms): a delicate
-  spreading bed with strand grains on the `SILK_NET` deployment grid
-  (crown → meridians → rings → rim), closing with a restrained tightening
-  gesture (515–850 ms, two seat ticks + a faint final adhesion grain).
+- **Membrane voices** — slightly stretched harmonic stacks pitch-bending
+  through a moving cavity formant (the creature's mouth): secretion pulls,
+  kneads, the expulsion spit (332→80 Hz), the splat thump (248→61 Hz).
+- **Filament stretches** — harmonic stacks drawn out through a sweeping
+  bandpass with a pinch envelope that thins and separates: strands pulled
+  from the mouth each weave gesture, the launch's trailing filament, the
+  impact's spreading/tightening draws.
+- **Tack chirps** — short downward pitch chirps as adhesive micro-events
+  separate and seat (droplet tacks, strand releases, attachment grains).
+- **Suction swallows and correlated viscous grains** — pull-ins at each
+  gesture, knead/spread beds whose bumps ride the `SILK_NET` deployment grid.
 
-Measured (offline analysis, 2026-12-21): all files start/end at sample 0, no
-clipping, DC ≤ 1.2e-6, >6 kHz energy ≤ 1.9%. Weave stroke RMS rises
-−22.8 → −18.7 dBFS across the five strokes with joins ≈ −27 dBFS (no digital
-silence); launch snap peaks at 179.9 ms; impact peaks at the 12 ms design
-apex (sample peak 7.8 ms, composite-transient jitter).
+Per sound: **weave** = mouth wake movements, seed filament at 160 ms, then
+per stroke suction → filament stretch → tack separation → viscous gather
+(strand shortens and knead deepens as the ball densifies), adhesive pat at
+1440–1660 ms. **Launch** = nonlinear pressure build (membrane + gurgle
+grains) → membrane expulsion burst with tack cluster at 180 ms → lowpassed
+air puff + separating filament. **Impact** = membrane splat + droplet tacks
+→ grain spreading with mini-filaments and seating tacks → suction + filament
+pinch + membrane squelch tightening with a final adhesion grain.
+
+Measured gen-2 vs gen-1 (whole-file band shares): energy above 4 kHz falls
+14.3%→6.6% (weave), 11.6%→3.7% (launch), 15.9%→8.5% (impact), while the
+250 Hz–1 kHz membrane body rises 20%→41%, 28%→54%, 18%→30%. Landmarks
+verified: launch peak at 180.0 ms, impact peak at 12.6 ms, no clipping,
+DC ≤ 1.9e-6, sample-0 onset/ends, byte-identical re-renders.
 
 ## Replace a file later
 
