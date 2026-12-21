@@ -17,12 +17,23 @@ export function spiderAlertSideOfCell(
   return null;
 }
 
-const ALERT_MARK_Y = 14;
+export const SPIDER_ALERT_MARK_Y = 14;
 /** Subtle "perk": the alert posture reads a few percent larger than rest. */
-const ALERT_BODY_SCALE = 1.045;
+export const SPIDER_ALERT_BODY_SCALE = 1.045;
 /** Front legs swing toward the facing direction when the Spider locks on.
  *  Applied in each leg's own (mirrored) frame, so the pair stays symmetric. */
-const ALERT_LEG_DEG = -8;
+export const SPIDER_ALERT_LEG_DEG = -8;
+const ALERT_MARK_Y = SPIDER_ALERT_MARK_Y;
+const ALERT_BODY_SCALE = SPIDER_ALERT_BODY_SCALE;
+const ALERT_LEG_DEG = SPIDER_ALERT_LEG_DEG;
+
+/**
+ * The alert mark's own placement (art units, cell frame — it never rotates
+ * with the body): centered above the head along the facing direction.
+ */
+export function spiderAlertMarkTransform(facingAngle: number): string {
+  return `translate(${50 - 10.5 * Math.cos(facingAngle * Math.PI / 180)}px, ${ALERT_MARK_Y}px)`;
+}
 
 const UPPER_LEGS = [
   { d: 'M37 44 L28 33 L18 31 L5 11', joints: [[28, 33], [18, 31]] },
@@ -70,7 +81,7 @@ function LegSet({
  * light glint, and a clearly separated dot. Static once it has popped in.
  * Sized ≈ 36 × 16 viewBox units — about 8 px tall on a 23 px phone cell.
  */
-function SpiderAlertMark() {
+export function SpiderAlertMark() {
   return (
     <g stroke="#29343b" strokeWidth="2.4" strokeLinejoin="round">
       {/* Tapered, rounded bar: wide rounded top, narrower rounded foot. */}
@@ -129,7 +140,7 @@ export const MagicSpider = memo(function MagicSpider({
     : undefined;
   const markStyle: CSSProperties | undefined = alertMode
     ? {
-        transform: `translate(${50 - 10.5 * Math.cos((alertSide != null ? alertAngle : lastAngleRef.current) * Math.PI / 180)}px, ${ALERT_MARK_Y}px)`
+        transform: spiderAlertMarkTransform(alertSide != null ? alertAngle : lastAngleRef.current)
           + ` scale(${alert ? 1 : 0})`,
         opacity: alert ? 1 : 0,
       }
@@ -190,6 +201,22 @@ export const MagicSpider = memo(function MagicSpider({
 });
 
 /** One-cell, pointer-transparent board marker; the same artwork as the list icon. */
+/**
+ * The body-turn angle (deg) the resting marker shows while watching `alertSide`
+ * (0 when not alerting). Shared with the silk-shot overlay so its actor can
+ * start from exactly the pose the marker was showing at the hand-off.
+ */
+export function spiderAlertFacingAngle(
+  cell: readonly [number, number],
+  alertSide: SpiderAlertSide | null,
+): number {
+  const [row, column] = cell;
+  const neighbor = alertSide ? spiderTrackNeighbors(cell)[alertSide === 'left' ? 0 : 1] : null;
+  const turn = neighbor ? Math.atan2(neighbor[0] - row, neighbor[1] - column) * 180 / Math.PI - 180 : 0;
+  const alertAngle = ((turn + 540) % 360) - 180 || 0;
+  return alertAngle === -180 ? 180 : alertAngle;
+}
+
 export const MagicSpiderMarker = memo(function MagicSpiderMarker({
   cell,
   pounceActive = false,
@@ -201,10 +228,7 @@ export const MagicSpiderMarker = memo(function MagicSpiderMarker({
   alertSide?: SpiderAlertSide | null;
 }) {
   const [row, column] = cell;
-  const neighbor = alertSide ? spiderTrackNeighbors(cell)[alertSide === 'left' ? 0 : 1] : null;
-  const turn = neighbor ? Math.atan2(neighbor[0] - row, neighbor[1] - column) * 180 / Math.PI - 180 : 0;
-  const alertAngle = ((turn + 540) % 360) - 180 || 0;
-  const facingAngle = alertAngle === -180 ? 180 : alertAngle;
+  const facingAngle = spiderAlertFacingAngle(cell, alertSide);
   // State F — the attack owns the board: the pose relaxes and the mark drops
   // the instant the pounce mounts, and when it ends the pose re-establishes
   // from the current detection-cell state (no re-derivation needed here: the

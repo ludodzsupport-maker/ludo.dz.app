@@ -25,6 +25,9 @@ import { MAGIC_SPIDER_POUNCE_CSS, MAGIC_SPIDER_POUNCE_MS, MagicSpiderPounceActor
 import { GateArrivalFX, GateSwallowFX } from './magic/MagicTeleportFX';
 import { MagicDieRevealOverlay } from './magic/MagicDieRevealOverlay';
 import { useMagicDieReveal } from './magic/useMagicDieReveal';
+import { MagicSpiderSilkOverlay } from './magic/MagicSpiderSilkOverlay';
+import { useMagicSpiderSilk, magicSilkPrefersReducedMotion } from './magic/useMagicSpiderSilk';
+import { chooseMagicSpiderSilkTarget, magicSpiderPawnHeadTop } from '../lib/magic/magic-spider-silk-target';
 import MagicSwitchTargetLayer from './magic/MagicSwitchTargetLayer';
 import MagicSwitchSwapFX from './magic/MagicSwitchSwapFX';
 import type { MagicSwitchSwapFXHandle } from './magic/MagicSwitchSwapFX';
@@ -3759,6 +3762,8 @@ interface BoardSVGProps {
   /** One eligible arrival currently playing the visual-only Spider pounce. */
   spiderPounce: SpiderPounceEvent | null;
   spiderArrivalHold: SpiderPounceEvent | null;
+  /** A silk shot is live: the acting Spider replaces the resting marker 1:1. */
+  spiderSilkActive?: boolean;
   onSpiderPounceDone: (id: number) => void;
   onSpiderPounceStart: (id: number) => void;
   /**
@@ -4079,7 +4084,7 @@ const BoardSVG = memo(function BoardSVG({
   onDzSparkleStep,
   boardStyle, paused, splatSoundMuted, captureSpeakPulse,
   escapeMarkers, onEscapeMarkerDone,
-  hiddenMagicKind, magicMode, spiderCell, spiderPounce, spiderArrivalHold, onSpiderPounceDone, onSpiderPounceStart, spiderAlertSide, magicDiceOn, magicGateOn, magicSwitchOn, switchLanding, switchTargets, switchTargetsFading, switchOrbitBackLayerRef,
+  hiddenMagicKind, magicMode, spiderCell, spiderPounce, spiderArrivalHold, spiderSilkActive, onSpiderPounceDone, onSpiderPounceStart, spiderAlertSide, magicDiceOn, magicGateOn, magicSwitchOn, switchLanding, switchTargets, switchTargetsFading, switchOrbitBackLayerRef,
   onSwitchPawnPhaseController, onSwitchSwapLift, onSwitchMarkerHandoffController,
   gateSwallow, gateArrival, onGateSwallowDone, onGateArrivalDone, gatePhase,
 }: BoardSVGProps) {
@@ -5865,7 +5870,11 @@ const BoardSVG = memo(function BoardSVG({
       {/* Temporary visual-only Spider: below every existing tool and pawn,
           pointer-transparent, and completely unmounted when Magic Mode is off.
           `alertSide` is the visual-only awareness pose (never engine state). */}
-      {magicMode && spiderCell && <MagicSpiderMarker cell={spiderCell} pounceActive={spiderPounce !== null} alertSide={spiderAlertSide} />}
+      {magicMode && spiderCell && (
+        <g className={spiderSilkActive ? 'magic-spider-silk-handoff' : undefined}>
+          <MagicSpiderMarker cell={spiderCell} pounceActive={spiderPounce !== null} alertSide={spiderAlertSide} />
+        </g>
+      )}
       {magicMode && spiderPounce && (
         <MagicSpiderPounceActor
           x={spiderPounce.cell[1] + 0.5}
@@ -7543,6 +7552,71 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   const magicBusy   = magicRevealController.active != null || game.magicForced != null
     || switchSelectionActive || switchLandingOwnsTurn || switchSwapActive;
 
+  // ── Spider silk shot (visual-only) — cadence + deterministic target ───────
+  // Fires once every MAGIC_SILK_CYCLES completed player cycles, and only once
+  // the board is completely idle (see the idle-flush effect below), so it never
+  // competes with a hop, capture, reveal or pounce. Never touches rules, turns,
+  // dice or RNG.
+  const spiderAlertSideRef = useRef<SpiderAlertSide | null>(null);
+  spiderAlertSideRef.current = spiderAlertSide;
+  const silkBuildRun = useCallback((state: E.GameState, cell: readonly [number, number]) => {
+    const target = chooseMagicSpiderSilkTarget(state, cell);
+    if (!target) return null;
+    // Head-top anchor: the same rendered stack scale getPieceXY uses.
+    const piece = state.pieces.find(p => p.player === target.player && p.index === target.index);
+    const stackScale = piece ? getStackScale(getBoardStack(piece, state.pieces).count) : 1;
+    const headTop = magicSpiderPawnHeadTop(boardStyle) * stackScale;
+    return {
+      fromCell: cell,
+      to: [target.cell[1] + 0.5, target.cell[0] + 0.5 + headTop] as readonly [number, number],
+      // The marker's awareness pose at the hand-off (read through a ref so the
+      // callback stays stable while always seeing the live side).
+      alertSide: (spiderAlertSideRef.current ?? null),
+      reducedMotion: magicSilkPrefersReducedMotion(),
+    };
+  }, [boardStyle]);
+  const spiderSilkController = useMagicSpiderSilk({
+    enabled: magicSpiderOn && !appHidden && !showExitConfirm && !showSettings && game.winner === null,
+    spiderCell,
+    playerCount: playerSlots.length || config.players,
+    buildRun: silkBuildRun,
+    cancelKey: `${restartKey}|${game.winner ?? ''}|${showExitConfirm}|${appHidden}|${magicSpiderOn}|${game.magicGate?.cell ? 'g' : ''}`,
+  });
+  // Ref-stable bridge so the big triggerMove callback below does not need a
+  // new dependency (it is deliberately stable and hand-tuned).
+  const spiderSilkYieldRef = useRef(spiderSilkController.yieldToMove);
+  spiderSilkYieldRef.current = spiderSilkController.yieldToMove;
+  // Cadence: count EVERY committed turn handover (move end, auto-pass, forfeit)
+  // and never an extra roll on a 6. A restart syncs the baseline without counting.
+  const silkPrevActiveRef = useRef<number | null>(null);
+  const silkSeenRestartRef = useRef(restartKey);
+  useEffect(() => {
+    const prev = silkPrevActiveRef.current;
+    silkPrevActiveRef.current = game.activePlayer;
+    if (silkSeenRestartRef.current !== restartKey) {
+      silkSeenRestartRef.current = restartKey;
+      return;
+    }
+    if (prev === null || prev === game.activePlayer) return;
+    spiderSilkController.noteTurnHandover(game, prev);
+  }, [game, restartKey, spiderSilkController.noteTurnHandover]);
+  // Idle flush: a due shot waits until the board is completely free (no hop,
+  // capture, reveal, switch landing, pounce or dice roll) and then starts after
+  // a short settling beat. Anything that takes the board over cancels the timer.
+  const spiderSilkPending = spiderSilkController.pending;
+  const spiderSilkFlush = spiderSilkController.flushShot;
+  const silkLiveGameRef = useRef(game);
+  silkLiveGameRef.current = game;
+  const spiderSilkIdle = !isAnimating && !magicBusy && !rolling
+    && spiderPounce === null && spiderArrivalHold === null;
+  useEffect(() => {
+    if (!spiderSilkPending) return undefined;
+    if (appHidden || showExitConfirm || showSettings || game.winner !== null) return undefined;
+    if (!spiderSilkIdle) return undefined;
+    const t = window.setTimeout(() => spiderSilkFlush(silkLiveGameRef.current), 320);
+    return () => window.clearTimeout(t);
+  }, [spiderSilkPending, spiderSilkFlush, appHidden, showExitConfirm, showSettings, game.winner, spiderSilkIdle]);
+
   // Belt and braces for the mover lock: whenever the landing that opened a
   // selection disappears, the session is released unconditionally. This runs
   // after every commit, so even an aborted FX (unmount, cancel, supersede,
@@ -7855,6 +7929,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     spiderTeleportResumeIdRef.current = null;
     setSpiderArrivalHold(null);
     if (magicSpiderOn) setSpiderPounce(null);
+    spiderSilkYieldRef.current();
 
     const currentGame = forcedMove?.preState ?? gameRef.current;
     if (!currentGame.movable.includes(pid)) {
@@ -8976,6 +9051,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     setMagicSwitchLanding(null);
     setPieceAnims({});
     setSpiderPounce(null);
+    spiderSilkController.reset();
     setShockwave(null);
     setHomeImpact(null);
     setHomeFinishVFX(null);
@@ -9195,6 +9271,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
               spiderCell={spiderCell}
               spiderPounce={spiderPounce}
               spiderArrivalHold={spiderArrivalHold}
+              spiderSilkActive={spiderSilkController.active !== null && !spiderSilkController.active.reducedMotion}
               onSpiderPounceDone={completeSpiderPounce}
               onSpiderPounceStart={startSpiderPounce}
               spiderAlertSide={spiderAlertSide}
@@ -9285,6 +9362,19 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
                 </Suspense>
               )}
             </svg>
+          )}
+
+          {/* ── Spider silk shot — dedicated overlay layer above the pawns ──
+              A sibling of the board SVG inside the board's own box, so its
+              15×15 stage matches the board 1:1 exactly. Mounted only while a
+              shot is alive and dropped completely afterwards; pointer-events:
+              none throughout. */}
+          {spiderSilkController.active && (
+            <MagicSpiderSilkOverlay
+              key={spiderSilkController.active.id}
+              run={spiderSilkController.active}
+              onDone={spiderSilkController.onDone}
+            />
           )}
           </div>
 
