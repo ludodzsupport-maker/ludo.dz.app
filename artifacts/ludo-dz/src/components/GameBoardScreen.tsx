@@ -25,7 +25,9 @@ import { MAGIC_SPIDER_POUNCE_CSS, MAGIC_SPIDER_POUNCE_MS, MagicSpiderPounceActor
 import { GateArrivalFX, GateSwallowFX } from './magic/MagicTeleportFX';
 import { MagicDieRevealOverlay } from './magic/MagicDieRevealOverlay';
 import { useMagicDieReveal } from './magic/useMagicDieReveal';
-import { MagicSpiderSilkOverlay } from './magic/MagicSpiderSilkOverlay';
+import { MagicSpiderSilkOverlay, type MagicSpiderSilkRun } from './magic/MagicSpiderSilkOverlay';
+import { MagicSilkNetLayer, type SilkWrapState } from './magic/MagicSilkNet';
+import { silkNetPawnDipFrames, type SilkNetTheme } from '../lib/magic/magic-spider-silk-net';
 import { useMagicSpiderSilk, magicSilkPrefersReducedMotion } from './magic/useMagicSpiderSilk';
 import { chooseMagicSpiderSilkTarget, magicSpiderPawnHeadTop } from '../lib/magic/magic-spider-silk-target';
 import MagicSwitchTargetLayer from './magic/MagicSwitchTargetLayer';
@@ -2220,6 +2222,7 @@ const PawnToken = memo(function PawnToken({
   pid, player, finalX, finalY, startX, startY, hopSteps, hopMs, springCfg, isMovable, onPieceClick,
   onLastHopLand, onDefeatArrived, onTeleportArrivalEnd, isClassic, isDz, isNormal, isFlag, onStepLand, onDustStep, onDzSparkleStep,
   stackScale, showSafeStar, paused, speakPulse, threatRole, escapeMarkerId, onEscapeMarkerDone,
+  silkWrap, onSilkReleaseDone,
   teleport, magicSwitchPhaseEnabled, onMagicSwitchPawnPhaseController, onMagicSwitchSwapLift,
   spiderPounce, spiderArrivalHold, onSpiderPounceDone, onSpiderPounceStart,
 }: {
@@ -2249,6 +2252,10 @@ const PawnToken = memo(function PawnToken({
   threatRole?: ThreatRole | null; // التهديد board-state marker: 'target' = this piece is under threat (amber "!" danger beacon), 'attacker' = this piece threatens someone (crimson predatory-eye glyph), null = no threat involvement. See ThreatTargetBeacon / ThreatPredatorEye.
   escapeMarkerId?: number | null; // الهروب one-shot marker: the id of the relief puff this pawn is currently breathing out, null when it is not escaping. See EscapeReliefMarker.
   onEscapeMarkerDone?: (id: number) => void; // fires once the puff's single exhale has finished — removes the marker from the board.
+  /** Magic spider silk net: set while this pawn is wrapped (visual-only, see MagicSilkNet). */
+  silkWrap?: SilkWrapState | null;
+  /** Fired once the net's release animation has finished (parent then clears its state). */
+  onSilkReleaseDone?: () => void;
   teleport?: true | 'arrive'; // Magic gate teleport only (see PieceAnim.teleport). Undefined for every ordinary move.
   magicSwitchPhaseEnabled: boolean;
   onMagicSwitchPawnPhaseController: (pid: string, handler: MagicSwitchPhaseHandler | null) => void;
@@ -2298,6 +2305,30 @@ const PawnToken = memo(function PawnToken({
   onEscapeMarkerDoneRef.current = onEscapeMarkerDone;
   onDustStepRef.current = onDustStep;
   onDzSparkleStepRef.current = onDzSparkleStep;
+
+  // ── Spider silk net — impact dip + wrapped-state layers ────────────────────
+  // The net layers live inside the pawn's own transform tree (back layer under
+  // the art, front layer over it), so the settled net follows the pawn's
+  // identity through every transform at zero ongoing cost. The dip is a
+  // one-shot WAAPI squash at the contact instant (skipped under reduced
+  // motion), cancelled on unmount like every other transient here.
+  const silkDipRef = useRef<SVGGElement | null>(null);
+  const onSilkReleaseDoneRef = useRef(onSilkReleaseDone);
+  onSilkReleaseDoneRef.current = onSilkReleaseDone;
+  const handleSilkReleaseDone = useCallback(() => { onSilkReleaseDoneRef.current?.(); }, []);
+  const silkWrapSeq = silkWrap?.seq ?? null;
+  const silkWrapReduced = !!silkWrap?.reduced;
+  const silkWrapReleasing = !!silkWrap?.releasing;
+  // The net's mesh is pre-authored around each theme's own pawn silhouette.
+  const silkTheme: SilkNetTheme = isClassic ? 'classic' : isDz ? 'dz' : isNormal ? 'normal' : isFlag ? 'flag' : 'neon';
+  useLayoutEffect(() => {
+    if (silkWrapSeq === null || silkWrapReduced || silkWrapReleasing) return;
+    const el = silkDipRef.current;
+    if (!el) return;
+    const anim = el.animate(silkNetPawnDipFrames(), { duration: 260, easing: 'linear', fill: 'both' });
+    const t = window.setTimeout(() => anim.cancel(), 330);
+    return () => { window.clearTimeout(t); anim.cancel(); };
+  }, [silkWrapSeq, silkWrapReduced, silkWrapReleasing]);
 
   const onMagicSwitchLandingPhase = useCallback((
     phase: MagicSwitchLandingPhase,
@@ -2980,6 +3011,16 @@ const PawnToken = memo(function PawnToken({
           >
             <motion.g animate={liftCtrl} initial={{ y: 0, scale: 1 }} style={{ willChange: 'transform' }}>
 
+        {/* ── Spider silk net — back layer under the art, front layer over it ──
+            Both layers ride inside the pawn's transform tree, so the wrapped
+            state stays attached to this pawn's identity. The plain wrapper
+            group carries the one-shot impact dip (fill-box, anchored at the
+            pawn's base). Mounted only while this pawn is wrapped. */}
+        <g ref={silkDipRef} style={{ transformBox: 'fill-box', transformOrigin: '50% 100%' }}>
+          {silkWrap ? (
+            <MagicSilkNetLayer side="back" theme={silkTheme} wrap={silkWrap} onReleaseDone={handleSilkReleaseDone} />
+          ) : null}
+
         {isFlag ? (
           <FlagPawn player={player} isMovable={isMovable} isPaused={!!paused} reducedMotion={!!pulseReduced} />
         ) : isClassic ? (
@@ -3164,6 +3205,11 @@ const PawnToken = memo(function PawnToken({
         )}
           </>
         )}
+
+          {silkWrap ? (
+            <MagicSilkNetLayer side="front" theme={silkTheme} wrap={silkWrap} onReleaseDone={handleSilkReleaseDone} />
+          ) : null}
+        </g>
 
         {/* التهديد markers — the board-state warning pair, independent of any
             voice line (they live as long as the threat persists, exactly like
@@ -3764,6 +3810,10 @@ interface BoardSVGProps {
   spiderArrivalHold: SpiderPounceEvent | null;
   /** A silk shot is live: the acting Spider replaces the resting marker 1:1. */
   spiderSilkActive?: boolean;
+  /** Spider silk net (visual-only): pid of the wrapped pawn + its wrap state. */
+  silkWrapPid: string | null;
+  silkNetWrap: SilkWrapState | null;
+  onSilkNetReleaseDone: () => void;
   onSpiderPounceDone: (id: number) => void;
   onSpiderPounceStart: (id: number) => void;
   /**
@@ -4084,7 +4134,7 @@ const BoardSVG = memo(function BoardSVG({
   onDzSparkleStep,
   boardStyle, paused, splatSoundMuted, captureSpeakPulse,
   escapeMarkers, onEscapeMarkerDone,
-  hiddenMagicKind, magicMode, spiderCell, spiderPounce, spiderArrivalHold, spiderSilkActive, onSpiderPounceDone, onSpiderPounceStart, spiderAlertSide, magicDiceOn, magicGateOn, magicSwitchOn, switchLanding, switchTargets, switchTargetsFading, switchOrbitBackLayerRef,
+  hiddenMagicKind, magicMode, spiderCell, spiderPounce, spiderArrivalHold, spiderSilkActive, silkWrapPid, silkNetWrap, onSilkNetReleaseDone, onSpiderPounceDone, onSpiderPounceStart, spiderAlertSide, magicDiceOn, magicGateOn, magicSwitchOn, switchLanding, switchTargets, switchTargetsFading, switchOrbitBackLayerRef,
   onSwitchPawnPhaseController, onSwitchSwapLift, onSwitchMarkerHandoffController,
   gateSwallow, gateArrival, onGateSwallowDone, onGateArrivalDone, gatePhase,
 }: BoardSVGProps) {
@@ -6045,6 +6095,8 @@ const BoardSVG = memo(function BoardSVG({
             escapeMarkerId={escapeMarker?.id ?? null}
             onEscapeMarkerDone={onEscapeMarkerDone}
             teleport={anim.teleport}
+            silkWrap={silkWrapPid === pid ? silkNetWrap : null}
+            onSilkReleaseDone={onSilkNetReleaseDone}
             spiderPounce={spiderPounce?.pid === pid ? spiderPounce : null}
             spiderArrivalHold={spiderArrivalHold?.pid === pid ? spiderArrivalHold : null}
             onSpiderPounceDone={onSpiderPounceDone}
@@ -7552,23 +7604,29 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   const magicBusy   = magicRevealController.active != null || game.magicForced != null
     || switchSelectionActive || switchLandingOwnsTurn || switchSwapActive;
 
-  // ── Spider silk shot (visual-only) — cadence + deterministic target ───────
+  // ── Spider silk shot (visual-only) — cadence + random target ─────────────
   // Fires once every MAGIC_SILK_CYCLES completed player cycles, and only once
   // the board is completely idle (see the idle-flush effect below), so it never
   // competes with a hop, capture, reveal or pounce. Never touches rules, turns,
-  // dice or RNG.
+  // dice or RNG. The target is drawn uniformly at random among the eligible
+  // main-track pawns (equal probability per individual pawn, no distance or
+  // colour weighting) exactly once per genuine activation.
   const spiderAlertSideRef = useRef<SpiderAlertSide | null>(null);
   spiderAlertSideRef.current = spiderAlertSide;
   const silkBuildRun = useCallback((state: E.GameState, cell: readonly [number, number]) => {
     const target = chooseMagicSpiderSilkTarget(state, cell);
     if (!target) return null;
-    // Head-top anchor: the same rendered stack scale getPieceXY uses.
     const piece = state.pieces.find(p => p.player === target.player && p.index === target.index);
-    const stackScale = piece ? getStackScale(getBoardStack(piece, state.pieces).count) : 1;
+    if (!piece) return null;
+    // Contact point: the targeted pawn's TRUE rendered head-top — its stacked
+    // position offset and stack scale included — never the bare cell centre.
+    const [px, py] = getPieceXY(piece, state.pieces);
+    const stackScale = getStackScale(getBoardStack(piece, state.pieces).count);
     const headTop = magicSpiderPawnHeadTop(boardStyle) * stackScale;
     return {
       fromCell: cell,
-      to: [target.cell[1] + 0.5, target.cell[0] + 0.5 + headTop] as readonly [number, number],
+      to: [px, py + headTop] as readonly [number, number],
+      target: { player: target.player, index: target.index },
       // The marker's awareness pose at the hand-off (read through a ref so the
       // callback stays stable while always seeing the live side).
       alertSide: (spiderAlertSideRef.current ?? null),
@@ -7595,11 +7653,25 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     silkPrevActiveRef.current = game.activePlayer;
     if (silkSeenRestartRef.current !== restartKey) {
       silkSeenRestartRef.current = restartKey;
+      // A new match drops any settled net at once.
+      silkNetHoldRef.current = 0;
+      setSilkNet(null);
       return;
     }
     if (prev === null || prev === game.activePlayer) return;
     spiderSilkController.noteTurnHandover(game, prev);
-  }, [game, restartKey, spiderSilkController.noteTurnHandover]);
+    // Silk net hold: exactly one complete player cycle after the wrap, then a
+    // restrained release. Ticks on committed turn handovers only — ordinary
+    // rolls and moves never touch it.
+    const net = silkNetRef.current;
+    if (net && !net.releasing) {
+      silkNetHoldRef.current += 1;
+      if (silkNetHoldRef.current >= Math.max(1, playerSlots.length || config.players)) {
+        silkNetHoldRef.current = 0;
+        setSilkNet(s => (s ? { ...s, releasing: true } : s));
+      }
+    }
+  }, [game, restartKey, spiderSilkController.noteTurnHandover, playerSlots.length, config.players]);
   // Idle flush: a due shot waits until the board is completely free (no hop,
   // capture, reveal, switch landing, pounce or dice roll) and then starts after
   // a short settling beat. Anything that takes the board over cancels the timer.
@@ -7616,6 +7688,52 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     const t = window.setTimeout(() => spiderSilkFlush(silkLiveGameRef.current), 320);
     return () => window.clearTimeout(t);
   }, [spiderSilkPending, spiderSilkFlush, appHidden, showExitConfirm, showSettings, game.winner, spiderSilkIdle]);
+
+  // ── Spider silk net — the visual trapped state on the targeted pawn ──────
+  // Mounted at the ball's impact on the pawn itself (it rides the pawn's own
+  // transform tree, so it stays attached to the pawn's identity through any
+  // move, hop, stack scale or lift), kept for one complete player cycle, then
+  // removed with a restrained release. Purely visual: no move, selection, AI
+  // or turn behaviour is touched, and ordinary rolls never remove a settled
+  // net (the shot's own cancel paths do not own this state).
+  const [silkNet, setSilkNet] = useState<{
+    player: number; index: number; seq: number; releasing: boolean; reduced: boolean;
+  } | null>(null);
+  const silkNetSeqRef = useRef(0);
+  const silkNetHoldRef = useRef(0);
+  const silkNetRef = useRef(silkNet);
+  silkNetRef.current = silkNet;
+  const handleSilkImpact = useCallback((run: MagicSpiderSilkRun) => {
+    silkNetHoldRef.current = 0;
+    setSilkNet({
+      player: run.target.player,
+      index: run.target.index,
+      seq: ++silkNetSeqRef.current,
+      releasing: false,
+      reduced: run.reducedMotion,
+    });
+  }, []);
+  const handleSilkNetReleaseDone = useCallback(() => setSilkNet(null), []);
+  // Stable wrap object for the targeted PawnToken (null everywhere else): the
+  // memo keeps every other pawn's props referentially stable across renders.
+  const silkNetWrapMemo = useMemo<SilkWrapState | null>(
+    () => (silkNet ? { seq: silkNet.seq, releasing: silkNet.releasing, reduced: silkNet.reduced } : null),
+    [silkNet],
+  );
+  // Trapped-state safety: if the wrapped pawn is captured, finishes or leaves
+  // the board, release the net at once (its pawn's unmount removes it anyway).
+  useEffect(() => {
+    const net = silkNetRef.current;
+    if (!net || net.releasing) return;
+    const piece = game.pieces.find(p => p.player === net.player && p.index === net.index);
+    if (!piece || piece.relPos < 0 || piece.relPos >= E.TRACK_SIZE) {
+      setSilkNet(s => (s && !s.releasing ? { ...s, releasing: true } : s));
+    }
+  }, [game, silkNet]);
+  // End of match: drop the net immediately — the board is going away.
+  useEffect(() => {
+    if (game.winner !== null) setSilkNet(null);
+  }, [game.winner]);
 
   // Belt and braces for the mover lock: whenever the landing that opened a
   // selection disappears, the session is released unconditionally. This runs
@@ -9272,6 +9390,9 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
               spiderPounce={spiderPounce}
               spiderArrivalHold={spiderArrivalHold}
               spiderSilkActive={spiderSilkController.active !== null && !spiderSilkController.active.reducedMotion}
+              silkWrapPid={silkNet ? E.pieceId(silkNet.player, silkNet.index) : null}
+              silkNetWrap={silkNetWrapMemo}
+              onSilkNetReleaseDone={handleSilkNetReleaseDone}
               onSpiderPounceDone={completeSpiderPounce}
               onSpiderPounceStart={startSpiderPounce}
               spiderAlertSide={spiderAlertSide}
@@ -9373,6 +9494,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
             <MagicSpiderSilkOverlay
               key={spiderSilkController.active.id}
               run={spiderSilkController.active}
+              onImpact={handleSilkImpact}
               onDone={spiderSilkController.onDone}
             />
           )}

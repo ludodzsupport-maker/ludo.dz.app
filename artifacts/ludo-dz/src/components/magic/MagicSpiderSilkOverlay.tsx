@@ -2,10 +2,11 @@
 //
 // One shot = one mounted overlay: the acting Spider at S = 2.8 weaves a silk
 // ball at its mouth, coils, lifts, launches the ball vertically from the exact
-// rendered release point, and the ball arcs to the target pawn's head-top and
-// squashes away. Nothing here reads or writes game rules, turns, dice or RNG —
-// it is a pure presentation of the baked channels in
-// lib/magic/magic-spider-silk.ts.
+// rendered release point, and the ball arcs to the target pawn's head-top,
+// where it compresses and opens into the silk net that wraps the pawn (the net
+// itself is mounted on the pawn — see MagicSilkNet). Nothing here reads or
+// writes game rules, turns, dice or RNG — it is a pure presentation of the
+// baked channels in lib/magic/magic-spider-silk.ts.
 //
 // Performance contract (enforced structurally):
 //   • every moving value is a WAAPI animation started once at mount from the
@@ -393,6 +394,8 @@ export interface MagicSpiderSilkRun {
   readonly fromCell: readonly [number, number];
   /** Target pawn head-top, board cells (x = col + 0.5, y = row + 0.5 + headTop·stackScale). */
   readonly to: readonly [number, number];
+  /** Identity of the targeted pawn — the silk net attaches to this piece. */
+  readonly target: { readonly player: number; readonly index: number };
   /** The marker's awareness pose at the hand-off (null = resting pose). */
   readonly alertSide: SpiderAlertSide | null;
   /** True when the user asked for reduced motion at start. */
@@ -401,7 +404,12 @@ export interface MagicSpiderSilkRun {
 
 export interface MagicSpiderSilkOverlayProps {
   readonly run: MagicSpiderSilkRun;
-  /** Fired once the whole run is over (after the impact puff, or after the reduced fade). */
+  /**
+   * Fired at the instant the ball contacts the target head (or at the reduced
+   * motion crossfade point) — the pawn's silk-net wrapping starts from here.
+   */
+  readonly onImpact?: (run: MagicSpiderSilkRun) => void;
+  /** Fired once the whole run is over (after the impact hand-off, or after the reduced fade). */
   readonly onDone: (id: number) => void;
 }
 
@@ -409,6 +417,7 @@ export interface MagicSpiderSilkOverlayProps {
 
 export const MagicSpiderSilkOverlay = memo(function MagicSpiderSilkOverlay({
   run,
+  onImpact,
   onDone,
 }: MagicSpiderSilkOverlayProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -418,6 +427,8 @@ export const MagicSpiderSilkOverlay = memo(function MagicSpiderSilkOverlay({
   const impactRef = useRef<SVGGElement | null>(null);
   const doneRef = useRef(onDone);
   doneRef.current = onDone;
+  const impactCbRef = useRef(onImpact);
+  impactCbRef.current = onImpact;
 
   useLayoutEffect(() => {
     const actorSvg = actorSvgRef.current;
@@ -435,10 +446,14 @@ export const MagicSpiderSilkOverlay = memo(function MagicSpiderSilkOverlay({
       doneRef.current(run.id);
     };
     const at = (ms: number) => { timers.push(window.setTimeout(finish, ms)); };
+    const atImpact = (ms: number) => {
+      timers.push(window.setTimeout(() => impactCbRef.current?.(run), ms));
+    };
 
     if (run.reducedMotion) {
       // Reduced motion: no actor, no flight — a ball glyph simply fades in on
-      // the target pawn's head, holds, and fades out again (≤ 600 ms total).
+      // the target pawn's head, holds, then hands over to the static silk net
+      // as it fades out again (≤ 600 ms total overlay lifetime).
       actorSvg.style.display = 'none';
       for (const el of [fly, shadow]) el.style.display = 'none';
       const r = SILK_FLIGHT.R_CELLS;
@@ -455,6 +470,8 @@ export const MagicSpiderSilkOverlay = memo(function MagicSpiderSilkOverlay({
         ],
         { duration: MAGIC_SILK_REDUCED_MS, easing: 'linear', fill: 'forwards' },
       ));
+      // The net fades in on the pawn from the moment the ball starts fading out.
+      atImpact(REDUCED_IN_MS + REDUCED_HOLD_MS);
       at(MAGIC_SILK_REDUCED_MS);
     } else {
       const ms = SILK_ACTOR_MS;
@@ -543,10 +560,13 @@ export const MagicSpiderSilkOverlay = memo(function MagicSpiderSilkOverlay({
         { duration: 1, delay: flightEnd, easing: 'linear', fill: 'forwards' },
       ));
 
-      // ── Impact (D7): 180 ms squash-and-fade anchored on the target head. ──
+      // ── Impact (D7): 220 ms compress → open-spread → fade, anchored on the
+      //    target head. The ball stays visible through the compression and only
+      //    fades once the silk net's strands are already emerging on the pawn,
+      //    so the projectile visibly becomes the net (no vanish-before-net).
       const impactFrames: Keyframe[] = [];
-      for (let i = 0; i <= 8; i += 1) {
-        const u = i / 8;
+      for (let i = 0; i <= 10; i += 1) {
+        const u = i / 10;
         const im = silkImpactAt(u, run.to, SILK_FLIGHT.R_CELLS);
         impactFrames.push({
           transform: `translate(${px(im.x)}, ${px(im.y)}) scale(${num(im.rx)}, ${num(im.ry)})`,
@@ -557,6 +577,9 @@ export const MagicSpiderSilkOverlay = memo(function MagicSpiderSilkOverlay({
       animations.push(impact.animate(impactFrames, {
         duration: IMPACT_MS, delay: flightEnd, easing: 'linear', fill: 'forwards',
       }));
+      // Contact instant: the target pawn starts wrapping itself in the net
+      // (mounted inside the pawn, so it stays attached to its identity).
+      atImpact(flightEnd);
 
       // The whole run is over when both the actor and the impact are done.
       at(Math.max(ms, flightEnd + IMPACT_MS));
