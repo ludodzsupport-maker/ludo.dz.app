@@ -93,6 +93,7 @@ export function resolveMagicSwitchSwap(
     (piece) => piece.player === target.player && piece.index === target.index,
   );
   if (!moverPiece || !targetPiece) return null;
+  if (base.silkRestriction?.pawnId === targetPid) return null;
 
   const moverCell = getGridPos(moverPiece.player, moverPiece.relPos);
   const targetCell = getGridPos(targetPiece.player, targetPiece.relPos);

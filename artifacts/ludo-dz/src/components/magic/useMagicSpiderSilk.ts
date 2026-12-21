@@ -106,9 +106,10 @@ export function useMagicSpiderSilk({
     if (activeRef.current !== null) clearActive();
   }, [clearActive]);
 
-  const yieldToMove = useCallback(() => {
-    if (activeRef.current !== null) clearActive();
-  }, [clearActive]);
+  // A launched shot is committed to its selected pawn identity. Ordinary pawn
+  // movement no longer cancels it: impact resolves against that identity's live
+  // position in GameBoardScreen. Hard interruptions still use cancel().
+  const yieldToMove = useCallback(() => {}, []);
 
   const reset = useCallback(() => {
     completedTurnsRef.current = 0;

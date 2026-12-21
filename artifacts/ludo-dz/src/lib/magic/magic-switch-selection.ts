@@ -64,10 +64,12 @@ export function magicSwitchPawnTrackIndex(piece: Piece): number | null {
 export function getEligibleSwitchPawns(
   pieces: readonly Piece[],
   moverPlayer: number,
+  restrictedPawnId?: string,
 ): MagicSwitchEligiblePawn[] {
   const eligible: MagicSwitchEligiblePawn[] = [];
   for (const group of getEligibleSwitchTargets(pieces, moverPlayer)) {
     for (const pawn of group.pawns) {
+      if (restrictedPawnId === pawnId(pawn.player, pawn.index)) continue;
       if (magicSwitchPawnTrackIndex(pawn) === null) continue;
       eligible.push({
         pid: pawnId(pawn.player, pawn.index),

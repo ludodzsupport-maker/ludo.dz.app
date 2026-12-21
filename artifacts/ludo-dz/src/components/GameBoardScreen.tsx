@@ -2222,7 +2222,7 @@ const PawnToken = memo(function PawnToken({
   pid, player, finalX, finalY, startX, startY, hopSteps, hopMs, springCfg, isMovable, onPieceClick,
   onLastHopLand, onDefeatArrived, onTeleportArrivalEnd, isClassic, isDz, isNormal, isFlag, onStepLand, onDustStep, onDzSparkleStep,
   stackScale, showSafeStar, paused, speakPulse, threatRole, escapeMarkerId, onEscapeMarkerDone,
-  silkWrap, onSilkReleaseDone,
+  silkWrap, onSilkReleaseDone, silkHeadTop, silkContactAnchor,
   teleport, magicSwitchPhaseEnabled, onMagicSwitchPawnPhaseController, onMagicSwitchSwapLift,
   spiderPounce, spiderArrivalHold, onSpiderPounceDone, onSpiderPounceStart,
 }: {
@@ -2254,6 +2254,8 @@ const PawnToken = memo(function PawnToken({
   onEscapeMarkerDone?: (id: number) => void; // fires once the puff's single exhale has finished — removes the marker from the board.
   /** Magic spider silk net: set while this pawn is wrapped (visual-only, see MagicSilkNet). */
   silkWrap?: SilkWrapState | null;
+  silkHeadTop: number;
+  silkContactAnchor?: boolean;
   /** Fired once the net's release animation has finished (parent then clears its state). */
   onSilkReleaseDone?: () => void;
   teleport?: true | 'arrive'; // Magic gate teleport only (see PieceAnim.teleport). Undefined for every ordinary move.
@@ -2806,6 +2808,8 @@ const PawnToken = memo(function PawnToken({
       animate={baseCtrl}
       initial={{ x: finalX, y: finalY }}
       data-magic-switch-pid={MAGIC_SWITCH_TIMING_ENABLED ? pid : undefined}
+      data-silk-pawn-id={pid}
+      data-silk-head-top={silkHeadTop}
       onClick={() => onPieceClick(pid)}
       className={spiderPounce ? 'magic-spider-hold' : spiderArrivalHold ? 'magic-spider-arrival-hold' : undefined}
       style={{
@@ -3010,6 +3014,13 @@ const PawnToken = memo(function PawnToken({
             style={{ transformBox: 'fill-box', transformOrigin: '50% 50%' }}
           >
             <motion.g animate={liftCtrl} initial={{ y: 0, scale: 1 }} style={{ willChange: 'transform' }}>
+              {silkContactAnchor ? (
+                <g
+                  data-silk-contact-anchor
+                  transform={`translate(0 ${silkHeadTop / stackScaleVal})`}
+                  pointerEvents="none"
+                />
+              ) : null}
 
         {/* ── Spider silk net — back layer under the art, front layer over it ──
             Both layers ride inside the pawn's transform tree, so the wrapped
@@ -3810,6 +3821,8 @@ interface BoardSVGProps {
   spiderArrivalHold: SpiderPounceEvent | null;
   /** A silk shot is live: the acting Spider replaces the resting marker 1:1. */
   spiderSilkActive?: boolean;
+  /** Only the selected pawn gets a transient rendered-head sampling anchor. */
+  silkTargetPid?: string | null;
   /** Spider silk net (visual-only): pid of the wrapped pawn + its wrap state. */
   silkWrapPid: string | null;
   silkNetWrap: SilkWrapState | null;
@@ -4134,7 +4147,7 @@ const BoardSVG = memo(function BoardSVG({
   onDzSparkleStep,
   boardStyle, paused, splatSoundMuted, captureSpeakPulse,
   escapeMarkers, onEscapeMarkerDone,
-  hiddenMagicKind, magicMode, spiderCell, spiderPounce, spiderArrivalHold, spiderSilkActive, silkWrapPid, silkNetWrap, onSilkNetReleaseDone, onSpiderPounceDone, onSpiderPounceStart, spiderAlertSide, magicDiceOn, magicGateOn, magicSwitchOn, switchLanding, switchTargets, switchTargetsFading, switchOrbitBackLayerRef,
+  hiddenMagicKind, magicMode, spiderCell, spiderPounce, spiderArrivalHold, spiderSilkActive, silkTargetPid, silkWrapPid, silkNetWrap, onSilkNetReleaseDone, onSpiderPounceDone, onSpiderPounceStart, spiderAlertSide, magicDiceOn, magicGateOn, magicSwitchOn, switchLanding, switchTargets, switchTargetsFading, switchOrbitBackLayerRef,
   onSwitchPawnPhaseController, onSwitchSwapLift, onSwitchMarkerHandoffController,
   gateSwallow, gateArrival, onGateSwallowDone, onGateArrivalDone, gatePhase,
 }: BoardSVGProps) {
@@ -6096,6 +6109,8 @@ const BoardSVG = memo(function BoardSVG({
             onEscapeMarkerDone={onEscapeMarkerDone}
             teleport={anim.teleport}
             silkWrap={silkWrapPid === pid ? silkNetWrap : null}
+            silkContactAnchor={silkTargetPid === pid}
+            silkHeadTop={magicSpiderPawnHeadTop(boardStyle) * stackScale}
             onSilkReleaseDone={onSilkNetReleaseDone}
             spiderPounce={spiderPounce?.pid === pid ? spiderPounce : null}
             spiderArrivalHold={spiderArrivalHold?.pid === pid ? spiderArrivalHold : null}
@@ -6506,9 +6521,17 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     [config.players, config.humanColor, config.excludedColor],
   );
   const [initialMatch] = useState(() => {
-    const normalized = initialSnapshot?.game
+    const normalizedState = initialSnapshot?.game
       ? E.normalizeGameState(initialSnapshot.game, playerSlots)
       : E.createGame(config.players, config.rule === 'quick' ? 2 : 4, playerSlots);
+    const normalized = config.magicMode && magicTools.spider
+      ? normalizedState
+      : (() => {
+          if (!normalizedState.silkRestriction) return normalizedState;
+          const withoutSilk = { ...normalizedState };
+          delete withoutSilk.silkRestriction;
+          return withoutSilk;
+        })();
     if (!config.magicMode) return { game: normalized, spider: null };
     const savedSpider = magicTools.spider && isValidMagicSpiderPlacement(initialSnapshot?.magicSpider)
       ? initialSnapshot.magicSpider : undefined;
@@ -6752,7 +6775,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       const [player, index] = active.pid.split(':').map(Number);
       const latest = gameRef.current;
       if (latest.winner === null && latest.pieces.some(p => p.player === player && p.index === index)
-        && getEligibleSwitchPawns(latest.pieces, player).length > 0) {
+        && getEligibleSwitchPawns(latest.pieces, player, latest.silkRestriction?.pawnId).length > 0) {
         startMagicSwitchFloat();
       }
     }
@@ -6901,7 +6924,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       emitSelectionTiming('mover-missing', { activeId: active.id, pid: active.pid });
       return null;
     }
-    const eligible = getEligibleSwitchPawns(latest.pieces, moverPlayer);
+    const eligible = getEligibleSwitchPawns(latest.pieces, moverPlayer, latest.silkRestriction?.pawnId);
     const parity = auditSwitchSelectionParity(latest.pieces, moverPlayer);
     selectionParityRef.current = parity.ok;
     emitSelectionTiming('parity', { ok: parity.ok, expected: parity.expected, actual: parity.actual });
@@ -7654,22 +7677,22 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     if (silkSeenRestartRef.current !== restartKey) {
       silkSeenRestartRef.current = restartKey;
       // A new match drops any settled net at once.
-      silkNetHoldRef.current = 0;
       setSilkNet(null);
       return;
     }
     if (prev === null || prev === game.activePlayer) return;
     spiderSilkController.noteTurnHandover(game, prev);
-    // Silk net hold: exactly one complete player cycle after the wrap, then a
-    // restrained release. Ticks on committed turn handovers only — ordinary
-    // rolls and moves never touch it.
-    const net = silkNetRef.current;
-    if (net && !net.releasing) {
-      silkNetHoldRef.current += 1;
-      if (silkNetHoldRef.current >= Math.max(1, playerSlots.length || config.players)) {
-        silkNetHoldRef.current = 0;
-        setSilkNet(s => (s ? { ...s, releasing: true } : s));
-      }
+    // Authoritative restriction duration advances once per committed player
+    // handover; same-player extra rolls never reach this branch.
+    const restriction = game.silkRestriction;
+    if (restriction) {
+      const released = restriction.remainingTurns <= 1;
+      setGame(current => {
+        if (current.silkRestriction?.pawnId !== restriction.pawnId
+          || current.silkRestriction.remainingTurns !== restriction.remainingTurns) return current;
+        return E.advanceSilkRestriction(current);
+      });
+      if (released) setSilkNet(net => net ? { ...net, releasing: true } : null);
     }
   }, [game, restartKey, spiderSilkController.noteTurnHandover, playerSlots.length, config.players]);
   // Idle flush: a due shot waits until the board is completely free (no hop,
@@ -7698,13 +7721,31 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   // net (the shot's own cancel paths do not own this state).
   const [silkNet, setSilkNet] = useState<{
     player: number; index: number; seq: number; releasing: boolean; reduced: boolean;
-  } | null>(null);
-  const silkNetSeqRef = useRef(0);
-  const silkNetHoldRef = useRef(0);
+  } | null>(() => {
+    const id = initialMatch.game.silkRestriction?.pawnId;
+    if (!id) return null;
+    const [player, index] = id.split(':').map(Number);
+    return { player, index, seq: 0, releasing: false, reduced: false };
+  });
+  const silkNetSeqRef = useRef(silkNet?.seq ?? 0);
   const silkNetRef = useRef(silkNet);
   silkNetRef.current = silkNet;
   const handleSilkImpact = useCallback((run: MagicSpiderSilkRun) => {
-    silkNetHoldRef.current = 0;
+    const pid = E.pieceId(run.target.player, run.target.index);
+    const liveTarget = gameRef.current.pieces.find(p => p.player === run.target.player && p.index === run.target.index);
+    if (!liveTarget || liveTarget.relPos === E.FINISHED_POS || gameRef.current.winner !== null) return;
+    const current = gameRef.current;
+    const next: E.GameState = {
+      ...current,
+      silkRestriction: { pawnId: pid, remainingTurns: Math.max(1, current.playerSlots.length) },
+    };
+    if (current.phase === 'selecting' && current.diceRolled) {
+      next.movable = E.calcLegalMovable(next, current.activePlayer, current.dice);
+    }
+    // Synchronous ref update closes the race with an already queued AI/auto
+    // callback before React's next render publishes the new legal list.
+    gameRef.current = next;
+    setGame(next);
     setSilkNet({
       player: run.target.player,
       index: run.target.index,
@@ -7726,7 +7767,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     const net = silkNetRef.current;
     if (!net || net.releasing) return;
     const piece = game.pieces.find(p => p.player === net.player && p.index === net.index);
-    if (!piece || piece.relPos < 0 || piece.relPos >= E.TRACK_SIZE) {
+    if (!piece || piece.relPos === E.FINISHED_POS) {
       setSilkNet(s => (s && !s.releasing ? { ...s, releasing: true } : s));
     }
   }, [game, silkNet]);
@@ -8039,6 +8080,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   const triggerMove = useCallback((pid: string, forcedMove?: { preState: E.GameState; landingState?: E.GameState; earnedExtra: boolean }) => {
     // Fix: set the ref synchronously FIRST (atomic lock) to prevent a second
     // rapid click from entering before the React state update has rendered.
+    if (gameRef.current.silkRestriction?.pawnId === pid) return;
     if (isAnimatingRef.current) return;
     isAnimatingRef.current = true;
     // A new move owns the visual layer. This also cancels an older pounce if
@@ -8368,8 +8410,19 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       }
 
       // NOW commit logical game state: captured piece's relPos → -1,
-      // finalXY resolves to its home base, turn advances, etc.
-      setGame(nextState);
+      // finalXY resolves to its home base, turn advances, etc. A move that had
+      // genuinely started before impact completes, but its precomputed state
+      // must carry the restriction added while its animation was in flight.
+      const liveRestriction = gameRef.current.silkRestriction;
+      const committedState = liveRestriction && !nextState.silkRestriction
+        ? { ...nextState, silkRestriction: liveRestriction }
+        : nextState;
+      if (committedState.silkRestriction?.pawnId === pid
+        && committedState.pieces.some(piece => piece.player === ps && piece.index === is && piece.relPos === E.FINISHED_POS)) {
+        delete committedState.silkRestriction;
+      }
+      gameRef.current = committedState;
+      setGame(committedState);
       playResolvedVoiceLines();
       // Magic Mode: show the reveal when this landing triggered a magic die.
       // A direct forced-move landing or a gate-teleport destination can continue
@@ -9390,6 +9443,9 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
               spiderPounce={spiderPounce}
               spiderArrivalHold={spiderArrivalHold}
               spiderSilkActive={spiderSilkController.active !== null && !spiderSilkController.active.reducedMotion}
+              silkTargetPid={spiderSilkController.active && !spiderSilkController.active.reducedMotion
+                ? E.pieceId(spiderSilkController.active.target.player, spiderSilkController.active.target.index)
+                : null}
               silkWrapPid={silkNet ? E.pieceId(silkNet.player, silkNet.index) : null}
               silkNetWrap={silkNetWrapMemo}
               onSilkNetReleaseDone={handleSilkNetReleaseDone}

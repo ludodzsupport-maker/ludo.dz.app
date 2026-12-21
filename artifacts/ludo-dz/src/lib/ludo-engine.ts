@@ -87,6 +87,8 @@ export interface Piece {
 
 export interface GameState {
   pieces:          Piece[];
+  /** Optional Spider Silk restriction; keyed to pawn identity and remaining committed handovers. */
+  silkRestriction?: { pawnId: string; remainingTurns: number };
   activePlayer:    number;
   numPlayers:      number;
   playerSlots:     readonly number[]; // turn-order list of active colour indices in canonical clockwise order
@@ -157,11 +159,12 @@ export function normalizeGameState(state: GameState, playerSlots?: readonly numb
   const activePlayer = slots.includes(state.activePlayer) ? state.activePlayer : fallbackActivePlayer;
   const hasSameSlots = slots.length === state.playerSlots.length
     && slots.every((slot, index) => slot === state.playerSlots[index]);
-  const movable = activePlayer === state.activePlayer
-    ? state.movable
-    : (state.phase === 'selecting' && state.diceRolled ? calcMovable(state.pieces, activePlayer, state.dice) : []);
+  const movable = state.phase === 'selecting' && state.diceRolled
+    ? calcMovable(state.pieces, activePlayer, state.dice, state.silkRestriction)
+    : activePlayer === state.activePlayer ? state.movable : [];
 
-  return activePlayer === state.activePlayer && hasSameSlots
+  const sameMovable = movable.length === state.movable.length && movable.every((id, index) => id === state.movable[index]);
+  return activePlayer === state.activePlayer && hasSameSlots && sameMovable
     ? state
     : {
         ...state,
@@ -186,11 +189,35 @@ export function getGridPos(player: number, relPos: number): [number, number] | n
   return null; // finished → center
 }
 
-function calcMovable(pieces: Piece[], player: number, dice: number): string[] {
+export function isSilkImmobilized(state: Pick<GameState, 'silkRestriction'>, player: number, index: number): boolean {
+  return state.silkRestriction?.pawnId === pieceId(player, index);
+}
+
+function calcMovable(pieces: Piece[], player: number, dice: number, restriction?: GameState['silkRestriction']): string[] {
   return pieces
     .filter(p => p.player === player && p.relPos !== FINISHED_POS)
+    .filter(p => restriction?.pawnId !== pieceId(p.player, p.index))
     .filter(p => p.relPos === -1 ? dice === 6 : p.relPos + dice <= FINISHED_POS)
     .map(p => pieceId(p.player, p.index));
+}
+
+/** Recompute legal movable identities using the same authoritative restrictions as a roll. */
+export function calcLegalMovable(state: Pick<GameState, 'pieces' | 'silkRestriction'>, player: number, dice: number): string[] {
+  return calcMovable(state.pieces, player, dice, state.silkRestriction);
+}
+
+/** Advance an active Silk restriction once for a caller-confirmed committed handover. */
+export function advanceSilkRestriction(state: GameState): GameState {
+  const restriction = state.silkRestriction;
+  if (!restriction) return state;
+  const remainingTurns = restriction.remainingTurns - 1;
+  const next = { ...state };
+  if (remainingTurns <= 0) delete next.silkRestriction;
+  else next.silkRestriction = { ...restriction, remainingTurns };
+  if (state.phase === 'selecting' && state.diceRolled) {
+    next.movable = calcMovable(next.pieces, state.activePlayer, state.dice, next.silkRestriction);
+  }
+  return next;
 }
 
 export function nextPlayer(pieces: Piece[], current: number, slots: readonly number[]): number {
@@ -447,7 +474,7 @@ export function doRoll(state: GameState): GameState {
   // In production the flag is false at build time and this branch is dropped.
   const forced    = import.meta.env.VITE_MAGIC_SWITCH_TEST === '1' ? forcedDiceFace : null;
   const dice      = forced ?? (allHome ? weightedSixRoll() : funWeightedRoll(state));
-  const movable = calcMovable(state.pieces, state.activePlayer, dice);
+  const movable = calcMovable(state.pieces, state.activePlayer, dice, state.silkRestriction);
   const sixs    = dice === 6 ? state.consecutiveSixes + 1 : 0;
   const message = movable.length === 0 ? 'Aucun mouvement possible' : '';
   return { ...state, dice, diceRolled: true, movable, phase: 'selecting', consecutiveSixes: sixs, message };
@@ -485,6 +512,7 @@ export function captureAtCell(
 }
 
 export function doMove(state: GameState, pid: string): GameState {
+  if (state.silkRestriction?.pawnId === pid) return state;
   const [ps, is] = pid.split(':').map(Number);
   let pieces = state.pieces.map(p => ({ ...p }));
   const piece  = pieces.find(p => p.player === ps && p.index === is)!;
