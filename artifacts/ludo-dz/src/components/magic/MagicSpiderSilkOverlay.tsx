@@ -59,6 +59,12 @@ import {
   type SilkChannel,
 } from '../../lib/magic/magic-spider-silk';
 import {
+  cancelMagicSilkSfx,
+  playMagicSilkImpact,
+  playMagicSilkLaunch,
+  playMagicSilkWeave,
+} from '../../lib/sound-manager';
+import {
   SpiderAlertMark,
   spiderAlertFacingAngle,
   spiderAlertMarkTransform,
@@ -97,6 +103,16 @@ const FLIGHT_SPIN_EXTRA = -360;
 
 /** How long the target-head squash-and-fade puff plays after contact (D7). */
 const IMPACT_MS = SILK_FLIGHT.IMPACT_MS;
+
+/**
+ * Silk audio peak offsets inside their offline WAVs (see
+ * tools/audio/magic-spider-silk): the launch release transient peaks 180 ms
+ * into its file and the impact contact apex 12 ms into its file. Scheduling
+ * subtracts these so both transients land on the exact animation instants
+ * (SILK_T.release and flightEnd) on the shared audio clock.
+ */
+const SILK_SFX_LAUNCH_PEAK_MS = 180;
+const SILK_SFX_IMPACT_PEAK_MS = 12;
 
 /**
  * The overlay's entire static look. Injected as one <style> element only while
@@ -472,6 +488,13 @@ export const MagicSpiderSilkOverlay = memo(function MagicSpiderSilkOverlay({
       ));
       // The net fades in on the pawn from the moment the ball starts fading out.
       atImpact(REDUCED_IN_MS + REDUCED_HOLD_MS);
+      // Audio (reduced motion): no weave/launch sequence exists to score —
+      // just the contact + first adhesion, retired with a terminal fade so
+      // nothing rings disconnected past the fade-in net.
+      playMagicSilkImpact(
+        (REDUCED_IN_MS + REDUCED_HOLD_MS - SILK_SFX_IMPACT_PEAK_MS) / 1000,
+        0.5,
+      );
       at(MAGIC_SILK_REDUCED_MS);
     } else {
       const ms = SILK_ACTOR_MS;
@@ -690,6 +713,15 @@ export const MagicSpiderSilkOverlay = memo(function MagicSpiderSilkOverlay({
           animations.push(impactAnimation);
         }, Math.max(0, adaptAt)));
       }
+      // Silk audio, scheduled once on the shared audio clock from this same
+      // effect (zero recurring work): the weave asset carries the five
+      // 220 ms strokes + pat internally, the launch transient is offset to
+      // land on SILK_T.release, and the impact apex lands on flightEnd —
+      // the distance-dependent contact instant, never a fixed delay.
+      playMagicSilkWeave();
+      playMagicSilkLaunch((SILK_T.release - SILK_SFX_LAUNCH_PEAK_MS) / 1000);
+      playMagicSilkImpact(flightEnd / 1000 - SILK_SFX_IMPACT_PEAK_MS / 1000);
+
       // Contact instant: the target pawn starts wrapping itself in the net
       // (mounted inside the pawn, so it stays attached to its identity).
       atImpact(flightEnd);
@@ -699,6 +731,11 @@ export const MagicSpiderSilkOverlay = memo(function MagicSpiderSilkOverlay({
     }
 
     return () => {
+      // Hard cancel (pause, exit, restart, tool off, unmount mid-shot):
+      // retire any silk voice still scheduled or sounding. A normally
+      // finished run keeps `finished` set, so the impact tail rings out on
+      // the shared bus past this unmount instead of being cut.
+      if (!finished) cancelMagicSilkSfx();
       finished = true;
       timers.forEach(t => window.clearTimeout(t));
       animations.forEach(a => a.cancel());

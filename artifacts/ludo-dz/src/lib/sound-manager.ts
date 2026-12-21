@@ -2200,6 +2200,146 @@ export function cancelMagicSpiderAttackSfx(): void {
   fadeMagicSpiderAttackCue(magicSpiderBiteCue);
 }
 
+// ─── Magic Spider silk: weave / launch / impact-adhesion one-shots ───────────
+// Offline-generated mono PCM WAVs (tools/audio/magic-spider-silk), decoded only
+// while the Spider tool is enabled like the attack cues above. The overlay
+// schedules all three on the shared audio clock at shot mount (weave at 0,
+// launch so its 180 ms transient lands on SILK_T.release, impact so its 12 ms
+// apex lands on the distance-dependent flightEnd); a generation counter plus
+// per-cue voice handoff make cancellation (pause, exit, restart, tool off,
+// invalid target at contact) retire scheduled/sounding voices cleanly, while
+// a normally finished shot lets the impact tail ring out past the overlay.
+export const MAGIC_SPIDER_SILK_WEAVE_LEVEL = 0.28;
+export const MAGIC_SPIDER_SILK_LAUNCH_LEVEL = 0.44;
+export const MAGIC_SPIDER_SILK_IMPACT_LEVEL = 0.40;
+const MAGIC_SILK_HANDOFF_FADE_SEC = 0.030;
+const magicSpiderSilkWeaveCue: MagicGateCue = {
+  url: "sounds/magic-spider-silk-weave.wav", level: MAGIC_SPIDER_SILK_WEAVE_LEVEL,
+  buffer: null, loading: null, voice: null,
+};
+const magicSpiderSilkLaunchCue: MagicGateCue = {
+  url: "sounds/magic-spider-silk-launch.wav", level: MAGIC_SPIDER_SILK_LAUNCH_LEVEL,
+  buffer: null, loading: null, voice: null,
+};
+const magicSpiderSilkImpactCue: MagicGateCue = {
+  url: "sounds/magic-spider-silk-impact.wav", level: MAGIC_SPIDER_SILK_IMPACT_LEVEL,
+  buffer: null, loading: null, voice: null,
+};
+let magicSilkGeneration = 0;
+
+/** Fetch/decode the three silk one-shots only for an enabled Spider match. */
+export function preloadMagicSpiderSilkSfx(): void {
+  if (magicSpiderSilkWeaveCue.buffer && magicSpiderSilkLaunchCue.buffer && magicSpiderSilkImpactCue.buffer) return;
+  const context = getSynthAudioContext();
+  if (!context) return;
+  void loadMagicGateCue(magicSpiderSilkWeaveCue, context);
+  void loadMagicGateCue(magicSpiderSilkLaunchCue, context);
+  void loadMagicGateCue(magicSpiderSilkImpactCue, context);
+}
+
+function playMagicSilkCue(cue: MagicGateCue, delaySec = 0, fadeAfterSec?: number): void {
+  if (!soundEnabled) return;
+  const generation = magicSilkGeneration;
+  const delay = Math.max(0, Number.isFinite(delaySec) ? delaySec : 0);
+  playSynthCue((context, now) => {
+    if (generation !== magicSilkGeneration
+      || (typeof document !== "undefined" && document.visibilityState === "hidden")) return;
+    const buffer = cue.buffer;
+    if (!buffer) {
+      // Loading is an early-match fallback only; never delay a cue on the game clock.
+      void loadMagicGateCue(cue, context);
+      return;
+    }
+    const previous = cue.voice;
+    if (previous) {
+      try {
+        const current = previous.gain.gain.value;
+        previous.gain.gain.cancelScheduledValues(now);
+        previous.gain.gain.setValueAtTime(current, now);
+        previous.gain.gain.linearRampToValueAtTime(0.0001, now + MAGIC_SILK_HANDOFF_FADE_SEC);
+        previous.source.stop(now + MAGIC_SILK_HANDOFF_FADE_SEC);
+      } catch {
+        // A voice that can't be faded is already gone.
+      }
+      cue.voice = null;
+    }
+    const startAt = now + delay;
+    const gain = context.createGain();
+    gain.gain.setValueAtTime(cue.level, now);
+    if (fadeAfterSec !== undefined && Number.isFinite(fadeAfterSec) && fadeAfterSec > 0) {
+      // Reduced-motion impact: retire the voice with a short terminal fade
+      // instead of letting the full unfold texture ring past the fade-in net.
+      const fadeEnd = startAt + fadeAfterSec;
+      gain.gain.setValueAtTime(cue.level, Math.max(now, fadeEnd - MAGIC_SILK_HANDOFF_FADE_SEC));
+      gain.gain.linearRampToValueAtTime(0.0001, fadeEnd);
+    }
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    source.connect(gain).connect(getSfxDestination(context));
+    const voice = { source, gain };
+    source.onended = () => {
+      if (cue.voice === voice) cue.voice = null;
+      try { source.disconnect(); } catch { /* already disconnected */ }
+      try { gain.disconnect(); } catch { /* already disconnected */ }
+    };
+    cue.voice = voice;
+    source.start(startAt);
+    if (fadeAfterSec !== undefined && Number.isFinite(fadeAfterSec) && fadeAfterSec > 0) {
+      source.stop(startAt + fadeAfterSec + 0.03);
+    }
+  });
+}
+
+/** Five-stroke weaving build + pat/check; plays from overlay mount. */
+export function playMagicSilkWeave(): void {
+  playMagicSilkCue(magicSpiderSilkWeaveCue);
+}
+
+/** Elastic launch; `delaySec` places the release transient on detachment. */
+export function playMagicSilkLaunch(delaySec = 0): void {
+  playMagicSilkCue(magicSpiderSilkLaunchCue, delaySec);
+}
+
+/**
+ * Impact + unfold + tightening; `delaySec` places the contact apex on the
+ * ball's arrival. `fadeAfterSec` (reduced motion only) retires the voice
+ * early with a terminal fade.
+ */
+export function playMagicSilkImpact(delaySec = 0, fadeAfterSec?: number): void {
+  playMagicSilkCue(magicSpiderSilkImpactCue, delaySec, fadeAfterSec);
+}
+
+function fadeMagicSilkCue(cue: MagicGateCue): void {
+  const voice = cue.voice;
+  if (!voice) return;
+  cue.voice = null;
+  const { source, gain } = voice;
+  const context = source.context;
+  if (context.state !== "running") {
+    try { source.disconnect(); } catch { /* already disconnected */ }
+    try { gain.disconnect(); } catch { /* already disconnected */ }
+    try { source.stop(); } catch { /* already stopped */ }
+    return;
+  }
+  const now = context.currentTime;
+  try {
+    gain.gain.cancelScheduledValues(now);
+    gain.gain.setValueAtTime(gain.gain.value, now);
+    gain.gain.linearRampToValueAtTime(0.0001, now + MAGIC_SILK_HANDOFF_FADE_SEC);
+    source.stop(now + MAGIC_SILK_HANDOFF_FADE_SEC);
+  } catch {
+    // A voice already ending needs no further cancellation.
+  }
+}
+
+/** Cancels pending-resume silk cues and softly retires any still sounding. */
+export function cancelMagicSilkSfx(): void {
+  ++magicSilkGeneration;
+  fadeMagicSilkCue(magicSpiderSilkWeaveCue);
+  fadeMagicSilkCue(magicSpiderSilkLaunchCue);
+  fadeMagicSilkCue(magicSpiderSilkImpactCue);
+}
+
 // Switch cues share the gate's bundled WAV cache and the same ducked SFX bus.
 const MAGIC_SWITCH_FLOAT_LEVEL = 0.16;
 const MAGIC_SWITCH_EXCHANGE_LEVEL = 0.36;
