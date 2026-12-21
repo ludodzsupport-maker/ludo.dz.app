@@ -95,6 +95,8 @@ import {
   playMagicGateSwallow,
   playMagicGateTeleport,
   preloadMagicSpiderSfx,
+  preloadMagicSpiderSilkSfx,
+  cancelMagicSilkSfx,
   playMagicSpiderAlert,
   playMagicSpiderPounce,
   playMagicSpiderBite,
@@ -7394,6 +7396,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   }, [magicGateOn]);
   useEffect(() => {
     if (magicSpiderOn) preloadMagicSpiderSfx();
+    if (magicSpiderOn) preloadMagicSpiderSilkSfx();
   }, [magicSpiderOn]);
   // The gate cues stay silent while the board is paused (exit sheet, app in the
   // background) — the same contract as the Flag splat's soundMuted. Read through
@@ -7663,6 +7666,15 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     buildRun: silkBuildRun,
     cancelKey: `${restartKey}|${game.winner ?? ''}|${showExitConfirm}|${appHidden}|${magicSpiderOn}|${game.magicGate?.cell ? 'g' : ''}`,
   });
+  // Silk cues are run-scoped like the pounce attack cues above: losing sound
+  // permission mid-shot retires scheduled/sounding silk voices at once. No
+  // cleanup cancel — a normally finished shot's impact tail rings out past
+  // the overlay unmount (the hook itself no-ops when no shot is live).
+  const spiderSilkActiveId = spiderSilkController.active?.id ?? null;
+  useEffect(() => {
+    if (spiderSilkActiveId === null) return;
+    if (!spiderSoundAllowed) cancelMagicSilkSfx();
+  }, [spiderSilkActiveId, spiderSoundAllowed]);
   // Ref-stable bridge so the big triggerMove callback below does not need a
   // new dependency (it is deliberately stable and hand-tuned).
   const spiderSilkYieldRef = useRef(spiderSilkController.yieldToMove);
@@ -7733,7 +7745,13 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   const handleSilkImpact = useCallback((run: MagicSpiderSilkRun) => {
     const pid = E.pieceId(run.target.player, run.target.index);
     const liveTarget = gameRef.current.pieces.find(p => p.player === run.target.player && p.index === run.target.index);
-    if (!liveTarget || liveTarget.relPos === E.FINISHED_POS || gameRef.current.winner !== null) return;
+    if (!liveTarget || liveTarget.relPos === E.FINISHED_POS || gameRef.current.winner !== null) {
+      // Target invalid at contact: the net never deploys, so retire the silk
+      // voices (in practice only the just-started impact) instead of playing
+      // the attachment sound to an empty head.
+      cancelMagicSilkSfx();
+      return;
+    }
     const current = gameRef.current;
     const next: E.GameState = {
       ...current,
