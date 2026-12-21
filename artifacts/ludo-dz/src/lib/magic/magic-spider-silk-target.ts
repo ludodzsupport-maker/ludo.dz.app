@@ -14,12 +14,10 @@
 // the gameplay dice RNG, the AI RNG or Math.random(), so a silk shot can never
 // disturb any gameplay sequence.
 //
-// Valid targets are pawns standing on the SHARED MAIN TRACK (relPos 0…50):
-// home-base, home-column and finished pawns are not on the track the Spider
-// watches. A pawn sitting on the Spider's own cell is skipped (it belongs to
-// the pounce, not to the silk shot).
+// Valid targets are all unfinished pawns owned by active participants, including
+// yard and home-lane pawns.
 
-import { TRACK_SIZE, getGridPos, type GameState } from '../ludo-engine';
+import { FINISHED_POS, HOME_BASES, getGridPos, type GameState } from '../ludo-engine';
 
 export interface MagicSpiderSilkTarget {
   readonly player: number;
@@ -50,14 +48,15 @@ export function chooseMagicSpiderSilkTarget(
   state: GameState,
   spiderCell: readonly [number, number],
 ): MagicSpiderSilkTarget | null {
-  const [sr, sc] = spiderCell;
+  void spiderCell; // retained in the API; endpoint geometry comes from the chosen pawn.
   const eligible: MagicSpiderSilkTarget[] = [];
+  const activePlayers = new Set(state.playerSlots);
   for (const piece of state.pieces) {
-    if (piece.relPos < 0 || piece.relPos >= TRACK_SIZE) continue;
+    if (!activePlayers.has(piece.player) || piece.relPos === FINISHED_POS) continue;
     const cell = getGridPos(piece.player, piece.relPos);
-    if (!cell) continue;
-    const [r, c] = cell;
-    if (r === sr && c === sc) continue;
+    // Yard pawns have no path cell; use their real starting-yard position.
+    // Projectile endpoint construction then applies the live pawn stack offset.
+    const [r, c] = cell ?? HOME_BASES[piece.player][piece.index];
     eligible.push({ player: piece.player, index: piece.index, cell: [r, c] });
   }
   if (eligible.length === 0) return null;

@@ -92,6 +92,16 @@ function isValidGameState(value: unknown): value is GameState {
     && (value.magicGate === undefined || isValidMagicGatePlacement(value.magicGate))
     && (value.magicSwitch === undefined || isValidMagicSwitchPlacement(value.magicSwitch))
     && (value.magicForced === undefined || isValidMagicForced(value.magicForced))
+    && (value.silkRestriction === undefined || (isRecord(value.silkRestriction)
+      && typeof value.silkRestriction.pawnId === 'string'
+      && /^\d+:\d+$/.test(value.silkRestriction.pawnId)
+      && Number.isInteger(value.silkRestriction.remainingTurns)
+      && (value.silkRestriction.remainingTurns as number) >= 1
+      && (value.silkRestriction.remainingTurns as number) <= 4
+      && value.pieces.some(piece => isRecord(piece)
+        && `${piece.player}:${piece.index}` === (value.silkRestriction as Record<string, unknown>).pawnId
+        && piece.relPos !== FINISHED_POS)
+      && value.playerSlots.includes(Number(value.silkRestriction.pawnId.split(':')[0]))))
     && typeof value.lastCapture === 'boolean'
     && typeof value.message === 'string'
     // Placement ladder (continue-after-finish sessions): absent in pre-ladder

@@ -544,12 +544,14 @@ export const MagicSpiderSilkOverlay = memo(function MagicSpiderSilkOverlay({
       // Before the delay elapses the flight groups sit at their base style
       // (opacity 0); the held ball's own channel hides itself at the release
       // frame, so the hand-off is a swap between two coincident frames.
-      animations.push(fly.animate(flyFrames, {
+      let flightAnimation = fly.animate(flyFrames, {
         duration: fit.ms, delay: flightStart, easing: 'linear', fill: 'forwards',
-      }));
-      animations.push(shadow.animate(shadowFrames, {
+      });
+      animations.push(flightAnimation);
+      let shadowAnimation = shadow.animate(shadowFrames, {
         duration: fit.ms, delay: flightStart, easing: 'linear', fill: 'forwards',
-      }));
+      });
+      animations.push(shadowAnimation);
       // The flight ball is replaced by the impact puff at the contact instant.
       animations.push(fly.animate(
         [{ opacity: 1 }, { opacity: 0 }],
@@ -564,19 +566,130 @@ export const MagicSpiderSilkOverlay = memo(function MagicSpiderSilkOverlay({
       //    target head. The ball stays visible through the compression and only
       //    fades once the silk net's strands are already emerging on the pawn,
       //    so the projectile visibly becomes the net (no vanish-before-net).
-      const impactFrames: Keyframe[] = [];
-      for (let i = 0; i <= 10; i += 1) {
-        const u = i / 10;
-        const im = silkImpactAt(u, run.to, SILK_FLIGHT.R_CELLS);
-        impactFrames.push({
-          transform: `translate(${px(im.x)}, ${px(im.y)}) scale(${num(im.rx)}, ${num(im.ry)})`,
-          opacity: im.opacity,
-          offset: u,
-        });
-      }
-      animations.push(impact.animate(impactFrames, {
+      const makeImpactFrames = (to: readonly [number, number]): Keyframe[] => {
+        const frames: Keyframe[] = [];
+        for (let i = 0; i <= 10; i += 1) {
+          const u = i / 10;
+          const im = silkImpactAt(u, to, SILK_FLIGHT.R_CELLS);
+          frames.push({
+            transform: `translate(${px(im.x)}, ${px(im.y)}) scale(${num(im.rx)}, ${num(im.ry)})`,
+            opacity: im.opacity,
+            offset: u,
+          });
+        }
+        return frames;
+      };
+      let impactAnimation = impact.animate(makeImpactFrames(run.to), {
         duration: IMPACT_MS, delay: flightEnd, easing: 'linear', fill: 'forwards',
-      }));
+      });
+      animations.push(impactAnimation);
+
+      // One late, event-timed sample of the pawn's rendered SVG transform.
+      // If it moved, replace only the remaining tail with a Hermite segment:
+      // current position/velocity are preserved at the join and the trajectory
+      // eases to the live pawn position. Stationary shots retain every original
+      // keyframe. One late transform read occurs only during an active shot;
+      // there is no polling or React update.
+      const adaptAt = Math.max(flightStart + 1, flightEnd - 35);
+      if (adaptAt < flightEnd - 8) {
+        timers.push(window.setTimeout(() => {
+          if (finished) return;
+          const stage = fly.ownerSVGElement;
+          const stageMatrix = stage?.getScreenCTM();
+          if (!stage || !stageMatrix) return;
+          const pawn = Array.from(document.querySelectorAll<SVGGElement>('[data-silk-pawn-id]'))
+            .find((node) => node.dataset.silkPawnId === `${run.target.player}:${run.target.index}`);
+          const pawnMatrix = pawn?.getScreenCTM();
+          const anchor = pawn?.querySelector<SVGGElement>('[data-silk-contact-anchor]');
+          const anchorMatrix = anchor?.getScreenCTM();
+          if (!pawn || !pawnMatrix) return;
+          const applyMatrix = (matrix: DOMMatrix | SVGMatrix, x: number, y: number): [number, number] => [
+            matrix.a * x + matrix.c * y + matrix.e,
+            matrix.b * x + matrix.d * y + matrix.f,
+          ];
+          const stageInverse = stageMatrix.inverse();
+          const pointInStage = (matrix: DOMMatrix | SVGMatrix, x: number, y: number): [number, number] => {
+            const [screenX, screenY] = applyMatrix(matrix, x, y);
+            return applyMatrix(stageInverse, screenX, screenY);
+          };
+          const headTop = Number(pawn.dataset.silkHeadTop ?? 0);
+          const targetCenter = pointInStage(pawnMatrix, 0, 0);
+          // The temporary anchor is nested inside the live scale, arc and lift
+          // transforms, so it samples the rendered head even mid-hop. The root
+          // fallback also supports isolated overlay fixtures.
+          const targetHead = anchorMatrix
+            ? pointInStage(anchorMatrix, 0, 0)
+            : pointInStage(pawnMatrix, 0, headTop);
+          const nextContact: [number, number] = [targetHead[0], targetHead[1] - SILK_FLIGHT.R_CELLS];
+          const delta = Math.hypot(nextContact[0] - contact[0], nextContact[1] - contact[1]);
+          if (delta < 0.025) return; // preserve stationary-target frames byte-for-byte
+
+          const u0 = Math.max(0, Math.min(0.98, (adaptAt - flightStart) / fit.ms));
+          const remainingMs = fit.ms * (1 - u0);
+          const epsilon = 0.001;
+          const ballAt = silkFlightPos(u0, from, contact, h);
+          const ballAfter = silkFlightPos(Math.min(1, u0 + epsilon), from, contact, h);
+          const shadowAt: [number, number] = [ballAt.gx, ballAt.gz];
+          const shadowAfter: [number, number] = [ballAfter.gx, ballAfter.gz];
+          const ballV: [number, number] = [
+            (ballAfter.x - ballAt.x) / epsilon * (1 - u0),
+            (ballAfter.y - ballAt.y) / epsilon * (1 - u0),
+          ];
+          const shadowV: [number, number] = [
+            (shadowAfter[0] - shadowAt[0]) / epsilon * (1 - u0),
+            (shadowAfter[1] - shadowAt[1]) / epsilon * (1 - u0),
+          ];
+          const hermite = (s: number, p0: number, m0: number, p1: number) => {
+            const s2 = s * s, s3 = s2 * s;
+            return (2 * s3 - 3 * s2 + 1) * p0 + (s3 - 2 * s2 + s) * m0 + (-2 * s3 + 3 * s2) * p1;
+          };
+          const makeTail = (p0: readonly [number, number], velocity: readonly [number, number], p1: readonly [number, number], shadowMode: boolean): Keyframe[] => {
+            const frames: Keyframe[] = [];
+            for (let i = 0; i <= 12; i += 1) {
+              const s = i / 12;
+              const x = hermite(s, p0[0], velocity[0], p1[0]);
+              const y = hermite(s, p0[1], velocity[1], p1[1]);
+              if (shadowMode) {
+                const globalU = u0 + (1 - u0) * s;
+                const original = silkFlightPos(globalU, from, contact, h);
+                const lift = Math.min(1, original.h / Math.max(h, 0.001));
+                const shR = SILK_FLIGHT.R_CELLS * (0.95 + 0.55 * lift);
+                frames.push({
+                  transform: `translate(${px(x)}, ${px(y)}) scale(${num(shR)})`,
+                  opacity: 0.34 - 0.2 * lift,
+                  offset: s,
+                });
+              } else {
+                const globalU = u0 + (1 - u0) * s;
+                const original = silkFlightPos(globalU, from, contact, h);
+                const radius = silkBallRadiusAt(original.h, SILK_FLIGHT.R_CELLS);
+                frames.push({
+                  transform: `translate(${px(x)}, ${px(y)}) rotate(${deg(FLIGHT_SPIN_START + FLIGHT_SPIN_EXTRA * globalU)}) scale(${num(radius)})`,
+                  opacity: 1,
+                  offset: s,
+                });
+              }
+            }
+            return frames;
+          };
+          const nextFly = fly.animate(makeTail([ballAt.x, ballAt.y], ballV, nextContact, false), {
+            duration: remainingMs, easing: 'linear', fill: 'forwards',
+          });
+          const nextShadow = shadow.animate(makeTail(shadowAt, shadowV, targetCenter, true), {
+            duration: remainingMs, easing: 'linear', fill: 'forwards',
+          });
+          flightAnimation.cancel();
+          shadowAnimation.cancel();
+          flightAnimation = nextFly;
+          shadowAnimation = nextShadow;
+          animations.push(nextFly, nextShadow);
+          impactAnimation.cancel();
+          impactAnimation = impact.animate(makeImpactFrames(targetHead), {
+            duration: IMPACT_MS, delay: flightEnd, easing: 'linear', fill: 'forwards',
+          });
+          animations.push(impactAnimation);
+        }, Math.max(0, adaptAt)));
+      }
       // Contact instant: the target pawn starts wrapping itself in the net
       // (mounted inside the pawn, so it stays attached to its identity).
       atImpact(flightEnd);
