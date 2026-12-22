@@ -67,6 +67,10 @@ let sfxVolumeMultiplier = 1;
 /** Where the current ramp is heading: 1 (normal) or SFX_DUCK_LEVEL (ducked). */
 let sfxDuckTarget = 1;
 let sfxDuckFadeTimer: ReturnType<typeof setInterval> | null = null;
+/** Last state the voice manager asked for, whether or not it is applied yet. */
+let sfxDuckRequested = false;
+/** A shotgun capture speaks before its pawn lands: the duck waits for the landing. */
+let sfxDuckHeld = false;
 let sfxMasterGain: GainNode | null = null;
 
 function getSfxDestination(context: AudioContext): AudioNode {
@@ -103,7 +107,8 @@ function rampSynthSfxVolume(target: number, fadeMs: number): void {
  * duck instead of bouncing the SFX level between clips.
  */
 export function setSfxDucking(ducked: boolean): void {
-  const target = ducked ? SFX_DUCK_LEVEL : 1;
+  sfxDuckRequested = ducked;
+  const target = ducked && !sfxDuckHeld ? SFX_DUCK_LEVEL : 1;
   if (target === sfxDuckTarget) return;
   sfxDuckTarget = target;
   const fadeMs = ducked ? SFX_DUCK_FADE_IN_MS : SFX_DUCK_FADE_OUT_MS;
@@ -2445,11 +2450,12 @@ export function playMagicSwitchExchange(): void {
 const shotgunCue = (name: string, level: number): MagicGateCue => ({
   url: `sounds/capture-shotgun-${name}.wav`, level, buffer: null, loading: null, voice: null,
 });
+const shotgunBlastCue = shotgunCue("shot", 0.52);
 const shotgunBeatCues: ReadonlyArray<{ cue: MagicGateCue; atMs: number }> = [
   { cue: shotgunCue("draw", 0.18), atMs: 0 },
   { cue: shotgunCue("cock-1", 0.30), atMs: SHOTGUN_COCK1_AT_MS },
   { cue: shotgunCue("cock-2", 0.28), atMs: SHOTGUN_COCK2_AT_MS },
-  { cue: shotgunCue("shot", 0.52), atMs: SHOTGUN_FIRE_AT_MS },
+  { cue: shotgunBlastCue, atMs: SHOTGUN_FIRE_AT_MS },
   { cue: shotgunCue("shatter", 0.36), atMs: SHOTGUN_SHATTER_AT_MS },
   { cue: shotgunCue("debris", 0.16), atMs: SHOTGUN_SHATTER_AT_MS + SHOTGUN_FRAGMENT_MS },
 ];
@@ -2468,11 +2474,11 @@ export function preloadShotgunCaptureSfx(): void {
   void loadMagicGateCue(shotgunLandCue, context);
 }
 
-function startShotgunCue(cue: MagicGateCue, context: AudioContext, at: number, offsetSec = 0): void {
+function startShotgunCue(cue: MagicGateCue, context: AudioContext, at: number, offsetSec = 0): MagicGateCue["voice"] {
   if (!cue.buffer) {
     // Skip this one, but have it ready for the next capture.
     void loadMagicGateCue(cue, context);
-    return;
+    return null;
   }
   const gain = context.createGain();
   gain.gain.setValueAtTime(cue.level, context.currentTime);
@@ -2487,10 +2493,15 @@ function startShotgunCue(cue: MagicGateCue, context: AudioContext, at: number, o
   };
   cue.voice = voice;
   source.start(at, offsetSec);
+  return voice;
 }
 
-/** Schedules draw → cock → cock → blast → shatter → debris; `sceneStart` is on the performance.now() clock. */
-export function playShotgunCaptureSfx(sceneStart: number): void {
+/**
+ * Schedules draw → cock → cock → blast → shatter → debris; `sceneStart` is on the
+ * performance.now() clock. `onBlastEnd` runs once, when the blast has really
+ * finished on the audio clock; never if the blast was skipped or cancelled.
+ */
+export function playShotgunCaptureSfx(sceneStart: number, onBlastEnd: () => void): void {
   cancelShotgunCaptureSfx();
   if (!soundEnabled || document.visibilityState === "hidden") return;
   const generation = shotgunSfxGeneration;
@@ -2503,13 +2514,29 @@ export function playShotgunCaptureSfx(sceneStart: number): void {
       const delayMs = atMs - elapsedMs;
       // A hit whose moment has passed is dropped, never played late.
       if (delayMs < (atMs === 0 ? -SHOTGUN_DRAW_JOIN_MS : 0)) continue;
-      startShotgunCue(cue, context, now + Math.max(0, delayMs) / 1000, Math.max(0, -delayMs) / 1000);
+      const voice = startShotgunCue(cue, context, now + Math.max(0, delayMs) / 1000, Math.max(0, -delayMs) / 1000);
+      if (cue !== shotgunBlastCue || !voice) continue;
+      voice.source.addEventListener("ended", () => {
+        if (generation !== shotgunSfxGeneration) return;
+        // Debris, final step and set-down keep their level: as before, the
+        // duck starts at the landing (unless an earlier line already holds it).
+        sfxDuckHeld = shotgunSfxLive && sfxDuckTarget === 1;
+        onBlastEnd();
+      });
     }
   });
 }
 
+/** The voice line that is speaking, if any, ducks the effects from here on. */
+function releaseShotgunDuckHold(): void {
+  if (!sfxDuckHeld) return;
+  sfxDuckHeld = false;
+  setSfxDucking(sfxDuckRequested);
+}
+
 /** The attacker's set-down. Silent unless this capture's beat is still live. */
 export function playShotgunLandingSfx(): void {
+  releaseShotgunDuckHold();
   if (!shotgunSfxLive) return;
   shotgunSfxLive = false;
   if (synthAudioContext?.state === "running") {
@@ -2521,6 +2548,7 @@ export function playShotgunLandingSfx(): void {
 export function cancelShotgunCaptureSfx(): void {
   ++shotgunSfxGeneration;
   shotgunSfxLive = false;
+  releaseShotgunDuckHold();
   for (const { cue } of shotgunBeatCues) fadeMagicSilkCue(cue);
   fadeMagicSilkCue(shotgunLandCue);
 }
