@@ -74,15 +74,15 @@ import type { MagicSwitchSelectionTarget } from '../lib/magic/magic-switch-selec
 import { supportsDvh } from '../lib/utils';
 import {
   SHOTGUN_AIM_PULSE_AT_MS,
+  SHOTGUN_DEBRIS_FADE_MS,
+  SHOTGUN_DEBRIS_SETTLE_MS,
   SHOTGUN_FINAL_HOP_AT_MS,
   SHOTGUN_FIRE_AT_MS,
   SHOTGUN_IMPACT_AT_MS,
   SHOTGUN_ONE_STEP_SETTLE_MS,
-  SHOTGUN_OVERLAY_TAIL_MS,
   SHOTGUN_SHATTER_AT_MS,
   SHOTGUN_TOTAL_MS,
   SHOTGUN_VICTIM_REVEAL_MS,
-  type ShotgunRemnant,
   type ShotgunRun,
 } from '../lib/capture-shotgun';
 import {
@@ -163,7 +163,6 @@ const preloadShotgunFX = () => {
   return shotgunFxModule;
 };
 const ShotgunCaptureFX = lazy(() => preloadShotgunFX().then(m => ({ default: m.ShotgunCaptureFX })));
-const ShotgunRemnantFX = lazy(() => preloadShotgunFX().then(m => ({ default: m.ShotgunRemnantFX })));
 // Double-canon pawn poses (mounted by BoardSVG only while a shotgun beat
 // carries one of these flags — never at rest):
 //   • victim impact freeze (IMPACT→SHATTER): hard hit-kick jolt away from
@@ -2913,9 +2912,10 @@ const PawnToken = memo(function PawnToken({
       className={spiderPounce ? 'magic-spider-hold' : spiderArrivalHold ? 'magic-spider-arrival-hold' : undefined}
       style={{
         cursor: isMovable ? 'pointer' : 'default',
-        // Double-canon shattered victim: fully invisible from the shatter
-        // instant until its yard jump lands (see captureHiddenRef above).
-        opacity: captureHidden ? 0 : 1,
+        // NOTE: no opacity here — framer-motion ignores style.opacity
+        // updates on this controls-driven motion.g (measured: inline
+        // opacity stays "1" while captureHidden renders true). The
+        // capture-hide lives on the plain-g wrapper just below instead.
         willChange: 'transform',
         // Keep pawn taps on the fast tap path in mobile WebViews. The existing
         // click event remains the activation event, so tap/cancel semantics
@@ -2924,6 +2924,13 @@ const PawnToken = memo(function PawnToken({
         ...(spiderHoldStyle ?? {}),
       }}>
       {teleportClass ? PAWN_TELEPORT_STYLE : null}
+
+      {/* Capture-hidden wrapper (see style note above): the double-canon
+          shattered victim is fully invisible from the shatter instant until
+          its yard jump lands (see captureHiddenRef above). Plain-g inline
+          opacity always applies; 1 at rest, so no visual change outside the
+          shatter beat. The spider-pounce front layer stays outside it. */}
+      <g style={{ opacity: captureHidden ? 0 : 1 }}>
 
       {/* Stack-scale group: Neon premium multi-pawn shrink (1 → 0.70 → 0.55).
           Wraps the shadow + arc/body so the shadow shrinks in lockstep with
@@ -3381,6 +3388,7 @@ const PawnToken = memo(function PawnToken({
         </motion.g>
       </motion.g>
       </motion.g>
+      </g>
       {spiderPounce ? <MagicSpiderPounceFront color={neon} angleDeg={spiderPounce.angleDeg} /> : null}
     </motion.g>
   );
@@ -3988,9 +3996,11 @@ interface BoardSVGProps {
   onGateArrivalDone: () => void;
   /** The gate's own relocation cascade: 'out' → 'in' → 'idle'. */
   gatePhase: GatePhase;
-  /** Double-canon capture beat (lazy overlay; both null except mid-capture). */
+  /** Double-canon capture beat (lazy overlay; null except mid-capture). */
   shotgunRun: ShotgunRun | null;
-  shotgunRemnant: ShotgunRemnant | null;
+  /** Move-seq whose settled debris is fading out (set at the final hop's
+   *  real landing + settle; null at rest and during the beat itself). */
+  shotgunDebrisFadeFor: number | null;
 }
 
 // ─── Neon breathing outline — its own compositor layer ───────────────────────
@@ -4282,7 +4292,7 @@ const BoardSVG = memo(function BoardSVG({
   hiddenMagicKind, magicMode, spiderCell, spiderPounce, spiderArrivalHold, spiderSilkActive, silkTargetPid, silkWrapPid, silkNetWrap, onSilkNetReleaseDone, onSpiderPounceDone, onSpiderPounceStart, spiderAlertSide, magicDiceOn, magicGateOn, magicSwitchOn, switchLanding, switchTargets, switchTargetsFading, switchOrbitBackLayerRef,
   onSwitchPawnPhaseController, onSwitchSwapLift, onSwitchMarkerHandoffController,
   gateSwallow, gateArrival, onGateSwallowDone, onGateArrivalDone, gatePhase,
-  shotgunRun, shotgunRemnant,
+  shotgunRun, shotgunDebrisFadeFor,
 }: BoardSVGProps) {
   // Double-canon kick vectors (board units): attacker recoils backward along
   // the aim axis at FIRE; the victim jolts away from the shooter at IMPACT.
@@ -6131,14 +6141,6 @@ const BoardSVG = memo(function BoardSVG({
           Rendered by NeonHopBurstLayer (own layer, own state) in the Neon
           branch below; nothing to render here. ── */}
 
-      {/* ── Double-canon remnant — lazy overlay BELOW the pawns, so the
-          attacker's final landing covers it. Exists only mid-capture. ── */}
-      {shotgunRemnant && (
-        <Suspense fallback={null}>
-          <ShotgunRemnantFX remnant={shotgunRemnant} />
-        </Suspense>
-      )}
-
       {/* ── Dust puffs — Classic board only, one per vacated cell ── */}
       {dustPuffs.map(p => (
         <DustPuffEffect
@@ -6282,11 +6284,12 @@ const BoardSVG = memo(function BoardSVG({
 
       {/* ── Double-canon gun beat — lazy overlay ABOVE the pawns (the gun is
           pawn-scaled and shouldered against the attacker's back, emerging
-          from behind it). Mounted only for the 1500 ms beat + shard tail;
-          the remnant above stays below the pawns. ── */}
+          from behind it). Mounted for the 1320 ms beat, then kept alive
+          (settled debris only, visually static) until the attacker's real
+          landing + settle triggers the coordinated debris fade. ── */}
       {shotgunRun && (
         <Suspense fallback={null}>
-          <ShotgunCaptureFX run={shotgunRun} />
+          <ShotgunCaptureFX run={shotgunRun} debrisFade={shotgunDebrisFadeFor === shotgunRun.id} />
         </Suspense>
       )}
     </>
@@ -7378,15 +7381,17 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   const [homeImpact,    setHomeImpact]    = useState<HomeImpactEvent | null>(null);
   const [homeFinishVFX, setHomeFinishVFX] = useState<ShockwaveEvent | null>(null);
   // ── Double-canon capture beat (lazy overlay; null except mid-capture) ─────
-  // `shotgunRun` is the 1320 ms cinematic gun/tracer/shard beat; `shotgunRemnant` is the
-  // broken base left on the victim cell from the shatter until the attacker's
-  // landing commit. Both are pure visuals over the pre-computed move outcome —
-  // the engine commit still happens at the final hop's landing, exactly as
-  // today. Every timer below is token-guarded (shotgunTokenRef): a pause,
-  // restart, recovery or new move increments the token and clears the timer
-  // list, so no stale callback can ever fire into a later sequence.
+  // `shotgunRun` is the 1320 ms cinematic gun beat PLUS the settled debris,
+  // which stays mounted (visually static) after the attacker's final hop
+  // lands until `shotgunDebrisFadeFor` — set from the hop's real landing
+  // signal in finishMoveVisuals — fades it out and unmounts the overlay.
+  // Pure visuals over the pre-computed move outcome: the engine commit still
+  // happens at the final hop's landing, exactly as today, and never waits
+  // for the debris fade. Every timer below is token/moveSeq-guarded: a
+  // pause, restart, recovery or new move increments the token and clears
+  // the timer list, so no stale callback can ever fire into a later sequence.
   const [shotgunRun, setShotgunRun] = useState<ShotgunRun | null>(null);
-  const [shotgunRemnant, setShotgunRemnant] = useState<ShotgunRemnant | null>(null);
+  const [shotgunDebrisFadeFor, setShotgunDebrisFadeFor] = useState<number | null>(null);
   const shotgunTokenRef = useRef(0);
   const shotgunTimersRef = useRef<number[]>([]);
   const clearShotgunTimers = useCallback(() => {
@@ -7399,7 +7404,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     shotgunTokenRef.current += 1;
     clearShotgunTimers();
     setShotgunRun(null);
-    setShotgunRemnant(null);
+    setShotgunDebrisFadeFor(null);
     // A pause mid-beat must not strand the victim invisible or frozen: strip
     // both shotgun flags (the commit paths re-apply their own end state
     // afterwards — recovery calls this BEFORE finishMoveVisuals, so its
@@ -8354,7 +8359,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     // A later move owns the visual layer. Any prior effect is reset through
     // its unmount cleanup before this move can start another landing effect.
     setMagicSwitchLanding(null);
-    // A new move also owns the shotgun layer: drop any prior beat/remnant and
+    // A new move also owns the shotgun layer: drop any prior beat/debris and
     // invalidate its timers (token bump) before this move computes its own.
     clearShotgunSequence();
 
@@ -8636,6 +8641,10 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     let approachSteps: HopStep[] = steps;
     let finalStep: HopStep | null = null;
     let holdAnchor: HopStep = { x: startX, y: startY };
+    // Rendered stack scales captured for the overlay (brows + fragments must
+    // match the pawns exactly as drawn; stack offsets are in the anchors).
+    let shotgunAttackerScale = 1;
+    let shotgunVictimScale = 1;
     if (shotgunEnabledForMove) {
       finalStep = steps[steps.length - 1];
       approachSteps = steps.slice(0, -1);
@@ -8646,17 +8655,25 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
           const modPieces = currentGame.pieces.map(p =>
             p.player === ps && p.index === is ? { ...p, relPos: approachRel } : p);
           const modPiece = modPieces.find(p => p.player === ps && p.index === is)!;
+          shotgunAttackerScale = getStackScale(getBoardStack(modPiece, modPieces).count);
           const [hx, hy] = getPieceXY(modPiece, modPieces);
           approachSteps = [...approachSteps.slice(0, -1), { x: hx, y: hy }];
           holdAnchor = { x: hx, y: hy };
         } else {
           holdAnchor = approachSteps[approachSteps.length - 1];
         }
+      } else {
+        // 1-step capture: the attacker is already standing on its hold cell.
+        const atkPiece = currentGame.pieces.find(p => p.player === ps && p.index === is);
+        if (atkPiece) shotgunAttackerScale = getStackScale(getBoardStack(atkPiece, currentGame.pieces).count);
       }
       // No usable aim direction (attacker already on the victim's rendered
       // anchor) → Original visuals.
       if (Math.hypot(victimAnchor![0] - holdAnchor.x, victimAnchor![1] - holdAnchor.y) < 0.01) {
         shotgunEnabledForMove = false;
+      }
+      if (shotgunEnabledForMove) {
+        shotgunVictimScale = getStackScale(getBoardStack(capturedP!, currentGame.pieces).count);
       }
     }
 
@@ -8679,6 +8696,9 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     // interrupted/missed callback can never replay a stage twice.
     let resolvedCommitted = false;
     let visualsDone = false;
+    // Double-canon debris fade is scheduled exactly once per move (from the
+    // first finishMoveVisuals at the real landing).
+    let debrisScheduled = false;
     // Token of this move's shotgun beat (assigned when the beat starts, and
     // re-assigned by finishMoveVisuals for the victim-reveal timer).
     let shotgunToken: number | null = null;
@@ -8840,12 +8860,19 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
 
       // Double-canon capture: no defeat arc. The victim was hidden at the
       // shatter instant and its token now jumps invisibly into its yard (see
-      // PawnToken's captureHidden handling); the remnant is covered by the
-      // landing pawn and removed in this same commit. A fresh token guards
-      // the short reveal timer, so a pause/restart/new move cancels it.
+      // PawnToken's captureHidden handling). The settled debris stays
+      // visible around the landing cell until the landing-driven fade that
+      // onLastHop schedules (see there) — purely cosmetic: the commit
+      // already happened above and nothing (turn, AI, input, victory) waits
+      // for it. A fresh token guards the short reveal timer, so a
+      // pause/restart/new move cancels it.
       if (shotgunEnabledForMove && capturedPid && capturedP) {
-        setShotgunRemnant(cur => cur?.id === moveSeq ? null : cur);
-        setShotgunRun(cur => cur?.id === moveSeq ? null : cur);
+        // NOTE: the debris fade/cleanup timers are scheduled in onLastHop
+        // (the real landing), NOT here: finishMoveVisuals can also run early
+        // via commitMove on the magic resolve-without-landing path, which
+        // would consume the one-shot scheduling before the beat even mounts
+        // and strand the settled debris. onLastHop is the single landing
+        // signal every shotgun move passes through exactly once.
         const revealToken = ++shotgunTokenRef.current;
         shotgunToken = revealToken;
         setPieceAnims(prev => ({ ...prev, [capturedPid]: { steps: null, shotgunHidden: true } }));
@@ -9113,7 +9140,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     // so a healthy sequence is never "recovered" mid-animation while a stuck
     // one still recovers. Every other move keeps its original window.
     const recoveryMs = Math.max(3500, steps.length * (pawnTiming.hopMs + INTER_MS + SQUASH_MS) + Math.max(pawnTiming.hopMs * 3, 500) + 2500)
-      + (shotgunEnabledForMove ? SHOTGUN_TOTAL_MS : 0);
+      + (shotgunEnabledForMove ? SHOTGUN_TOTAL_MS + SHOTGUN_DEBRIS_SETTLE_MS + SHOTGUN_DEBRIS_FADE_MS + 180 : 0);
     clearMoveRecoveryTimer();
     moveRecoveryTimer.current = setTimeout(() => {
       if (moveSequenceRef.current !== moveSeq) return;
@@ -9179,6 +9206,26 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
         return;
       }
 
+      // Double-canon debris lifecycle, event-driven from THIS real landing:
+      // the settled debris (mounted since the shatter) lingers a short
+      // settle, then fades out together and the overlay unmounts — purely
+      // cosmetic, scheduled after the commit above and gating nothing.
+      // Sequence-guarded + id-guarded so a stale timer can never clear a
+      // newer beat; clearShotgunSequence (new move/pause/recovery) cancels
+      // both timers and drops the run immediately instead.
+      if (shotgunEnabledForMove && capturedPid && capturedP && !debrisScheduled) {
+        debrisScheduled = true;
+        const fadeTimer = window.setTimeout(() => {
+          if (moveSequenceRef.current !== moveSeq) return;
+          setShotgunDebrisFadeFor(cur => (cur === moveSeq ? cur : moveSeq));
+        }, SHOTGUN_DEBRIS_SETTLE_MS);
+        const cleanTimer = window.setTimeout(() => {
+          if (moveSequenceRef.current !== moveSeq) return;
+          setShotgunRun(cur => (cur?.id === moveSeq ? null : cur));
+          setShotgunDebrisFadeFor(cur => (cur === moveSeq ? null : cur));
+        }, SHOTGUN_DEBRIS_SETTLE_MS + SHOTGUN_DEBRIS_FADE_MS + 60);
+        shotgunTimersRef.current.push(fadeTimer, cleanTimer);
+      }
       finishMoveVisuals();
     };
 
@@ -9192,6 +9239,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       if (moveSequenceRef.current !== moveSeq) return;
       const tk = ++shotgunTokenRef.current;
       shotgunToken = tk;
+      setShotgunDebrisFadeFor(null);
       setShotgunRun({
         id: moveSeq,
         attackerPlayer: ps,
@@ -9202,6 +9250,8 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
         attackerY: holdAnchor.y,
         victimX: victimAnchor![0],
         victimY: victimAnchor![1],
+        attackerScale: shotgunAttackerScale,
+        victimScale: shotgunVictimScale,
         theme: shotgunTheme,
       });
       const scheduleShotgun = (ms: number, fn: () => void) => {
@@ -9239,13 +9289,8 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
           : prev);
       });
       scheduleShotgun(SHOTGUN_SHATTER_AT_MS, () => {
-        setShotgunRemnant({
-          id: moveSeq,
-          victimPlayer: capturedP!.player,
-          x: victimAnchor![0],
-          y: victimAnchor![1],
-          theme: shotgunTheme,
-        });
+        // The victim token hides; the overlay's fragments (already mounted,
+        // opacity 0 until this instant) visibly ARE the pawn breaking apart.
         setPieceAnims(prev => ({ ...prev, [capturedPid!]: { steps: null, shotgunHidden: true } }));
       });
       scheduleShotgun(SHOTGUN_FINAL_HOP_AT_MS, () => {
@@ -9254,11 +9299,10 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
           [pid]: { steps: [finalStep!], startX: holdAnchor.x, startY: holdAnchor.y, onLastHop },
         }));
       });
-      // The overlay stays mounted a short tail past the final-hop start so
-      // the last staggered shards finish fading instead of popping out.
-      scheduleShotgun(SHOTGUN_FINAL_HOP_AT_MS + SHOTGUN_OVERLAY_TAIL_MS, () => {
-        setShotgunRun(cur => cur?.id === moveSeq ? null : cur);
-      });
+      // No fixed overlay tail: the overlay (settled debris) unmounts from
+      // the final hop's real landing signal in finishMoveVisuals — settle,
+      // coordinated fade, then a guarded cleanup. If the landing callback
+      // is ever lost, the move recovery timer clears the sequence instead.
     };
     const onApproachDone = () => { beginShotgunBeat(); };
 
@@ -9915,7 +9959,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
               onGateArrivalDone={clearGateArrival}
               gatePhase={gatePhase}
               shotgunRun={shotgunRun}
-              shotgunRemnant={shotgunRemnant}
+              shotgunDebrisFadeFor={shotgunDebrisFadeFor}
             />
 
             {/* Neon breathing outline — drawn in its own compositor layer above
