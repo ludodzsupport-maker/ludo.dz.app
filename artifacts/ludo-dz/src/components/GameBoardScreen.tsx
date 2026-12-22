@@ -74,7 +74,9 @@ import type { MagicSwitchSelectionTarget } from '../lib/magic/magic-switch-selec
 import { supportsDvh } from '../lib/utils';
 import {
   SHOTGUN_FINAL_HOP_AT_MS,
+  SHOTGUN_FIRE_AT_MS,
   SHOTGUN_ONE_STEP_SETTLE_MS,
+  SHOTGUN_OVERLAY_TAIL_MS,
   SHOTGUN_SHATTER_AT_MS,
   SHOTGUN_TOTAL_MS,
   SHOTGUN_VICTIM_REVEAL_MS,
@@ -160,6 +162,17 @@ const preloadShotgunFX = () => {
 };
 const ShotgunCaptureFX = lazy(() => preloadShotgunFX().then(m => ({ default: m.ShotgunCaptureFX })));
 const ShotgunRemnantFX = lazy(() => preloadShotgunFX().then(m => ({ default: m.ShotgunRemnantFX })));
+// Double-canon impact freeze (FIRE→SHATTER, ~80ms): one-shot squash jolt on
+// the victim's arc group while the overlay's impact star holds the hit
+// frame. Mounted by BoardSVG only while a victim carries shotgunFrozen.
+const SHOTGUN_FREEZE_CSS = `
+.sg-victim-freeze { transform-box: fill-box; transform-origin: 50% 62%; animation: sg-victim-freeze 120ms cubic-bezier(0.3, 0.7, 0.4, 1) both; }
+@keyframes sg-victim-freeze {
+  0% { transform: translate(0px, 0px) scale(1, 1); }
+  30% { transform: translate(0.018px, 0px) scale(1.07, 0.93); }
+  60% { transform: translate(-0.012px, 0px) scale(0.97, 1.03); }
+  100% { transform: translate(0px, 0px) scale(1, 1); }
+}`;
 const MAGIC_SWITCH_TIMING_ENABLED = import.meta.env.VITE_MAGIC_SWITCH_TEST === '1';
 // Move ids are local to a board mount; label test traces so fixture swaps do
 // not make distinct screens look like a repeated move sequence.
@@ -2251,7 +2264,7 @@ const PawnToken = memo(function PawnToken({
   silkWrap, onSilkReleaseDone, silkHeadTop, silkContactAnchor,
   teleport, magicSwitchPhaseEnabled, onMagicSwitchPawnPhaseController, onMagicSwitchSwapLift,
   spiderPounce, spiderArrivalHold, onSpiderPounceDone, onSpiderPounceStart,
-  holdAtLastStep, captureHidden,
+  holdAtLastStep, captureHidden, shotgunFreeze,
 }: {
   pid: string; player: number;
   finalX: number; finalY: number;
@@ -2299,6 +2312,9 @@ const PawnToken = memo(function PawnToken({
   holdAtLastStep?: boolean;
   /** Double-canon shattered victim: invisible until its yard jump (see PieceAnim.shotgunHidden). */
   captureHidden?: boolean;
+  /** Double-canon impact freeze (see PieceAnim.shotgunFrozen): a one-shot
+   *  squash jolt on the arc group for the FIRE→SHATTER frames. */
+  shotgunFreeze?: boolean;
 }) {
   const baseCtrl  = useAnimationControls();
   const arcCtrl   = useAnimationControls();
@@ -2976,7 +2992,7 @@ const PawnToken = memo(function PawnToken({
         </AnimatePresence>
 
         {/* Inner group: parabolic Y-arc overlay — GPU-composited for buttery arcs */}
-        <motion.g animate={arcCtrl} initial={{ y: 0 }} style={{ willChange: 'transform' }}>
+        <motion.g animate={arcCtrl} initial={{ y: 0 }} className={shotgunFreeze ? 'sg-victim-freeze' : undefined} style={{ willChange: 'transform' }}>
 
         {/* ── "Ready lift" part 2: the ground marker ──────────────────────────
             The socket the piece has been lifted out of, drawn in the theme's own
@@ -3808,6 +3824,13 @@ type PieceAnim = {
    * invisibly) straight into its yard — no defeat arc, no visible flight.
    */
   shotgunHidden?: boolean;
+  /**
+   * Double-canon capture only: the ~80ms impact freeze between FIRE and
+   * SHATTER — the victim token plays a one-shot squash jolt (see
+   * SHOTGUN_FREEZE_CSS) while the overlay's impact star holds it in place.
+   * Set at SHOTGUN_FIRE_AT_MS, replaced by shotgunHidden at the shatter.
+   */
+  shotgunFrozen?: boolean;
 };
 
 // ─── Magic gate teleport: board effects & gate relocation cascade ────────────
@@ -6194,6 +6217,7 @@ const BoardSVG = memo(function BoardSVG({
             silkHeadTop={magicSpiderPawnHeadTop(boardStyle) * stackScale}
             onSilkReleaseDone={onSilkNetReleaseDone}
             captureHidden={anim.shotgunHidden}
+            shotgunFreeze={anim.shotgunFrozen}
             holdAtLastStep={anim.holdAtLastStep}
             spiderPounce={spiderPounce?.pid === pid ? spiderPounce : null}
             spiderArrivalHold={spiderArrivalHold?.pid === pid ? spiderArrivalHold : null}
@@ -6203,9 +6227,10 @@ const BoardSVG = memo(function BoardSVG({
         );
       })}
 
-      {/* ── Double-canon gun beat — lazy overlay ABOVE the pawns (positioned
-          beside/behind the attacker so it covers neither pawn). Mounted only
-          for the 840 ms beat; the remnant above stays below the pawns. ── */}
+      {/* ── Double-canon gun beat — lazy overlay ABOVE the pawns (the gun is
+          pawn-scaled and shouldered against the attacker's back, emerging
+          from behind it). Mounted only for the 1500 ms beat + shard tail;
+          the remnant above stays below the pawns. ── */}
       {shotgunRun && (
         <Suspense fallback={null}>
           <ShotgunCaptureFX run={shotgunRun} />
@@ -6228,6 +6253,12 @@ const BoardSVG = memo(function BoardSVG({
   // animation, fill, timer, or effect-owned node behind at rest.
   const spiderPounceStyle = spiderPounce || spiderArrivalHold ? (
     <style data-spider-pounce-style="active">{MAGIC_SPIDER_POUNCE_CSS}</style>
+  ) : null;
+  // Double-canon impact freeze — same one-shot pattern as the spider style
+  // above: mounted only while a victim's shotgunFrozen flag is set (the
+  // ~80ms between FIRE and SHATTER), gone the moment it clears.
+  const shotgunFreezeStyle = Object.values(pieceAnims).some(a => a?.shotgunFrozen) ? (
+    <style data-shotgun-freeze-style="active">{SHOTGUN_FREEZE_CSS}</style>
   ) : null;
 
   // ── Neon: promoted layers + a quiet idle pulse layer ──────────────────────
@@ -6255,6 +6286,7 @@ const BoardSVG = memo(function BoardSVG({
     return (
       <div style={{ position: 'relative', width: '100%', height: '100%' }}>
         {spiderPounceStyle}
+        {shotgunFreezeStyle}
         <svg viewBox="0 0 15 15" style={layerSvg} xmlns="http://www.w3.org/2000/svg">
           {boardStatic}
         </svg>
@@ -6281,6 +6313,7 @@ const BoardSVG = memo(function BoardSVG({
       style={{ width: '100%', height: '100%', display: 'block' }}
       xmlns="http://www.w3.org/2000/svg">
       {spiderPounceStyle}
+      {shotgunFreezeStyle}
       {boardStatic}
       {piecesAndFx}
     </svg>
@@ -7292,7 +7325,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   const [homeImpact,    setHomeImpact]    = useState<HomeImpactEvent | null>(null);
   const [homeFinishVFX, setHomeFinishVFX] = useState<ShockwaveEvent | null>(null);
   // ── Double-canon capture beat (lazy overlay; null except mid-capture) ─────
-  // `shotgunRun` is the 840 ms gun/tracer/shard beat; `shotgunRemnant` is the
+  // `shotgunRun` is the 1500 ms cinematic gun/tracer/shard beat; `shotgunRemnant` is the
   // broken base left on the victim cell from the shatter until the attacker's
   // landing commit. Both are pure visuals over the pre-computed move outcome —
   // the engine commit still happens at the final hop's landing, exactly as
@@ -7314,6 +7347,21 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     clearShotgunTimers();
     setShotgunRun(null);
     setShotgunRemnant(null);
+    // A pause mid-beat must not strand the victim invisible or frozen: strip
+    // both shotgun flags (the commit paths re-apply their own end state
+    // afterwards — recovery calls this BEFORE finishMoveVisuals, so its
+    // hidden-jump still lands; a pause during the 90ms reveal simply reveals
+    // the victim in its yard a beat early, which is its end state anyway).
+    setPieceAnims(prev => {
+      let next = prev;
+      for (const [p, a] of Object.entries(prev)) {
+        if (a?.shotgunFrozen || a?.shotgunHidden) {
+          if (next === prev) next = { ...prev };
+          next[p] = { ...a, shotgunFrozen: false, shotgunHidden: false };
+        }
+      }
+      return next;
+    });
   }, [clearShotgunTimers]);
   // Preload the lazy overlay chunk at match start when (and only when) this
   // match selected the shotgun effect — so the beat starts on time, while an
@@ -9108,6 +9156,14 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
         }, ms);
         shotgunTimersRef.current.push(id);
       };
+      // Impact freeze: at FIRE the victim token jolts once (CSS squash) and
+      // holds; the shatter timer below replaces this entry with the hidden
+      // yard jump, so the frozen flag never outlives the beat.
+      scheduleShotgun(SHOTGUN_FIRE_AT_MS, () => {
+        setPieceAnims(prev => prev[capturedPid!]
+          ? { ...prev, [capturedPid!]: { ...prev[capturedPid!], shotgunFrozen: true } }
+          : prev);
+      });
       scheduleShotgun(SHOTGUN_SHATTER_AT_MS, () => {
         setShotgunRemnant({
           id: moveSeq,
@@ -9119,11 +9175,15 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
         setPieceAnims(prev => ({ ...prev, [capturedPid!]: { steps: null, shotgunHidden: true } }));
       });
       scheduleShotgun(SHOTGUN_FINAL_HOP_AT_MS, () => {
-        setShotgunRun(cur => cur?.id === moveSeq ? null : cur);
         setPieceAnims(prev => ({
           ...prev,
           [pid]: { steps: [finalStep!], startX: holdAnchor.x, startY: holdAnchor.y, onLastHop },
         }));
+      });
+      // The overlay stays mounted a short tail past the final-hop start so
+      // the last staggered shards finish fading instead of popping out.
+      scheduleShotgun(SHOTGUN_FINAL_HOP_AT_MS + SHOTGUN_OVERLAY_TAIL_MS, () => {
+        setShotgunRun(cur => cur?.id === moveSeq ? null : cur);
       });
     };
     const onApproachDone = () => { beginShotgunBeat(); };
