@@ -47,3 +47,18 @@ It plays once per paint splat the Flag board leaves on a tile (see
 and muted while the game is paused or won. Replacing it needs no code change:
 overwrite the one file. To retune or re-render it, see
 `tools/audio/flag-paint-splat/README.md`.
+
+## Double-Barrel Shotgun capture
+
+The seven `public/sounds/capture-shotgun-*.wav` files (`draw`, `cock-1`,
+`cock-2`, `shot`, `shatter`, `debris`, `land`) are original sounds synthesised
+offline for this project on 2026-12-22 with a small dependency-free Node script
+(`tools/audio/capture-shotgun/generate.mjs`; no third-party recordings or
+samples). They are mono, 22.05 kHz, 16-bit PCM WAV with a peak of -3 dBFS,
+about 80 KB in total. The script is seeded: running it again rewrites
+byte-identical files.
+
+They play only for a capture that shows the shotgun scene, in place of the
+generic capture sound, and are loaded only in matches that selected that effect
+with "Sound Effects" on. The playback levels and cue moments are in
+`src/lib/sound-manager.ts`.
