@@ -6,43 +6,49 @@
 // the pawn-speed slider (the approach hops keep their existing slider cadence;
 // only this inserted beat is constant).
 //
-// Cinematic beat (from the approach landing on the pre-victim cell):
-//   0→440      draw-out: the gun emerges from behind the attacker's back,
-//              grows to pawn scale and swings to the aim side
-//   440→580    aim-hold: gun steady, muzzle lined on the victim
-//   580→880    two-stage break-action cock — "تشك تشك" (snap 1 ≈660, snap 2 ≈860)
-//   880→960    fire-anticipation micro-beat (the hold before the bang)
-//   960        FIRE: recoil, restrained muzzle star, tracer, smoke puffs
-//   960→1040   impact freeze on the victim (~80ms cinematic impact frame)
-//   1040       SHATTER: victim hides, shards arc out, remnant settles in
-//   1240→1500  gun exit: scales/slides back behind the pawn (draw-out mirrored)
-//   1500       final hop starts; engine commit still at its landing, as today
-// Total added ≈1500ms, plus a short overlay tail so the last shards finish
+// Production beat (from the approach landing on the pre-victim cell) — the
+// story is: pawn pulls the weapon out → angry brows pop → aim locks →
+// تشك تشك (two break-action snaps, the second almost on the trigger) → FIRE →
+// hit-kick + impact freeze → violent shatter → gun retreats behind the pawn:
+//   0→380     draw-out from behind the pawn's back (overshoot settle)
+//   320       angry brows pop on the attacker (hold through the shot)
+//   360       aim tremble starts on the attacker pawn
+//   420       cock snap 1 ("تشك" — barrels crack on the hinge, hammer flicks)
+//   560       cock snap 2 ("تشك" — 60ms before FIRE: a trigger pull, no wait)
+//   620       FIRE (recoil kick, muzzle star, tracer, smoke)
+//   660       IMPACT on the victim (hit-kick jolt + freeze frame)
+//   715       SHATTER (victim hides, shards burst, remnant slams down)
+//   760       brows pop out
+//   980→1320  gun exit back behind the pawn (overlapping the shard arcs)
+//   1320      final hop starts; engine commit still at its landing, as today
+// Total added ≈1320ms, plus a short overlay tail so the last shards finish
 // fading instead of being cut by the unmount.
 
 // ─── Beat offsets (ms from the start of the hold) ─────────────────────────────
 /** Draw-out reveal duration: gun emerges from behind the pawn's back. */
-export const SHOTGUN_DRAW_MS = 440;
-/** Aim-hold ends / cock window begins. */
-export const SHOTGUN_AIM_HOLD_END_MS = 580;
+export const SHOTGUN_DRAW_MS = 380;
+/** Angry brows pop onto the attacker as the gun locks onto the aim. */
+export const SHOTGUN_BROWS_AT_MS = 320;
+/** Attacker aim-tremble pulse starts (tension while lining up the shot). */
+export const SHOTGUN_AIM_PULSE_AT_MS = 360;
 /** AUDIO SYNC — first break-action snap ("تشك"). */
-export const SHOTGUN_COCK1_AT_MS = 660;
-/** AUDIO SYNC — second break-action snap ("تشك"). */
-export const SHOTGUN_COCK2_AT_MS = 860;
-/** Cock window ends; the fire-anticipation micro-beat runs to FIRE. */
-export const SHOTGUN_COCK_END_MS = 880;
-/** AUDIO SYNC — the shot itself: recoil + muzzle cue + tracer + smoke. */
-export const SHOTGUN_FIRE_AT_MS = 960;
-/** AUDIO SYNC — the shatter crack: victim hides, shards burst, remnant lands. */
-export const SHOTGUN_SHATTER_AT_MS = 1040;
-/** Impact-freeze on the victim between FIRE and SHATTER. */
-export const SHOTGUN_FREEZE_MS = SHOTGUN_SHATTER_AT_MS - SHOTGUN_FIRE_AT_MS;
-/** Gun exit (back behind the pawn) begins. */
-export const SHOTGUN_GUN_EXIT_AT_MS = 1240;
-/** Per-shard lifetime (staggered starts ≤150ms, so the last shard ends ~1590). */
-export const SHOTGUN_SHARD_MS = 400;
+export const SHOTGUN_COCK1_AT_MS = 420;
+/** AUDIO SYNC — second break-action snap ("تشك"), a trigger-pull before FIRE. */
+export const SHOTGUN_COCK2_AT_MS = 560;
+/** AUDIO SYNC — the shot itself: recoil kick, muzzle star, tracer, smoke. */
+export const SHOTGUN_FIRE_AT_MS = 620;
+/** AUDIO SYNC — impact lands on the victim: hit-kick jolt + freeze frame. */
+export const SHOTGUN_IMPACT_AT_MS = 660;
+/** AUDIO SYNC — the shatter crack: victim hides, shards burst, remnant slams. */
+export const SHOTGUN_SHATTER_AT_MS = 715;
+/** Impact-kick/freeze window between IMPACT and SHATTER. */
+export const SHOTGUN_FREEZE_MS = SHOTGUN_SHATTER_AT_MS - SHOTGUN_IMPACT_AT_MS;
+/** Gun exit (back behind the pawn) begins, overlapping the shard arcs. */
+export const SHOTGUN_GUN_EXIT_AT_MS = 980;
+/** Base per-shard lifetime (individual shards vary 380–460ms, staggered ≤126ms). */
+export const SHOTGUN_SHARD_MS = 420;
 /** Total inserted beat before the attacker's final hop. */
-export const SHOTGUN_TOTAL_MS = 1500;
+export const SHOTGUN_TOTAL_MS = 1320;
 /** The final hop starts; the engine commit still happens at its landing. */
 export const SHOTGUN_FINAL_HOP_AT_MS = SHOTGUN_TOTAL_MS;
 /** How long the overlay stays mounted past the final-hop start so the last
@@ -64,6 +70,8 @@ export interface ShotgunRun {
   id: number;
   attackerPlayer: number;
   victimPlayer: number;
+  attackerPid: string;
+  victimPid: string;
   attackerX: number;
   attackerY: number;
   victimX: number;

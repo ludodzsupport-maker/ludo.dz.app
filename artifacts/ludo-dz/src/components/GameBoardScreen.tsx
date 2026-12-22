@@ -73,8 +73,10 @@ import type { MagicSwitchMarkerHandoffHandle } from './magic/magic-switch-geomet
 import type { MagicSwitchSelectionTarget } from '../lib/magic/magic-switch-selection-store';
 import { supportsDvh } from '../lib/utils';
 import {
+  SHOTGUN_AIM_PULSE_AT_MS,
   SHOTGUN_FINAL_HOP_AT_MS,
   SHOTGUN_FIRE_AT_MS,
+  SHOTGUN_IMPACT_AT_MS,
   SHOTGUN_ONE_STEP_SETTLE_MS,
   SHOTGUN_OVERLAY_TAIL_MS,
   SHOTGUN_SHATTER_AT_MS,
@@ -162,15 +164,36 @@ const preloadShotgunFX = () => {
 };
 const ShotgunCaptureFX = lazy(() => preloadShotgunFX().then(m => ({ default: m.ShotgunCaptureFX })));
 const ShotgunRemnantFX = lazy(() => preloadShotgunFX().then(m => ({ default: m.ShotgunRemnantFX })));
-// Double-canon impact freeze (FIRE→SHATTER, ~80ms): one-shot squash jolt on
-// the victim's arc group while the overlay's impact star holds the hit
-// frame. Mounted by BoardSVG only while a victim carries shotgunFrozen.
-const SHOTGUN_FREEZE_CSS = `
-.sg-victim-freeze { transform-box: fill-box; transform-origin: 50% 62%; animation: sg-victim-freeze 120ms cubic-bezier(0.3, 0.7, 0.4, 1) both; }
+// Double-canon pawn poses (mounted by BoardSVG only while a shotgun beat
+// carries one of these flags — never at rest):
+//   • victim impact freeze (IMPACT→SHATTER): hard hit-kick jolt away from
+//     the shooter + squash, held through the freeze frame;
+//   • attacker aim tremble (AIM_PULSE→FIRE): tiny tension pulse;
+//   • attacker recoil (FIRE): quick lean/squash backward along the aim axis
+//     with overshoot and settle. Kick vectors arrive as --sg-kx/--sg-ky.
+const SHOTGUN_POSE_CSS = `
+.sg-victim-freeze { transform-box: fill-box; transform-origin: 50% 62%; animation: sg-victim-freeze 170ms cubic-bezier(0.3, 0.7, 0.4, 1) both; }
 @keyframes sg-victim-freeze {
   0% { transform: translate(0px, 0px) scale(1, 1); }
-  30% { transform: translate(0.018px, 0px) scale(1.07, 0.93); }
-  60% { transform: translate(-0.012px, 0px) scale(0.97, 1.03); }
+  30% { transform: translate(calc(var(--sg-kx, 0px) * 0.6), calc(var(--sg-ky, 0px) * 0.6)) scale(0.92, 1.08); }
+  55% { transform: translate(var(--sg-kx, 0px), var(--sg-ky, 0px)) scale(1.05, 0.95); }
+  75% { transform: translate(var(--sg-kx, 0px), var(--sg-ky, 0px)) scale(1, 1); }
+  100% { transform: translate(var(--sg-kx, 0px), var(--sg-ky, 0px)) scale(1, 1); }
+}
+.sg-aim-pulse { transform-box: fill-box; transform-origin: 50% 55%; animation: sg-aim-pulse 280ms linear both; }
+@keyframes sg-aim-pulse {
+  0% { transform: translate(0px, 0px) scale(1, 1); }
+  22% { transform: translate(0.008px, -0.006px) scale(1.012, 0.995); }
+  45% { transform: translate(-0.007px, 0.004px) scale(0.998, 1.008); }
+  68% { transform: translate(0.006px, 0.002px) scale(1.01, 1); }
+  100% { transform: translate(0px, 0px) scale(1, 1); }
+}
+.sg-recoil { transform-box: fill-box; transform-origin: 50% 60%; animation: sg-recoil 320ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes sg-recoil {
+  0% { transform: translate(0px, 0px) scale(1, 1); }
+  16% { transform: translate(var(--sg-kx, 0px), var(--sg-ky, 0px)) scale(0.93, 1.06); }
+  42% { transform: translate(calc(var(--sg-kx, 0px) * 0.45), calc(var(--sg-ky, 0px) * 0.45)) scale(1.03, 0.98); }
+  70% { transform: translate(calc(var(--sg-kx, 0px) * 0.12), calc(var(--sg-ky, 0px) * 0.12)) scale(1, 1); }
   100% { transform: translate(0px, 0px) scale(1, 1); }
 }`;
 const MAGIC_SWITCH_TIMING_ENABLED = import.meta.env.VITE_MAGIC_SWITCH_TEST === '1';
@@ -2264,7 +2287,7 @@ const PawnToken = memo(function PawnToken({
   silkWrap, onSilkReleaseDone, silkHeadTop, silkContactAnchor,
   teleport, magicSwitchPhaseEnabled, onMagicSwitchPawnPhaseController, onMagicSwitchSwapLift,
   spiderPounce, spiderArrivalHold, onSpiderPounceDone, onSpiderPounceStart,
-  holdAtLastStep, captureHidden, shotgunFreeze,
+  holdAtLastStep, captureHidden, shotgunFreeze, shotgunPose, shotgunKick,
 }: {
   pid: string; player: number;
   finalX: number; finalY: number;
@@ -2313,8 +2336,14 @@ const PawnToken = memo(function PawnToken({
   /** Double-canon shattered victim: invisible until its yard jump (see PieceAnim.shotgunHidden). */
   captureHidden?: boolean;
   /** Double-canon impact freeze (see PieceAnim.shotgunFrozen): a one-shot
-   *  squash jolt on the arc group for the FIRE→SHATTER frames. */
+   *  hit-kick jolt on the arc group for the IMPACT→SHATTER frames. */
   shotgunFreeze?: boolean;
+  /** Double-canon attacker pose (see PieceAnim.shotgunPose): aim tremble
+   *  while lining up, recoil kick at FIRE. */
+  shotgunPose?: 'aim' | 'recoil';
+  /** Double-canon kick vector in board units (CSS vars --sg-kx/--sg-ky on
+   *  the arc group): attacker recoils backward, victim jolts away. */
+  shotgunKick?: { x: number; y: number } | null;
 }) {
   const baseCtrl  = useAnimationControls();
   const arcCtrl   = useAnimationControls();
@@ -2992,7 +3021,9 @@ const PawnToken = memo(function PawnToken({
         </AnimatePresence>
 
         {/* Inner group: parabolic Y-arc overlay — GPU-composited for buttery arcs */}
-        <motion.g animate={arcCtrl} initial={{ y: 0 }} className={shotgunFreeze ? 'sg-victim-freeze' : undefined} style={{ willChange: 'transform' }}>
+        <motion.g animate={arcCtrl} initial={{ y: 0 }}
+          className={shotgunFreeze ? 'sg-victim-freeze' : shotgunPose === 'aim' ? 'sg-aim-pulse' : shotgunPose === 'recoil' ? 'sg-recoil' : undefined}
+          style={{ willChange: 'transform', ...(shotgunKick ? ({ '--sg-kx': `${shotgunKick.x}px`, '--sg-ky': `${shotgunKick.y}px` } as React.CSSProperties) : {}) }}>
 
         {/* ── "Ready lift" part 2: the ground marker ──────────────────────────
             The socket the piece has been lifted out of, drawn in the theme's own
@@ -3827,10 +3858,16 @@ type PieceAnim = {
   /**
    * Double-canon capture only: the ~80ms impact freeze between FIRE and
    * SHATTER — the victim token plays a one-shot squash jolt (see
-   * SHOTGUN_FREEZE_CSS) while the overlay's impact star holds it in place.
+   * SHOTGUN_POSE_CSS) while the overlay's impact star holds it in place.
    * Set at SHOTGUN_FIRE_AT_MS, replaced by shotgunHidden at the shatter.
    */
   shotgunFrozen?: boolean;
+  /**
+   * Double-canon capture only (attacker): 'aim' = tremble pulse while lining
+   * up the shot (360ms→FIRE), 'recoil' = backward kick at FIRE. Cleared
+   * ~320ms after FIRE and by the final-hop anim replacement.
+   */
+  shotgunPose?: 'aim' | 'recoil';
 };
 
 // ─── Magic gate teleport: board effects & gate relocation cascade ────────────
@@ -4247,6 +4284,20 @@ const BoardSVG = memo(function BoardSVG({
   gateSwallow, gateArrival, onGateSwallowDone, onGateArrivalDone, gatePhase,
   shotgunRun, shotgunRemnant,
 }: BoardSVGProps) {
+  // Double-canon kick vectors (board units): attacker recoils backward along
+  // the aim axis at FIRE; the victim jolts away from the shooter at IMPACT.
+  const sgKickAttacker = shotgunRun ? (() => {
+    const ddx = shotgunRun.victimX - shotgunRun.attackerX;
+    const ddy = shotgunRun.victimY - shotgunRun.attackerY;
+    const dl = Math.hypot(ddx, ddy) || 1;
+    return { x: (-ddx / dl) * 0.085, y: (-ddy / dl) * 0.085 };
+  })() : null;
+  const sgKickVictim = shotgunRun ? (() => {
+    const ddx = shotgunRun.victimX - shotgunRun.attackerX;
+    const ddy = shotgunRun.victimY - shotgunRun.attackerY;
+    const dl = Math.hypot(ddx, ddy) || 1;
+    return { x: (ddx / dl) * 0.055, y: (ddy / dl) * 0.055 };
+  })() : null;
   const activeNeon  = E.PLAYER_NEONS[game.activePlayer];
   const activeColor = E.PLAYER_COLORS[game.activePlayer];
   const isClassic   = boardStyle === 'classic';
@@ -6218,6 +6269,8 @@ const BoardSVG = memo(function BoardSVG({
             onSilkReleaseDone={onSilkNetReleaseDone}
             captureHidden={anim.shotgunHidden}
             shotgunFreeze={anim.shotgunFrozen}
+            shotgunPose={anim.shotgunPose}
+            shotgunKick={pid === shotgunRun?.attackerPid ? sgKickAttacker : pid === shotgunRun?.victimPid ? sgKickVictim : null}
             holdAtLastStep={anim.holdAtLastStep}
             spiderPounce={spiderPounce?.pid === pid ? spiderPounce : null}
             spiderArrivalHold={spiderArrivalHold?.pid === pid ? spiderArrivalHold : null}
@@ -6257,8 +6310,8 @@ const BoardSVG = memo(function BoardSVG({
   // Double-canon impact freeze — same one-shot pattern as the spider style
   // above: mounted only while a victim's shotgunFrozen flag is set (the
   // ~80ms between FIRE and SHATTER), gone the moment it clears.
-  const shotgunFreezeStyle = Object.values(pieceAnims).some(a => a?.shotgunFrozen) ? (
-    <style data-shotgun-freeze-style="active">{SHOTGUN_FREEZE_CSS}</style>
+  const shotgunFreezeStyle = Object.values(pieceAnims).some(a => a?.shotgunFrozen || a?.shotgunPose) ? (
+    <style data-shotgun-freeze-style="active">{SHOTGUN_POSE_CSS}</style>
   ) : null;
 
   // ── Neon: promoted layers + a quiet idle pulse layer ──────────────────────
@@ -7325,7 +7378,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   const [homeImpact,    setHomeImpact]    = useState<HomeImpactEvent | null>(null);
   const [homeFinishVFX, setHomeFinishVFX] = useState<ShockwaveEvent | null>(null);
   // ── Double-canon capture beat (lazy overlay; null except mid-capture) ─────
-  // `shotgunRun` is the 1500 ms cinematic gun/tracer/shard beat; `shotgunRemnant` is the
+  // `shotgunRun` is the 1320 ms cinematic gun/tracer/shard beat; `shotgunRemnant` is the
   // broken base left on the victim cell from the shatter until the attacker's
   // landing commit. Both are pure visuals over the pre-computed move outcome —
   // the engine commit still happens at the final hop's landing, exactly as
@@ -7355,9 +7408,9 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     setPieceAnims(prev => {
       let next = prev;
       for (const [p, a] of Object.entries(prev)) {
-        if (a?.shotgunFrozen || a?.shotgunHidden) {
+        if (a?.shotgunFrozen || a?.shotgunHidden || a?.shotgunPose) {
           if (next === prev) next = { ...prev };
-          next[p] = { ...a, shotgunFrozen: false, shotgunHidden: false };
+          next[p] = { ...a, shotgunFrozen: false, shotgunHidden: false, shotgunPose: undefined };
         }
       }
       return next;
@@ -9143,6 +9196,8 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
         id: moveSeq,
         attackerPlayer: ps,
         victimPlayer: capturedP!.player,
+        attackerPid: pid,
+        victimPid: capturedPid!,
         attackerX: holdAnchor.x,
         attackerY: holdAnchor.y,
         victimX: victimAnchor![0],
@@ -9156,10 +9211,29 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
         }, ms);
         shotgunTimersRef.current.push(id);
       };
-      // Impact freeze: at FIRE the victim token jolts once (CSS squash) and
-      // holds; the shatter timer below replaces this entry with the hidden
-      // yard jump, so the frozen flag never outlives the beat.
+      // Attacker poses (spread preserves the approach anim's steps/hold):
+      // aim tremble while lining up, hard recoil kick at FIRE, cleared
+      // ~320ms later (the final-hop anim replacement drops it anyway).
+      scheduleShotgun(SHOTGUN_AIM_PULSE_AT_MS, () => {
+        setPieceAnims(prev => prev[pid]
+          ? { ...prev, [pid]: { ...prev[pid], shotgunPose: 'aim' as const } }
+          : prev);
+      });
       scheduleShotgun(SHOTGUN_FIRE_AT_MS, () => {
+        setPieceAnims(prev => prev[pid]
+          ? { ...prev, [pid]: { ...prev[pid], shotgunPose: 'recoil' as const } }
+          : prev);
+      });
+      scheduleShotgun(SHOTGUN_FIRE_AT_MS + 320, () => {
+        setPieceAnims(prev => prev[pid]?.shotgunPose
+          ? { ...prev, [pid]: { ...prev[pid], shotgunPose: undefined } }
+          : prev);
+      });
+      // Impact freeze: at IMPACT the victim token takes its hit-kick jolt
+      // (CSS kick+squash along --sg-kx/--sg-ky) and holds; the shatter timer
+      // below replaces this entry with the hidden yard jump, so the frozen
+      // flag never outlives the beat.
+      scheduleShotgun(SHOTGUN_IMPACT_AT_MS, () => {
         setPieceAnims(prev => prev[capturedPid!]
           ? { ...prev, [capturedPid!]: { ...prev[capturedPid!], shotgunFrozen: true } }
           : prev);
