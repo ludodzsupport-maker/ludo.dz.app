@@ -185,7 +185,13 @@ export function isSoundEnabled(): boolean {
  */
 export function setSoundEnabled(enabled: boolean): void {
   soundEnabled = enabled;
-  if (!enabled) stopMagicSwitchFloat();
+  if (!enabled) {
+    stopMagicSwitchFloat();
+    // A mute mid-beat must silence the shotgun cues that are already scheduled,
+    // not just the ones after it — they would otherwise play on, unheard-but-
+    // costing, or burst out when sound comes back.
+    cancelCaptureShotgunSfx();
+  }
   if (typeof window === "undefined") return;
   try {
     window.localStorage.setItem(STORAGE_KEY, enabled ? "1" : "0");
@@ -2421,6 +2427,389 @@ export function playMagicSwitchExchange(): void {
   // Never queue the flash cue behind a decode or an autoplay resume.
   if (!magicSwitchExchangeCue.buffer || synthAudioContext?.state !== "running") return;
   playMagicGateCue(magicSwitchExchangeCue);
+}
+
+// ─── Double-canon / البارود capture: the shotgun beat ──────────────────────────
+// Seven short mono WAVs (offline generator: `tools/audio/capture-shotgun`,
+// 22.05 kHz / 16-bit / 92 KB total) that carry the accepted visual choreography:
+// the draw-out, the two break-action snaps ("تشك تشك"), the shot, the victim's
+// pawn shattering, the fragments settling and the attacker's landing.
+//
+// Timing contract — the audio invents no numbers of its own:
+//   • The caller passes every cue's offset from the constants exported by
+//     `capture-shotgun.ts` (`SHOTGUN_COCK1_AT_MS`, `SHOTGUN_FIRE_AT_MS`, …), so
+//     the beat stays defined in exactly one place, shared with the overlay.
+//   • All cues of a run are scheduled on the Web Audio clock in ONE call,
+//     anchored to the overlay's own CSS animation start time, so sound and
+//     picture share the identity of a single render instead of racing it.
+//   • A cue whose buffer has not decoded in time is SKIPPED, never replayed late
+//     (so an early capture after a cold cache is silent-but-in-sync, never a
+//     burst of stale sound over a finished animation).
+//   • Every source belongs to the run record, so one `cancelCaptureShotgunSfx()`
+//     — pause, exit sheet, settings sheet, background, restart, a new move,
+//     unmount, or the Sound Effects toggle going off — retires the whole beat
+//     with a single 30 ms fade. Nothing can survive it.
+//
+// The shared SFX bus is reused for everything (`getSfxDestination`), so the
+// global level, the mute flag and the voice-line ducking apply for free. No new
+// audio engine, no reverb/worklet/analyser, no per-frame audio work.
+
+/** In-engine level of each cue on the shared SFX bus (files peak at −3 dBFS). */
+export const CAPTURE_SHOTGUN_SFX_LEVELS = {
+  /** Cloth/metal slide + settle: deliberately the quietest moving part. */
+  draw: 0.195,
+  /** First break-action snap. */
+  cock1: 0.437,
+  /** Second snap: tighter, a hair more present, never louder than the shot. */
+  cock2: 0.336,
+  /** The shot — the beat's loudest moment, matched to the existing capture pops. */
+  blast: 0.628,
+  /** The pawn coming apart, 95 ms after the muzzle flash. */
+  shatter: 0.479,
+  /** Fragments ticking to rest: sparse and well under the voice line. */
+  debris: 0.199,
+  /** Landing weight, under the theme's own (untouched) pawn-step cue. */
+  land: 0.123,
+} as const;
+
+type ShotgunCueName = keyof typeof CAPTURE_SHOTGUN_SFX_LEVELS;
+
+interface ShotgunCue {
+  url: string;
+  level: number;
+  buffer: AudioBuffer | null;
+  loading: Promise<AudioBuffer | null> | null;
+}
+
+const shotgunCues: Record<ShotgunCueName, ShotgunCue> = {
+  draw: { url: "sounds/capture-shotgun/draw.wav", level: CAPTURE_SHOTGUN_SFX_LEVELS.draw, buffer: null, loading: null },
+  cock1: { url: "sounds/capture-shotgun/cock-1.wav", level: CAPTURE_SHOTGUN_SFX_LEVELS.cock1, buffer: null, loading: null },
+  cock2: { url: "sounds/capture-shotgun/cock-2.wav", level: CAPTURE_SHOTGUN_SFX_LEVELS.cock2, buffer: null, loading: null },
+  blast: { url: "sounds/capture-shotgun/blast.wav", level: CAPTURE_SHOTGUN_SFX_LEVELS.blast, buffer: null, loading: null },
+  shatter: { url: "sounds/capture-shotgun/shatter.wav", level: CAPTURE_SHOTGUN_SFX_LEVELS.shatter, buffer: null, loading: null },
+  debris: { url: "sounds/capture-shotgun/debris.wav", level: CAPTURE_SHOTGUN_SFX_LEVELS.debris, buffer: null, loading: null },
+  land: { url: "sounds/capture-shotgun/land.wav", level: CAPTURE_SHOTGUN_SFX_LEVELS.land, buffer: null, loading: null },
+};
+
+/** Click-free stop window for the whole beat. */
+const SHOTGUN_STOP_FADE_SEC = 0.03;
+/** A cue more than this far in the past when the beat is scheduled is dropped. */
+const SHOTGUN_LATE_SKIP_SEC = 0.05;
+/** One beat's worth of sources: 6 scheduled at the start + the landing cue. */
+const SHOTGUN_MAX_VOICES = 8;
+
+interface ShotgunVoice {
+  source: AudioBufferSourceNode;
+  gain: GainNode;
+}
+
+/** Everything one capture beat owns, so it can be retired as a unit. */
+interface ShotgunRunAudio {
+  /** `moveSeq` of the move this beat belongs to — the shared run identity. */
+  id: number;
+  generation: number;
+  voices: ShotgunVoice[];
+  landingFired: boolean;
+  cancelled: boolean;
+  /** Deferred-anchor handles (0 when nothing is pending). */
+  frame: number;
+  timer: number;
+  /** True once the cues have been placed on the audio clock. */
+  started: boolean;
+  /** Wall clock at the beat, for the bounded anchor wait. */
+  createdWall: number;
+  /** False when the beat had to run on `currentTime` because no anchor appeared. */
+  anchored: boolean;
+  waited: number;
+}
+
+/**
+ * How long the beat waits for the overlay's first committed frame before it
+ * starts from the audio clock anyway. Both caps are audio-side only: waiting
+ * never delays a visual, a commit, a turn or an input. 300 ms is generous for a
+ * React commit and still far short of the first cue's own 620 ms blast.
+ */
+const SHOTGUN_MAX_ANCHOR_TICKS = 60;
+/** Hard ceiling on the audio-side wait; the beat's own blast trims it further. */
+const SHOTGUN_MAX_ANCHOR_MS = 700;
+const SHOTGUN_ANCHOR_TICK_MS = 16;
+
+function clearShotgunRunStart(run: ShotgunRunAudio): void {
+  if (typeof window === "undefined") return;
+  if (run.frame) cancelAnimationFrame(run.frame);
+  if (run.timer) window.clearTimeout(run.timer);
+  run.frame = 0;
+  run.timer = 0;
+}
+
+let shotgunRun: ShotgunRunAudio | null = null;
+/** Bumped by every cancel, so a deferred start can never resurrect a dead beat. */
+let shotgunGeneration = 0;
+
+/**
+ * Fetches + decodes all seven cues, once, into the shared buffer cache.
+ * Callers gate on `config.captureFx === "shotgun"` and on sound being enabled,
+ * so an Original match performs zero requests, zero decodes and creates zero
+ * nodes. Never awaited, never throws; a failed asset simply stays undecoded and
+ * its cue is skipped at playback time.
+ */
+export function preloadCaptureShotgunSfx(): void {
+  if (!soundEnabled) return;
+  const context = getSynthAudioContext();
+  if (!context) return;
+  for (const cue of Object.values(shotgunCues)) {
+    void loadMagicGateCue(cue, context);
+  }
+}
+
+/** True when the whole beat can be scheduled without skipping a single cue. */
+export function isCaptureShotgunSfxReady(): boolean {
+  return Object.values(shotgunCues).every((cue) => cue.buffer !== null);
+}
+
+/**
+ * The overlay's keyframe clock — not the JS call — is what the player sees, so
+ * the beat is anchored to it instead of to `AudioContext.currentTime`. Returns
+ * the seconds between now and that run start, or null when the beat has no
+ * resolved start yet (the caller waits for it, bounded). A negative value means
+ * the run began a frame ago: the cues whose moment has passed are then skipped
+ * rather than played late, and the rest still land on their true offsets.
+ */
+function shotgunVisualLeadSec(): number | null {
+  if (typeof document === "undefined") return null;
+  try {
+    // Scoped to the live run so the audio can never bind to another render: this
+    // is the same element the beat's own choreography animates, and `.sg-draw`
+    // carries the full SHOTGUN_TOTAL_MS timeline. A CSS animation keeps a null
+    // `startTime` until the frame that will paint it has been resolved, so null
+    // means "not committed yet" and the caller waits; a number is the exact run
+    // start every exported offset is measured from (it may be a frame in the
+    // past, which then simply retires the cues that moment).
+    const node = document.querySelector('[data-shotgun="run"] .sg-draw');
+    const animation = typeof node?.getAnimations === "function" ? node.getAnimations()[0] : undefined;
+    const start = animation?.startTime;
+    const timelineNow = document.timeline?.currentTime;
+    if (typeof start !== "number" || typeof timelineNow !== "number") return null;
+    const lead = (start - timelineNow) / 1000;
+    return Number.isFinite(lead) ? Math.max(-2, Math.min(0.25, lead)) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Place every cue of the beat on the audio clock, `lead` seconds ahead of now. */
+function scheduleShotgunRun(
+  run: ShotgunRunAudio,
+  context: AudioContext,
+  offsetsMs: Partial<Record<ShotgunCueName, number>>,
+  lead: number,
+): void {
+  const t0 = context.currentTime + lead;
+  let scheduled = 0;
+  for (const entry of Object.entries(offsetsMs) as [ShotgunCueName, number][]) {
+    const [name, atMs] = entry;
+    const cue = shotgunCues[name];
+    if (!cue || !Number.isFinite(atMs)) continue;
+    if (scheduleShotgunVoice(context, run, cue, t0 + Math.max(0, atMs) / 1000)) scheduled += 1;
+  }
+  // A cue whose asset had not decoded in time is skipped, never played late.
+  // Kick the (deduped, fire-and-forget) load so the next capture of the match is
+  // complete — this is the only place a shotgun fetch can happen off the preload.
+  if (scheduled < Object.keys(offsetsMs).length) preloadCaptureShotgunSfx();
+  // Nothing could be scheduled — do not leave a beat that the landing cue would
+  // mistake for a live run.
+  if (scheduled === 0 && shotgunRun === run) {
+    clearShotgunRunStart(run);
+    run.cancelled = true;
+    shotgunRun = null;
+  }
+}
+
+/** Start one cue of a run at an absolute audio-clock time. Returns false if skipped. */
+function scheduleShotgunVoice(
+  context: AudioContext,
+  run: ShotgunRunAudio,
+  cue: ShotgunCue,
+  when: number,
+): boolean {
+  const now = context.currentTime;
+  if (!cue.buffer || run.cancelled || run.voices.length >= SHOTGUN_MAX_VOICES) return false;
+  if (when < now - SHOTGUN_LATE_SKIP_SEC) return false;
+  const startAt = Math.max(when, now);
+
+  const gain = context.createGain();
+  gain.gain.setValueAtTime(cue.level, startAt);
+  const source = context.createBufferSource();
+  source.buffer = cue.buffer;
+  source.connect(gain).connect(getSfxDestination(context));
+  source.onended = () => {
+    const index = run.voices.findIndex((voice) => voice.source === source);
+    if (index !== -1) run.voices.splice(index, 1);
+    try { source.disconnect(); } catch { /* already disconnected */ }
+    try { gain.disconnect(); } catch { /* already disconnected */ }
+    // Housekeeping only: the record must outlive the *scheduled* cues so the
+    // event-driven landing cue still recognises its own run, and it is dropped
+    // once that has fired and gone silent.
+    if (run.landingFired && run.voices.length === 0 && shotgunRun === run) shotgunRun = null;
+  };
+  run.voices.push({ source, gain });
+  try {
+    source.start(startAt);
+  } catch {
+    const index = run.voices.findIndex((voice) => voice.source === source);
+    if (index !== -1) run.voices.splice(index, 1);
+    try { source.disconnect(); } catch { /* never connected */ }
+    try { gain.disconnect(); } catch { /* never connected */ }
+    return false;
+  }
+  return true;
+}
+
+function fadeShotgunVoices(voices: ShotgunVoice[]): void {
+  for (const { source, gain } of voices) {
+    const context = source.context;
+    if (context.state !== "running") {
+      // No audio clock to carry the ramp: release the graph immediately so
+      // nothing can come back when the context resumes.
+      try { source.onended = null; } catch { /* ignore */ }
+      try { source.disconnect(); } catch { /* already disconnected */ }
+      try { gain.disconnect(); } catch { /* already disconnected */ }
+      try { source.stop(); } catch { /* already stopped */ }
+      continue;
+    }
+    const now = context.currentTime;
+    try {
+      gain.gain.cancelScheduledValues(now);
+      gain.gain.setValueAtTime(gain.gain.value, now);
+      gain.gain.linearRampToValueAtTime(0.0001, now + SHOTGUN_STOP_FADE_SEC);
+      source.stop(now + SHOTGUN_STOP_FADE_SEC);
+    } catch {
+      // A voice already ending needs no further cancellation.
+    }
+  }
+}
+
+/** Retires the current beat (if any) with a click-free fade. */
+function retireShotgunRun(): void {
+  const run = shotgunRun;
+  if (!run) return;
+  shotgunRun = null;
+  run.cancelled = true;
+  // A beat whose first frame has not been read yet must not start late: drop the
+  // pending anchor wait before anything else, so no cue can ever be placed for a
+  // run the player is no longer watching.
+  clearShotgunRunStart(run);
+  fadeShotgunVoices(run.voices);
+  run.voices.length = 0;
+}
+
+/**
+ * The beat starts: every cue of the run is placed on the audio clock now, from
+ * one anchor. `offsetsMs` are the exported shotgun constants (ms from the run
+ * start the overlay animates from); the draw cue is the anchor itself.
+ *
+ * A rapid second capture supersedes the previous beat — its still-sounding
+ * voices are faded out first, so two shots can never stack in level.
+ */
+export function playCaptureShotgunSequence(
+  runId: number,
+  offsetsMs: Partial<Record<ShotgunCueName, number>>,
+): void {
+  if (!soundEnabled) return;
+  retireShotgunRun();
+  const context = synthAudioContext;
+  // Never create or resume a context here, and never schedule against a
+  // suspended one: an inaudible, unschedulable beat is simply silent.
+  if (!context || context.state !== "running") return;
+  if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+
+  const run: ShotgunRunAudio = {
+    id: runId,
+    generation: ++shotgunGeneration,
+    voices: [],
+    landingFired: false,
+    cancelled: false,
+    frame: 0,
+    timer: 0,
+    started: false,
+    anchored: true,
+    waited: 0,
+    createdWall: performance.now(),
+  };
+  shotgunRun = run;
+  const abandon = () => {
+    clearShotgunRunStart(run);
+    run.cancelled = true;
+    if (shotgunRun === run) shotgunRun = null;
+  };
+  const start = () => {
+    clearShotgunRunStart(run);
+    // Re-check everything: this can land frames later — after a mute, a pause, a
+    // tab hide, or a newer beat having replaced this one.
+    if (run.cancelled || shotgunRun !== run || run.generation !== shotgunGeneration) return;
+    if (!soundEnabled || context.state !== "running") return abandon();
+    if (typeof document !== "undefined" && document.visibilityState === "hidden") return abandon();
+    const lead = shotgunVisualLeadSec();
+    const waitBudgetMs = Math.min(SHOTGUN_MAX_ANCHOR_MS, Math.max(0, (offsetsMs.blast ?? 620) - 80));
+    if (lead === null && run.waited < SHOTGUN_MAX_ANCHOR_TICKS
+      && performance.now() - run.createdWall < waitBudgetMs) {
+      // The beat's visuals are committed by React on a later frame, and a CSS
+      // animation only reports a `startTime` once that frame has been resolved.
+      // Wait for it, bounded: every cue is offset from the run start, so the
+      // whole beat shifts to the picture instead of racing it. Nothing visual,
+      // committed, or input-related is delayed by waiting here — the wait is
+      // audio-side only, its budget is trimmed to end 80 ms before the beat's
+      // own blast (so the shot can never be the cue that gets missed), and it
+      // stops at once if the run is cancelled.
+      run.waited += 1;
+      run.frame = requestAnimationFrame(start);
+      run.timer = window.setTimeout(start, SHOTGUN_ANCHOR_TICK_MS);
+      return;
+    }
+    run.started = true;
+    run.anchored = lead !== null;
+    scheduleShotgunRun(run, context, offsetsMs, lead ?? 0);
+  };
+  start();
+}
+
+/**
+ * The attacker's final hop physically landing. Fires only for the run that is
+ * still live and only once per run, so a lost or repeated landing callback (and
+ * a Neon pause/re-commit) can never double it or replay it for an old beat.
+ */
+export function playCaptureShotgunLanding(runId: number): void {
+  if (!soundEnabled) return;
+  const run = shotgunRun;
+  const context = synthAudioContext;
+  if (!run || run.cancelled || run.id !== runId || run.landingFired) return;
+  if (run.generation !== shotgunGeneration) return;
+  if (!context || context.state !== "running") return;
+  if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+  run.landingFired = true;
+  if (scheduleShotgunVoice(context, run, shotgunCues.land, context.currentTime)) return;
+  if (run.voices.length === 0 && shotgunRun === run) shotgunRun = null;
+}
+
+/**
+ * Silent stop for the whole beat: called on pause, the exit/settings sheets, app
+ * backgrounding, restart, a new move, unmount and when Sound Effects is turned
+ * off. Idempotent and timer-free, so it is safe on every teardown path.
+ */
+export function cancelCaptureShotgunSfx(): void {
+  ++shotgunGeneration;
+  retireShotgunRun();
+}
+
+// Backgrounding must retire the beat even if the React tree never gets to run
+// its effect: the shared context keeps its clock running in a hidden tab, so any
+// already-scheduled cue would otherwise burst out when the player returns.
+if (typeof window !== "undefined") {
+  const stopShotgunOnHide = () => {
+    if (document.visibilityState === "hidden") cancelCaptureShotgunSfx();
+  };
+  document.addEventListener("visibilitychange", stopShotgunOnHide, { capture: true });
+  window.addEventListener("pagehide", cancelCaptureShotgunSfx, { capture: true });
 }
 
 function getAudio(name: UiSoundName): HTMLAudioElement | null {

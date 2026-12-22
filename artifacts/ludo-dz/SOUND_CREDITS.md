@@ -47,3 +47,53 @@ It plays once per paint splat the Flag board leaves on a tile (see
 and muted while the game is paused or won. Replacing it needs no code change:
 overwrite the one file. To retune or re-render it, see
 `tools/audio/flag-paint-splat/README.md`.
+
+## Double canon / البارود capture
+
+The seven cues of the shotgun capture beat are original sounds synthesised
+offline for this project on 2026-12-22 by `tools/audio/capture-shotgun/generate.mjs`
+— a dependency-free Node script, seeded, deterministic, no third-party
+recordings, samples, soundfonts or external services, and no runtime synthesis.
+They live in `public/sounds/capture-shotgun/` and are mono, 22.05 kHz, 16-bit
+PCM WAV, each peaking at −3 dBFS with no leading silence, no boundary click, no
+DC offset and no clipped sample. Total 94,242 bytes (92.0 KB) for all seven.
+
+| File | ms | Used for |
+| --- | --- | --- |
+| `draw.wav` | 400 | The gun swinging out from behind the pawn's back: cloth/leather slide, two faint mechanism ticks, small mechanical settle. |
+| `cock-1.wav` | 150 | The first "تشك": break-action hinge clack, wood knock, metallic latch. |
+| `cock-2.wav` | 125 | The second snap — same object, tighter and more final, so the pair reads as one "chk-chk". |
+| `blast.wav` | 500 | The shot itself: action click, controlled crack, low-mid body, short mechanical tail, restrained room. |
+| `shatter.wav` | 460 | The victim's whole pawn coming apart: material crack, then fragment voices in three registers plus dust. |
+| `debris.wav` | 400 | The last fragments ticking to rest. |
+| `land.wav` | 95 | The attacker's final hop landing: a very short, very quiet weight under the theme's own pawn-step cue. |
+
+Style target: close, polished, cinematic cartoon Foley — forceful and stylized,
+explicitly not a real firearm recording, not gore, not a toy "pew" and not a
+stock explosion. Every event pairs a wobbled band-limited noise strike with
+short inharmonic damped partials and a few irregular micro-grains, so it reads as
+a struck *object* made of *material* rather than as a test tone or as hiss. Body
+sits in the 150–900 Hz range (which a phone loudspeaker can still reproduce), the
+crack in 1.5–4.5 kHz, and there is no dynamic-range compression anywhere, so
+nothing pumps.
+
+Wiring (`src/lib/sound-manager.ts`, `CAPTURE_SHOTGUN_SFX_LEVELS` and the
+`playCaptureShotgun*` functions): the beat fires only for a capture that actually
+runs the shotgun effect. All seven files are fetched and decoded once, on the
+board's first interaction after the match starts, never during a move; the cues
+are then scheduled in one call against the shared AudioContext, anchored to the
+overlay run's own CSS animation start so audio and picture share one run identity.
+Offsets come from the exported constants in `src/lib/capture-shotgun.ts`
+(`SHOTGUN_COCK1_AT_MS`, `SHOTGUN_COCK2_AT_MS`, `SHOTGUN_FIRE_AT_MS`,
+`SHOTGUN_SHATTER_AT_MS`, `SHOTGUN_FRAGMENT_MS`); the landing cue is event-driven
+from the final hop's real landing, not pre-scheduled, because hop length follows
+the pawn-speed slider. The generic capture pop/explosion is suppressed for that
+one capture only — every other sound, including the capture voice line, keeps its
+existing moment and level. Pause, the exit and settings sheets, backgrounding, a
+new move, a restart, turning Sound Effects off and unmount all stop the beat with
+one 30 ms click-free fade, and a cue whose moment has already passed is skipped
+rather than played late.
+
+Replacing or retuning them: edit `tools/audio/capture-shotgun/generate.mjs` and
+re-render (see its `README.md`). Balance between cues is not baked into the files
+— they all peak at −3 dBFS; it lives in `CAPTURE_SHOTGUN_SFX_LEVELS`.

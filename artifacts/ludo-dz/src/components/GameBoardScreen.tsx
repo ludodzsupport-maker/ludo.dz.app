@@ -74,10 +74,13 @@ import type { MagicSwitchSelectionTarget } from '../lib/magic/magic-switch-selec
 import { supportsDvh } from '../lib/utils';
 import {
   SHOTGUN_AIM_PULSE_AT_MS,
+  SHOTGUN_COCK1_AT_MS,
+  SHOTGUN_COCK2_AT_MS,
   SHOTGUN_DEBRIS_FADE_MS,
   SHOTGUN_DEBRIS_SETTLE_MS,
   SHOTGUN_FINAL_HOP_AT_MS,
   SHOTGUN_FIRE_AT_MS,
+  SHOTGUN_FRAGMENT_MS,
   SHOTGUN_IMPACT_AT_MS,
   SHOTGUN_ONE_STEP_SETTLE_MS,
   SHOTGUN_SHATTER_AT_MS,
@@ -128,6 +131,10 @@ import {
   startMagicSwitchFloat,
   stopMagicSwitchFloat,
   playMagicSwitchExchange,
+  preloadCaptureShotgunSfx,
+  playCaptureShotgunSequence,
+  playCaptureShotgunLanding,
+  cancelCaptureShotgunSfx,
   resumeBgmForMenu,
 } from '../lib/sound-manager';
 import { playVoiceLine, stopVoiceLines, subscribeSpeaking } from '../lib/voice-line-manager';
@@ -7403,6 +7410,10 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   const clearShotgunSequence = useCallback(() => {
     shotgunTokenRef.current += 1;
     clearShotgunTimers();
+    // The audio beat is owned by the same sequence: a pause, a new move, a
+    // restart, an exit sheet or an unmount retires every scheduled cue with one
+    // short fade, so no sound can arrive for a beat the player can no longer see.
+    cancelCaptureShotgunSfx();
     setShotgunRun(null);
     setShotgunDebrisFadeFor(null);
     // A pause mid-beat must not strand the victim invisible or frozen: strip
@@ -7425,8 +7436,54 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   // match selected the shotgun effect — so the beat starts on time, while an
   // Original match never requests the chunk at all.
   useEffect(() => {
-    if (config.captureFx === 'shotgun') void preloadShotgunFX().catch(() => {});
+    if (config.captureFx !== 'shotgun') return;
+    void preloadShotgunFX().catch(() => {});
+    // The seven cues (92 KB of WAV) are fetched + decoded away from the capture
+    // beat and never from inside a move: the board's own entrance choreography
+    // runs while they load. An Original match returns on the first line above,
+    // so it performs zero requests, zero decodes and zero audio nodes.
+    // Reaching this screen always takes a tap, so the user has normally already
+    // activated audio; loading on the next frame then keeps the fetch out of the
+    // input handler. Only a genuinely cold start waits for a gesture (with a
+    // bounded idle fallback). Decoding is what needs the unlocked context — the
+    // preload never creates or resumes one beyond what the other WAV cues do.
+    let armed = false;
+    let raf = 0;
+    let idle = 0;
+    const load = () => {
+      if (armed) return;
+      armed = true;
+      disarm();
+      preloadCaptureShotgunSfx();
+    };
+    const onGesture = () => { raf = requestAnimationFrame(load); };
+    function disarm() {
+      window.clearTimeout(idle);
+      cancelAnimationFrame(raf);
+      window.removeEventListener('pointerdown', onGesture);
+      window.removeEventListener('keydown', onGesture);
+    }
+    const activation = (navigator as Navigator & { userActivation?: { hasBeenActive?: boolean } }).userActivation;
+    if (activation?.hasBeenActive) {
+      raf = requestAnimationFrame(load);
+    } else {
+      idle = window.setTimeout(load, 2000);
+      window.addEventListener('pointerdown', onGesture, { passive: true });
+      window.addEventListener('keydown', onGesture);
+    }
+    return disarm;
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Audio gate for the beat: the same contract the gate/spider/switch cues use.
+  // Only the Neon theme pauses the board under the exit sheet — the other four
+  // keep animating — so the AUDIO owns its own stop here rather than assuming
+  // the visuals were halted. Read through a ref so the move callbacks see it live.
+  const shotgunSoundAllowed = config.captureFx === 'shotgun'
+    && !showExitConfirm && !showSettings && !appHidden && game.winner === null;
+  const shotgunSoundAllowedRef = useRef(shotgunSoundAllowed);
+  shotgunSoundAllowedRef.current = shotgunSoundAllowed;
+  useEffect(() => {
+    if (!shotgunSoundAllowed) cancelCaptureShotgunSfx();
+  }, [shotgunSoundAllowed]);
   // Neon-only per-step hop light bursts. They live inside NeonHopBurstLayer's
   // own state (spawned through this ref) so a landed hop step no longer
   // re-renders this screen component — see the component note there. The ref
@@ -8728,9 +8785,16 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
         if (!shotgunEnabledForMove) {
           setShockwave({ x: lastStep.x, y: lastStep.y, neon: captorNeon, id: Date.now() });
         }
-        if (isClassic) playClassicCapture();
-        else if (isNormal) playNormalCapture();
-        else if (isFlag) playNormalCapture();
+        // An active shotgun beat replaces the generic capture pop/explosion with
+        // its own cues (the shot + shatter are this capture's impact). Every other
+        // capture — Original, Gate-exit, Switch, Spider-eaten, reduced motion —
+        // keeps today's sound exactly, at the same moment. Voice lines below are
+        // untouched in all cases.
+        if (!shotgunEnabledForMove) {
+          if (isClassic) playClassicCapture();
+          else if (isNormal) playNormalCapture();
+          else if (isFlag) playNormalCapture();
+        }
         // Haptics are theme-independent: fires on every capture regardless
         // of which board style's SFX is gated above.
         vibrateCaptureOrWin();
@@ -9215,6 +9279,11 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       // both timers and drops the run immediately instead.
       if (shotgunEnabledForMove && capturedPid && capturedP && !debrisScheduled) {
         debrisScheduled = true;
+        // The landing cue rides the same run identity: quiet weight under the
+        // theme's own pawn-step sound, and never a second explosion. Fired here
+        // (the physical landing) rather than scheduled at the beat, because the
+        // hop's length follows the pawn-speed slider.
+        if (shotgunSoundAllowedRef.current) playCaptureShotgunLanding(moveSeq);
         const fadeTimer = window.setTimeout(() => {
           if (moveSequenceRef.current !== moveSeq) return;
           setShotgunDebrisFadeFor(cur => (cur === moveSeq ? cur : moveSeq));
@@ -9254,6 +9323,21 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
         victimScale: shotgunVictimScale,
         theme: shotgunTheme,
       });
+      // Audio: one call, one clock, one run identity. Every offset is an
+      // exported shotgun constant (the same numbers the overlay's CSS uses), and
+      // sound-manager anchors them to the animation's real start frame. The
+      // fragment settle is SHATTER + the exported flight time, so the debris
+      // ticks land on the moment the pieces actually come to rest.
+      if (shotgunSoundAllowedRef.current) {
+        playCaptureShotgunSequence(moveSeq, {
+          draw: 0,
+          cock1: SHOTGUN_COCK1_AT_MS,
+          cock2: SHOTGUN_COCK2_AT_MS,
+          blast: SHOTGUN_FIRE_AT_MS,
+          shatter: SHOTGUN_SHATTER_AT_MS,
+          debris: SHOTGUN_SHATTER_AT_MS + SHOTGUN_FRAGMENT_MS,
+        });
+      }
       const scheduleShotgun = (ms: number, fn: () => void) => {
         const id = window.setTimeout(() => {
           if (shotgunTokenRef.current !== tk || moveSequenceRef.current !== moveSeq) return;
@@ -9615,9 +9699,13 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     clearGateArrivalTimer();
     clearGateRelocateTimers();
     // Double-canon timers die with the screen (token bump + clear; the state
-    // updates are no-ops on an unmounting tree but keep the refs honest).
+    // updates are no-ops on an unmounting tree but keep the refs honest). The
+    // audio beat is retired explicitly too — this path does not go through
+    // clearShotgunSequence, and a save-and-exit mid-beat must not leave cues
+    // scheduled behind the departing screen.
     shotgunTokenRef.current += 1;
     clearShotgunTimers();
+    cancelCaptureShotgunSfx();
   }, [clearMoveRecoveryTimer, clearRollTimers, clearGateArrivalTimer, clearGateRelocateTimers, clearShotgunTimers]);
 
   // ── Neon only: fully pause the board while the exit modal is open ─────────
