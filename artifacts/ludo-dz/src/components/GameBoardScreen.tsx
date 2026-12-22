@@ -128,6 +128,10 @@ import {
   startMagicSwitchFloat,
   stopMagicSwitchFloat,
   playMagicSwitchExchange,
+  preloadShotgunCaptureSfx,
+  playShotgunCaptureSfx,
+  playShotgunLandingSfx,
+  cancelShotgunCaptureSfx,
   resumeBgmForMenu,
 } from '../lib/sound-manager';
 import { playVoiceLine, stopVoiceLines, subscribeSpeaking } from '../lib/voice-line-manager';
@@ -7403,6 +7407,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   const clearShotgunSequence = useCallback(() => {
     shotgunTokenRef.current += 1;
     clearShotgunTimers();
+    cancelShotgunCaptureSfx();
     setShotgunRun(null);
     setShotgunDebrisFadeFor(null);
     // A pause mid-beat must not strand the victim invisible or frozen: strip
@@ -7427,6 +7432,29 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
   useEffect(() => {
     if (config.captureFx === 'shotgun') void preloadShotgunFX().catch(() => {});
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Same rule for its sounds (and only while Sound Effects is on). Re-checked
+  // when the in-game settings close, in case the player just enabled them.
+  useEffect(() => {
+    if (config.captureFx === 'shotgun' && !showSettings) preloadShotgunCaptureSfx();
+  }, [config.captureFx, showSettings]);
+  // The exit sheet silences the shotgun on every theme (Neon's own pause path
+  // also drops the visuals); a cancelled capture stays silent to its end.
+  useEffect(() => {
+    if (showExitConfirm) cancelShotgunCaptureSfx();
+  }, [showExitConfirm]);
+  // The sounds follow the overlay's own clock, not the beat's setState: a lazy
+  // first mount can paint well after it. The gun's draw keyframes span the
+  // whole beat, so their start time is the scene's zero.
+  useLayoutEffect(() => {
+    if (!shotgunRun) return;
+    const onSceneStart = (event: AnimationEvent) => {
+      if (event.animationName !== 'sg-draw' || gateSoundMutedRef.current) return;
+      const scene = (event.target as Element).getAnimations?.()[0];
+      playShotgunCaptureSfx(Number(scene?.startTime) || event.timeStamp);
+    };
+    document.addEventListener('animationstart', onSceneStart);
+    return () => document.removeEventListener('animationstart', onSceneStart);
+  }, [shotgunRun]);
   // Neon-only per-step hop light bursts. They live inside NeonHopBurstLayer's
   // own state (spawned through this ref) so a landed hop step no longer
   // re-renders this screen component — see the component note there. The ref
@@ -8722,15 +8750,16 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       // skips the shockwave: at the gate nothing was captured, and at the
       // destination the arrival flash below is the landing cue.)
       if (capturedPid && lastStep && !teleported) {
-        // Double-canon captures suppress ONLY the Neon shockwave (the muzzle
-        // cue + shatter are the impact beat); the capture SFX and haptics
-        // below stay exactly as they are, at this same landing moment.
+        // Double-canon captures suppress the Neon shockwave and the generic
+        // capture SFX (the shotgun's own visuals and sounds are the impact
+        // beat); the haptics below stay exactly as they are, at this same
+        // landing moment.
         if (!shotgunEnabledForMove) {
           setShockwave({ x: lastStep.x, y: lastStep.y, neon: captorNeon, id: Date.now() });
+          if (isClassic) playClassicCapture();
+          else if (isNormal) playNormalCapture();
+          else if (isFlag) playNormalCapture();
         }
-        if (isClassic) playClassicCapture();
-        else if (isNormal) playNormalCapture();
-        else if (isFlag) playNormalCapture();
         // Haptics are theme-independent: fires on every capture regardless
         // of which board style's SFX is gated above.
         vibrateCaptureOrWin();
@@ -9215,6 +9244,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       // both timers and drops the run immediately instead.
       if (shotgunEnabledForMove && capturedPid && capturedP && !debrisScheduled) {
         debrisScheduled = true;
+        playShotgunLandingSfx();
         const fadeTimer = window.setTimeout(() => {
           if (moveSequenceRef.current !== moveSeq) return;
           setShotgunDebrisFadeFor(cur => (cur === moveSeq ? cur : moveSeq));
@@ -9234,7 +9264,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     // overlay and schedule, on the fixed beat, the victim's hide at the
     // shatter instant and the attacker's final hop at the beat's end. The
     // final hop's landing runs the untouched onLastHop above — the engine
-    // commit, voice lines and capture SFX happen at exactly today's moment.
+    // commit and voice lines happen at exactly today's moment.
     const beginShotgunBeat = () => {
       if (moveSequenceRef.current !== moveSeq) return;
       const tk = ++shotgunTokenRef.current;
@@ -9434,6 +9464,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     const onHide = () => {
       switchSoundAllowedRef.current = false;
       stopMagicSwitchFloat();
+      cancelShotgunCaptureSfx();
       setAppHidden(true);
       stopVoiceLines();
     };
@@ -9618,6 +9649,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     // updates are no-ops on an unmounting tree but keep the refs honest).
     shotgunTokenRef.current += 1;
     clearShotgunTimers();
+    cancelShotgunCaptureSfx();
   }, [clearMoveRecoveryTimer, clearRollTimers, clearGateArrivalTimer, clearGateRelocateTimers, clearShotgunTimers]);
 
   // ── Neon only: fully pause the board while the exit modal is open ─────────

@@ -13,6 +13,14 @@
 // gates playback on the "Sound Effects" setting, so new triggers automatically
 // respect it.
 
+import {
+  SHOTGUN_COCK1_AT_MS,
+  SHOTGUN_COCK2_AT_MS,
+  SHOTGUN_FIRE_AT_MS,
+  SHOTGUN_FRAGMENT_MS,
+  SHOTGUN_SHATTER_AT_MS,
+} from "./capture-shotgun";
+
 export type UiSoundName =
   | "primary-action"
   | "icon-tap"
@@ -185,7 +193,10 @@ export function isSoundEnabled(): boolean {
  */
 export function setSoundEnabled(enabled: boolean): void {
   soundEnabled = enabled;
-  if (!enabled) stopMagicSwitchFloat();
+  if (!enabled) {
+    stopMagicSwitchFloat();
+    cancelShotgunCaptureSfx();
+  }
   if (typeof window === "undefined") return;
   try {
     window.localStorage.setItem(STORAGE_KEY, enabled ? "1" : "0");
@@ -2421,6 +2432,97 @@ export function playMagicSwitchExchange(): void {
   // Never queue the flash cue behind a decode or an autoplay resume.
   if (!magicSwitchExchangeCue.buffer || synthAudioContext?.state !== "running") return;
   playMagicGateCue(magicSwitchExchangeCue);
+}
+
+// ─── Double-Barrel Shotgun capture: seven one-shots ──────────────────────────
+// Offline-rendered mono WAVs (tools/audio/capture-shotgun), loaded only for a
+// match that selected the shotgun effect. The six fixed cues are placed on the
+// audio clock in one go when the scene's animation starts, at the scene's own
+// exported offsets, so a busy main thread cannot smear them; the landing is
+// triggered by the real final-hop landing. Each cue owns at most one voice.
+// `level` is the in-game balance (every file peaks at −3 dBFS): the blast lands
+// at about −8 dBFS, the same peak as the Classic/Normal capture cues.
+const shotgunCue = (name: string, level: number): MagicGateCue => ({
+  url: `sounds/capture-shotgun-${name}.wav`, level, buffer: null, loading: null, voice: null,
+});
+const shotgunBeatCues: ReadonlyArray<{ cue: MagicGateCue; atMs: number }> = [
+  { cue: shotgunCue("draw", 0.18), atMs: 0 },
+  { cue: shotgunCue("cock-1", 0.30), atMs: SHOTGUN_COCK1_AT_MS },
+  { cue: shotgunCue("cock-2", 0.28), atMs: SHOTGUN_COCK2_AT_MS },
+  { cue: shotgunCue("shot", 0.52), atMs: SHOTGUN_FIRE_AT_MS },
+  { cue: shotgunCue("shatter", 0.36), atMs: SHOTGUN_SHATTER_AT_MS },
+  { cue: shotgunCue("debris", 0.16), atMs: SHOTGUN_SHATTER_AT_MS + SHOTGUN_FRAGMENT_MS },
+];
+const shotgunLandCue = shotgunCue("land", 0.24);
+/** The draw's quiet opening: a scene seen up to this late joins it mid-file, in sync. */
+const SHOTGUN_DRAW_JOIN_MS = 100;
+let shotgunSfxGeneration = 0;
+let shotgunSfxLive = false;
+
+/** Fetch/decode once per app run; does nothing while Sound Effects is off. */
+export function preloadShotgunCaptureSfx(): void {
+  if (!soundEnabled) return;
+  const context = getSynthAudioContext();
+  if (!context) return;
+  for (const { cue } of shotgunBeatCues) void loadMagicGateCue(cue, context);
+  void loadMagicGateCue(shotgunLandCue, context);
+}
+
+function startShotgunCue(cue: MagicGateCue, context: AudioContext, at: number, offsetSec = 0): void {
+  if (!cue.buffer) {
+    // Skip this one, but have it ready for the next capture.
+    void loadMagicGateCue(cue, context);
+    return;
+  }
+  const gain = context.createGain();
+  gain.gain.setValueAtTime(cue.level, context.currentTime);
+  const source = context.createBufferSource();
+  source.buffer = cue.buffer;
+  source.connect(gain).connect(getSfxDestination(context));
+  const voice = { source, gain };
+  source.onended = () => {
+    if (cue.voice === voice) cue.voice = null;
+    source.disconnect();
+    gain.disconnect();
+  };
+  cue.voice = voice;
+  source.start(at, offsetSec);
+}
+
+/** Schedules draw → cock → cock → blast → shatter → debris; `sceneStart` is on the performance.now() clock. */
+export function playShotgunCaptureSfx(sceneStart: number): void {
+  cancelShotgunCaptureSfx();
+  if (!soundEnabled || document.visibilityState === "hidden") return;
+  const generation = shotgunSfxGeneration;
+  playSynthCue((context, now) => {
+    if (generation !== shotgunSfxGeneration) return;
+    shotgunSfxLive = true;
+    // About a frame, unless the context had to be resumed first.
+    const elapsedMs = performance.now() - sceneStart;
+    for (const { cue, atMs } of shotgunBeatCues) {
+      const delayMs = atMs - elapsedMs;
+      // A hit whose moment has passed is dropped, never played late.
+      if (delayMs < (atMs === 0 ? -SHOTGUN_DRAW_JOIN_MS : 0)) continue;
+      startShotgunCue(cue, context, now + Math.max(0, delayMs) / 1000, Math.max(0, -delayMs) / 1000);
+    }
+  });
+}
+
+/** The attacker's set-down. Silent unless this capture's beat is still live. */
+export function playShotgunLandingSfx(): void {
+  if (!shotgunSfxLive) return;
+  shotgunSfxLive = false;
+  if (synthAudioContext?.state === "running") {
+    startShotgunCue(shotgunLandCue, synthAudioContext, synthAudioContext.currentTime);
+  }
+}
+
+/** Drops every pending shotgun cue and softly fades any that is sounding. */
+export function cancelShotgunCaptureSfx(): void {
+  ++shotgunSfxGeneration;
+  shotgunSfxLive = false;
+  for (const { cue } of shotgunBeatCues) fadeMagicSilkCue(cue);
+  fadeMagicSilkCue(shotgunLandCue);
 }
 
 function getAudio(name: UiSoundName): HTMLAudioElement | null {
