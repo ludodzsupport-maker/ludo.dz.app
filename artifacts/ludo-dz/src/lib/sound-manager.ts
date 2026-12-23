@@ -67,6 +67,10 @@ let sfxVolumeMultiplier = 1;
 /** Where the current ramp is heading: 1 (normal) or SFX_DUCK_LEVEL (ducked). */
 let sfxDuckTarget = 1;
 let sfxDuckFadeTimer: ReturnType<typeof setInterval> | null = null;
+/** Last state the voice manager asked for, whether or not it is applied yet. */
+let sfxDuckRequested = false;
+/** A shotgun capture speaks before its pawn lands: the duck waits for the landing. */
+let sfxDuckHeld = false;
 let sfxMasterGain: GainNode | null = null;
 
 function getSfxDestination(context: AudioContext): AudioNode {
@@ -103,7 +107,8 @@ function rampSynthSfxVolume(target: number, fadeMs: number): void {
  * duck instead of bouncing the SFX level between clips.
  */
 export function setSfxDucking(ducked: boolean): void {
-  const target = ducked ? SFX_DUCK_LEVEL : 1;
+  sfxDuckRequested = ducked;
+  const target = ducked && !sfxDuckHeld ? SFX_DUCK_LEVEL : 1;
   if (target === sfxDuckTarget) return;
   sfxDuckTarget = target;
   const fadeMs = ducked ? SFX_DUCK_FADE_IN_MS : SFX_DUCK_FADE_OUT_MS;
@@ -2434,6 +2439,39 @@ export function playMagicSwitchExchange(): void {
   playMagicGateCue(magicSwitchExchangeCue);
 }
 
+// ─── Capture-effect voice start ──────────────────────────────────────────────
+// A capture effect may start its capture's voice line before the pawn lands.
+// It decides only WHEN; `start` makes the same playVoiceLine call as an Original
+// capture, so interrupting, coalescing and replies follow Original's rules.
+/** Below this in-game level (−40 dBFS) a cue's tail is no longer clearly heard. */
+const CUE_AUDIBLE_FLOOR = 0.01;
+
+/** Seconds into the cue at which its last clearly audible sample ends. */
+function cueAudibleEndSec(buffer: AudioBuffer, level: number): number {
+  const samples = buffer.getChannelData(0);
+  let end = samples.length;
+  while (end > 0 && Math.abs(samples[end - 1]) * level < CUE_AUDIBLE_FLOOR) end--;
+  return end / buffer.sampleRate;
+}
+
+/**
+ * Runs `start` once when the audio clock reaches `atSec`. A plain timer, checked
+ * against that clock: a node's `ended` event reaches a busy main thread later.
+ * Never runs if the clock stopped (the landing then plays the line, as usual).
+ */
+function scheduleCaptureVoice(context: AudioContext, atSec: number, start: () => void): () => void {
+  let timer: ReturnType<typeof setTimeout>;
+  const arm = () => {
+    timer = setTimeout(() => {
+      if (context.state !== "running") return;
+      if (atSec - context.currentTime > 0.02) arm();
+      else start();
+    }, Math.max(0, (atSec - context.currentTime) * 1000));
+  };
+  arm();
+  return () => clearTimeout(timer);
+}
+
 // ─── Double-Barrel Shotgun capture: seven one-shots ──────────────────────────
 // Offline-rendered mono WAVs (tools/audio/capture-shotgun), loaded only for a
 // match that selected the shotgun effect. The six fixed cues are placed on the
@@ -2445,11 +2483,12 @@ export function playMagicSwitchExchange(): void {
 const shotgunCue = (name: string, level: number): MagicGateCue => ({
   url: `sounds/capture-shotgun-${name}.wav`, level, buffer: null, loading: null, voice: null,
 });
+const shotgunBlastCue = shotgunCue("shot", 0.52);
 const shotgunBeatCues: ReadonlyArray<{ cue: MagicGateCue; atMs: number }> = [
   { cue: shotgunCue("draw", 0.18), atMs: 0 },
   { cue: shotgunCue("cock-1", 0.30), atMs: SHOTGUN_COCK1_AT_MS },
   { cue: shotgunCue("cock-2", 0.28), atMs: SHOTGUN_COCK2_AT_MS },
-  { cue: shotgunCue("shot", 0.52), atMs: SHOTGUN_FIRE_AT_MS },
+  { cue: shotgunBlastCue, atMs: SHOTGUN_FIRE_AT_MS },
   { cue: shotgunCue("shatter", 0.36), atMs: SHOTGUN_SHATTER_AT_MS },
   { cue: shotgunCue("debris", 0.16), atMs: SHOTGUN_SHATTER_AT_MS + SHOTGUN_FRAGMENT_MS },
 ];
@@ -2458,6 +2497,7 @@ const shotgunLandCue = shotgunCue("land", 0.24);
 const SHOTGUN_DRAW_JOIN_MS = 100;
 let shotgunSfxGeneration = 0;
 let shotgunSfxLive = false;
+let cancelShotgunVoice: (() => void) | null = null;
 
 /** Fetch/decode once per app run; does nothing while Sound Effects is off. */
 export function preloadShotgunCaptureSfx(): void {
@@ -2489,8 +2529,12 @@ function startShotgunCue(cue: MagicGateCue, context: AudioContext, at: number, o
   source.start(at, offsetSec);
 }
 
-/** Schedules draw → cock → cock → blast → shatter → debris; `sceneStart` is on the performance.now() clock. */
-export function playShotgunCaptureSfx(sceneStart: number): void {
+/**
+ * Schedules draw → cock → cock → blast → shatter → debris; `sceneStart` is on the
+ * performance.now() clock. `startVoice` runs once, when the blast has died away
+ * to the ear on the audio clock; never if the blast was skipped or cancelled.
+ */
+export function playShotgunCaptureSfx(sceneStart: number, startVoice: () => void): void {
   cancelShotgunCaptureSfx();
   if (!soundEnabled || document.visibilityState === "hidden") return;
   const generation = shotgunSfxGeneration;
@@ -2503,13 +2547,29 @@ export function playShotgunCaptureSfx(sceneStart: number): void {
       const delayMs = atMs - elapsedMs;
       // A hit whose moment has passed is dropped, never played late.
       if (delayMs < (atMs === 0 ? -SHOTGUN_DRAW_JOIN_MS : 0)) continue;
-      startShotgunCue(cue, context, now + Math.max(0, delayMs) / 1000, Math.max(0, -delayMs) / 1000);
+      const at = now + Math.max(0, delayMs) / 1000;
+      startShotgunCue(cue, context, at, Math.max(0, -delayMs) / 1000);
+      if (cue !== shotgunBlastCue || !cue.buffer) continue;
+      cancelShotgunVoice = scheduleCaptureVoice(context, at + cueAudibleEndSec(cue.buffer, cue.level), () => {
+        // Debris, final step and set-down keep their level: as before, the
+        // duck starts at the landing (unless an earlier line already holds it).
+        sfxDuckHeld = shotgunSfxLive && sfxDuckTarget === 1;
+        startVoice();
+      });
     }
   });
 }
 
+/** The voice line that is speaking, if any, ducks the effects from here on. */
+function releaseShotgunDuckHold(): void {
+  if (!sfxDuckHeld) return;
+  sfxDuckHeld = false;
+  setSfxDucking(sfxDuckRequested);
+}
+
 /** The attacker's set-down. Silent unless this capture's beat is still live. */
 export function playShotgunLandingSfx(): void {
+  releaseShotgunDuckHold();
   if (!shotgunSfxLive) return;
   shotgunSfxLive = false;
   if (synthAudioContext?.state === "running") {
@@ -2521,6 +2581,9 @@ export function playShotgunLandingSfx(): void {
 export function cancelShotgunCaptureSfx(): void {
   ++shotgunSfxGeneration;
   shotgunSfxLive = false;
+  cancelShotgunVoice?.();
+  cancelShotgunVoice = null;
+  releaseShotgunDuckHold();
   for (const { cue } of shotgunBeatCues) fadeMagicSilkCue(cue);
   fadeMagicSilkCue(shotgunLandCue);
 }

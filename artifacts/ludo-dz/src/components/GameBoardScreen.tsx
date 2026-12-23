@@ -154,19 +154,32 @@ const preloadMagicSwitchLandingFX = () => {
 };
 const MagicSwitchLandingFX = lazy(preloadMagicSwitchLandingFX);
 // Double-canon capture overlay: fetched only when the match selected the
-// shotgun capture effect (preloaded then, at match start); never requested
+// shotgun capture effect (pre-warmed then, at idle); never requested
 // for Original matches and never mounted on a resting board.
-let shotgunFxModule: Promise<typeof import('./magic/ShotgunCaptureFX')> | null = null;
+type ShotgunFxModule = typeof import('./magic/ShotgunCaptureFX');
+let shotgunFxModule: Promise<ShotgunFxModule> | null = null;
+let shotgunFxReady: ShotgunFxModule | null = null;
 const preloadShotgunFX = () => {
   if (!shotgunFxModule) {
-    shotgunFxModule = import('./magic/ShotgunCaptureFX').catch(error => {
+    shotgunFxModule = import('./magic/ShotgunCaptureFX').then(m => (shotgunFxReady = m)).catch(error => {
       shotgunFxModule = null;
       throw error;
     });
   }
   return shotgunFxModule;
 };
-const ShotgunCaptureFX = lazy(() => preloadShotgunFX().then(m => ({ default: m.ShotgunCaptureFX })));
+// A lazy component suspends on its first render even when its chunk is already
+// here, and React then holds the reveal back (its 300 ms fallback throttle):
+// the first capture's picture came late. Once the chunk is warm, hand it over
+// synchronously, so that the first capture mounts like every later one.
+const ShotgunCaptureFX = lazy(() => {
+  const ready = shotgunFxReady;
+  if (!ready) return preloadShotgunFX().then(m => ({ default: m.ShotgunCaptureFX }));
+  const loaded = { default: ready.ShotgunCaptureFX };
+  return { then: (resolve: (value: typeof loaded) => void) => resolve(loaded) } as Promise<typeof loaded>;
+});
+/** Lets a match's opening frames pass before the pre-warm asks for idle time. */
+const SHOTGUN_WARM_DELAY_MS = 1000;
 // Double-canon pawn poses (mounted by BoardSVG only while a shotgun beat
 // carries one of these flags — never at rest):
 //   • victim impact freeze (IMPACT→SHATTER): hard hit-kick jolt away from
@@ -7426,11 +7439,23 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       return next;
     });
   }, [clearShotgunTimers]);
-  // Preload the lazy overlay chunk at match start when (and only when) this
-  // match selected the shotgun effect — so the beat starts on time, while an
-  // Original match never requests the chunk at all.
+  // This capture's voice line, armed by beginShotgunBeat for the blast's audible end.
+  const shotgunVoiceRef = useRef<(() => void) | null>(null);
+  // Pre-warm the lazy overlay chunk at idle, after the match's first frames,
+  // when (and only when) this match selected the shotgun effect — so the beat
+  // starts on time, while an Original match never requests the chunk at all.
   useEffect(() => {
-    if (config.captureFx === 'shotgun') void preloadShotgunFX().catch(() => {});
+    if (config.captureFx !== 'shotgun') return undefined;
+    const warm = () => { void preloadShotgunFX().catch(() => {}); };
+    let idleId: number | null = null;
+    const timer = window.setTimeout(() => {
+      if (typeof window.requestIdleCallback === 'function') idleId = window.requestIdleCallback(warm, { timeout: 1500 });
+      else warm();
+    }, SHOTGUN_WARM_DELAY_MS);
+    return () => {
+      window.clearTimeout(timer);
+      if (idleId !== null) window.cancelIdleCallback(idleId);
+    };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // Same rule for its sounds (and only while Sound Effects is on). Re-checked
   // when the in-game settings close, in case the player just enabled them.
@@ -7450,7 +7475,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     const onSceneStart = (event: AnimationEvent) => {
       if (event.animationName !== 'sg-draw' || gateSoundMutedRef.current) return;
       const scene = (event.target as Element).getAnimations?.()[0];
-      playShotgunCaptureSfx(Number(scene?.startTime) || event.timeStamp);
+      playShotgunCaptureSfx(Number(scene?.startTime) || event.timeStamp, () => shotgunVoiceRef.current?.());
     };
     document.addEventListener('animationstart', onSceneStart);
     return () => document.removeEventListener('animationstart', onSceneStart);
@@ -9051,31 +9076,40 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       return before < 3 && after === 3;
     });
 
+    let captureVoicePlayed = false;
+    const playCaptureVoiceLine = () => {
+      // الأكل — a piece just ate another piece. Top-priority voice event:
+      // the manager cuts off whatever line is playing and starts this one
+      // immediately (stacked captures coalesce inside the manager). Fires on
+      // every capture resolution — human or AI — at the moment the captor's
+      // final hop lands (or immediately for zero-step moves). A shotgun
+      // capture whose blast plays starts it earlier, once the blast has died
+      // away (see beginShotgunBeat); the landing then finds it already played.
+      if (captureVoicePlayed) return;
+      captureVoicePlayed = true;
+      playVoiceLine('الأكل', {
+        speaker: ps,
+        // The captor's own pawn — echoed on the speaking broadcast so the
+        // board-piece speaking pulse (see SpeakingPawnPulse) breathes on the
+        // piece that just captured, for exactly this line's audible lifetime.
+        // Purely visual: never affects audio selection or scheduling.
+        piece: is,
+        // رد الأكل — the captured piece's owner (the victim) answers back at
+        // the captor: the capture reply is reserved on this line, spoken by
+        // the victim, and guaranteed — one reply per coalesced capture-line
+        // run (see voice-line-manager).
+        replySpeaker: capturedPlayer ?? undefined,
+        // The victim's own pawn — the reply's pulse target (it has flown
+        // home by the time the reply plays, so the echo breathes on it in
+        // its home bay).
+        replyPiece: capturedP?.index,
+        playersInGame: currentGame.playerSlots,
+      });
+    };
+
     const playResolvedVoiceLines = () => {
       if (capturedPid) {
-        // الأكل — a piece just ate another piece. Top-priority voice event:
-        // the manager cuts off whatever line is playing and starts this one
-        // immediately (stacked captures coalesce inside the manager). Fires on
-        // every capture resolution — human or AI — at the moment the captor's
-        // final hop lands (or immediately for zero-step moves).
-        playVoiceLine('الأكل', {
-          speaker: ps,
-          // The captor's own pawn — echoed on the speaking broadcast so the
-          // board-piece speaking pulse (see SpeakingPawnPulse) breathes on the
-          // piece that just captured, for exactly this line's audible lifetime.
-          // Purely visual: never affects audio selection or scheduling.
-          piece: is,
-          // رد الأكل — the captured piece's owner (the victim) answers back at
-          // the captor: the capture reply is reserved on this line, spoken by
-          // the victim, and guaranteed — one reply per coalesced capture-line
-          // run (see voice-line-manager).
-          replySpeaker: capturedPlayer ?? undefined,
-          // The victim's own pawn — the reply's pulse target (it has flown
-          // home by the time the reply plays, so the echo breathes on it in
-          // its home bay).
-          replyPiece: capturedP?.index,
-          playersInGame: currentGame.playerSlots,
-        });
+        playCaptureVoiceLine();
         if (!isComputer || ps === humanPlayer) playVoiceLine('capture_by_me', { speaker: ps });
         else if (capturedPlayer === humanPlayer) playVoiceLine('captured_by_opponent', { speaker: capturedPlayer ?? ps });
         else playVoiceLine('opponent_captured', { speaker: capturedPlayer ?? ps });
@@ -9264,11 +9298,16 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     // overlay and schedule, on the fixed beat, the victim's hide at the
     // shatter instant and the attacker's final hop at the beat's end. The
     // final hop's landing runs the untouched onLastHop above — the engine
-    // commit and voice lines happen at exactly today's moment.
+    // commit happens at exactly today's moment. Only the capture voice line
+    // moves: the blast dying away starts it; without a blast (or after a
+    // cancel) the commit plays it, as for every other capture.
     const beginShotgunBeat = () => {
       if (moveSequenceRef.current !== moveSeq) return;
       const tk = ++shotgunTokenRef.current;
       shotgunToken = tk;
+      shotgunVoiceRef.current = () => {
+        if (moveSequenceRef.current === moveSeq) playCaptureVoiceLine();
+      };
       setShotgunDebrisFadeFor(null);
       setShotgunRun({
         id: moveSeq,
@@ -9369,6 +9408,8 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       initAnims[E.pieceId(p.player, p.index)] = { steps: null };
     });
     if (shotgunEnabledForMove) {
+      // Usually warm by now; a capture this early in a match fetches it here.
+      void preloadShotgunFX().catch(() => {});
       // Approach hops only, holding on the pre-victim cell; the final hop is
       // scheduled by beginShotgunBeat at the end of the fixed beat. A 1-step
       // capture is already on that cell: it simply waits out a short settle.
