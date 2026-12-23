@@ -7439,7 +7439,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       return next;
     });
   }, [clearShotgunTimers]);
-  // This capture's voice line, armed by beginShotgunBeat for the blast's end.
+  // This capture's voice line, armed by beginShotgunBeat for the blast's audible end.
   const shotgunVoiceRef = useRef<(() => void) | null>(null);
   // Pre-warm the lazy overlay chunk at idle, after the match's first frames,
   // when (and only when) this match selected the shotgun effect — so the beat
@@ -9083,8 +9083,8 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
       // immediately (stacked captures coalesce inside the manager). Fires on
       // every capture resolution — human or AI — at the moment the captor's
       // final hop lands (or immediately for zero-step moves). A shotgun
-      // capture whose blast is audible starts it earlier, at the blast's end
-      // (see beginShotgunBeat); the landing then finds it already played.
+      // capture whose blast plays starts it earlier, once the blast has died
+      // away (see beginShotgunBeat); the landing then finds it already played.
       if (captureVoicePlayed) return;
       captureVoicePlayed = true;
       playVoiceLine('الأكل', {
@@ -9299,7 +9299,7 @@ export function GameBoardScreen({ config, lang, boardStyle, initialSnapshot, onB
     // shatter instant and the attacker's final hop at the beat's end. The
     // final hop's landing runs the untouched onLastHop above — the engine
     // commit happens at exactly today's moment. Only the capture voice line
-    // moves: the blast's end starts it; without an audible blast (or after a
+    // moves: the blast dying away starts it; without a blast (or after a
     // cancel) the commit plays it, as for every other capture.
     const beginShotgunBeat = () => {
       if (moveSequenceRef.current !== moveSeq) return;
